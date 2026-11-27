@@ -344,7 +344,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
         std::string h, c;
         char b[512];
         snprintf(b, sizeof b, "%02d", (int)si + 1);
-        const std::string where = " * 도면 " + cmt(d.project) + " · 시트 " + b + " " + cmt(s.name) + " · 개정 " + rev;
+        const std::string where = " * 도면 " + cmt(d.project) + " · 시트 " + b + " " + cmt(s.name) + " · REV " + rev;
         h += "/**\n * " + sn + ".h — Higenis Studio에서 내보냄 " + stamp + "\n" + where + "\n */\n";
         h += "#ifndef UI_" + upper(sn) + "_H\n#define UI_" + upper(sn) + "_H\n\n#include \"lvgl.h\"\n\n";
         h += "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n";
@@ -356,7 +356,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
             for (auto& e : w.events)
                 if (validIdent(e.cb)) localCb.insert(e.cb);
         if (!localCb.empty()) {
-            h += "\n/* 주기: 아래 콜백은 사용자 코드에서 구현 */\n";
+            h += "\n/* 이벤트: 아래 콜백은 사용자 코드에서 구현 */\n";
             for (auto& cb : localCb) h += "void " + cb + "(lv_event_t * e);\n";
         }
         h += "\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
@@ -576,7 +576,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
     // ui.h / ui.c: 테마와 첫 화면
     std::string uh, uc;
     char b[512];
-    uh += "/**\n * ui.h — Higenis Studio에서 내보냄 " + stamp + " · 도면 " + cmt(d.project) + " · 개정 " + rev + "\n";
+    uh += "/**\n * ui.h — Higenis Studio에서 내보냄 " + stamp + " · 도면 " + cmt(d.project) + " · REV " + rev + "\n";
     uh += " *\n * lv_conf.h 요구 사항\n";
     snprintf(b, sizeof b, " *   LV_COLOR_FORMAT_DEFAULT  LV_COLOR_FORMAT_%s  (화면 %dx%d)\n", fmt, d.resW, d.resH);
     uh += b;

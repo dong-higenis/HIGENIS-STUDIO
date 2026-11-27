@@ -1,4 +1,4 @@
-// 패널: 상단 막대, 템플릿 자, 부품표, 속성(치수·사양·스타일·주기), 상태 막대, 내보내기·검도·확인 창
+// 패널: 상단 막대, 템플릿 자, 부품표, 속성(치수·사양·스타일·이벤트), 상태 막대, 내보내기·검도·확인 창
 #include "fontface.h"
 #include "fontgen.h"
 #include "image.h"
@@ -350,7 +350,7 @@ void dropFile(const std::wstring& path, ImVec2 m) {
     if (ext == L".hg" || ext == L".vellum") {
         Document d;
         std::string err;
-        if (g.dirty) { showToast("저장하지 않은 개정이 있어 열지 않았습니다"); return; }
+        if (g.dirty) { showToast("저장하지 않은 변경 사항이 있어 열지 않았습니다"); return; }
         if (!loadDocument(d, path, err)) { showToast("열 수 없음 · " + err); return; }
         resetTo(d, path, "도면 열기");
         return;
@@ -596,7 +596,7 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
     ImGui::SetCursorScreenPos(ImVec2(x, p.y + px(8)));
     ImGui::InvisibleButton("##proj", ImVec2(pw + px(14), sz.y - px(16)));
     if (ImGui::IsItemClicked()) { selectWidget(0); g.flashSheetT = g.now; }
-    tooltip(g.dirty ? "저장하지 않은 개정이 있음 · 눌러서 도면 설정" : "눌러서 도면 설정", g.dirty ? "Ctrl+S" : nullptr);
+    tooltip(g.dirty ? "저장하지 않은 변경 사항 있음 · 눌러서 도면 설정" : "눌러서 도면 설정", g.dirty ? "Ctrl+S" : nullptr);
     if (g.dirty) dl->AddCircleFilled(ImVec2(x + pw + px(7), cy - px(4)), px(3), col::red);
     x += pw + px(30);
 
@@ -739,7 +739,7 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         float fresh = 1.f - (float)ImClamp((g.now - g.revAnimT) / 0.8, 0.0, 1.0);
         dl->AddRect(a, a + ImVec2(w, h), fresh > 0 ? col::red : col::ink);
         textAt(dl, F.mono, 12, a + ImVec2(px(8), px(4)), fresh > 0 ? col::red : col::ink, rv.c_str());
-        tooltip("개정 이력 전체 보기");
+        tooltip("히스토리 전체 보기");
         rx = a.x - px(16);
     }
     drawScaleBox(rx, cy);
@@ -1846,7 +1846,7 @@ static void drawWidgetProps(Widget& w) {
 
     // 04 주기 (이벤트)
     snprintf(b, sizeof b, "%d건", (int)w.events.size());
-    sectionHeader("04", "주기", b);
+    sectionHeader("04", "이벤트", b);
     {
         int remove = -1;
         for (int k = 0; k < (int)w.events.size(); k++) {
@@ -1862,7 +1862,7 @@ static void drawWidgetProps(Widget& w) {
                 for (int c = 0; c < EV_COUNT; c++) {
                     char it[64];
                     snprintf(it, sizeof it, "%s  %s", eventKo(c), eventLv(c));
-                    if (ImGui::Selectable(it, c == e.code)) { e.code = c; commit(w.name + " 주기 " + eventKo(c)); }
+                    if (ImGui::Selectable(it, c == e.code)) { e.code = c; commit(w.name + " 이벤트 " + eventKo(c)); }
                 }
                 endComboField();
             }
@@ -1875,7 +1875,7 @@ static void drawWidgetProps(Widget& w) {
             float kk = px(3.5f);
             dl->AddLine(c - ImVec2(kk, kk), c + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
             dl->AddLine(c + ImVec2(-kk, kk), c + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
-            if (dh) tooltip("주기 삭제");
+            if (dh) tooltip("이벤트 삭제");
             ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(24), 0));
             ImVec2 ap = ImGui::GetCursorScreenPos();
             textAt(dl, F.mono, 13, ap + ImVec2(0, px(5)), col::ink3, "→");
@@ -1905,11 +1905,11 @@ static void drawWidgetProps(Widget& w) {
             gap(6);
             ImGui::PopID();
         }
-        if (remove >= 0) { w.events.erase(w.events.begin() + remove); commit(w.name + " 주기 삭제"); }
-        if (textLink("+ 주기 추가")) {
+        if (remove >= 0) { w.events.erase(w.events.begin() + remove); commit(w.name + " 이벤트 삭제"); }
+        if (textLink("+ 이벤트 추가")) {
             int code = (w.type == WType::Button) ? EV_CLICKED : EV_VALUE_CHANGED;
             w.events.push_back({code, "on_" + w.name + (code == EV_CLICKED ? "_clicked" : "_changed")});
-            commit(w.name + " 주기 추가");
+            commit(w.name + " 이벤트 추가");
         }
     }
     gap(14);
@@ -2185,9 +2185,9 @@ void drawStatus(ImVec2 p, ImVec2 sz) {
     for (auto& is : g.issues) (is.error ? errors : advice)++;
     float rx = p.x + sz.x - px(12);
     {
-        if (errors) snprintf(b, sizeof b, "검도 오류 %d", errors);
-        else if (advice) snprintf(b, sizeof b, "검도 통과 · 권고 %d", advice);
-        else snprintf(b, sizeof b, "검도 통과");
+        if (errors) snprintf(b, sizeof b, "검사 오류 %d", errors);
+        else if (advice) snprintf(b, sizeof b, "검사 통과 · 권고 %d", advice);
+        else snprintf(b, sizeof b, "검사 통과");
         float w = textW(F.med, 14, b) + px(16);
         ImVec2 a(rx - w, p.y + px(3));
         ImGui::SetCursorScreenPos(a);
@@ -2204,9 +2204,9 @@ void drawStatus(ImVec2 p, ImVec2 sz) {
         ImGui::SetCursorScreenPos(ImVec2(rx - w, p.y + px(3)));
         if (statusToggle("##bal", "번호", g.balloons, "부품 번호를 모두 보기", "N")) g.balloons = !g.balloons;
         rx -= w + px(4);
-        w = textW(F.ui, 14, "비침") + px(22);
+        w = textW(F.ui, 14, "어니언 스킨") + px(22);
         ImGui::SetCursorScreenPos(ImVec2(rx - w, p.y + px(3)));
-        if (statusToggle("##trace", "비침", g.trace, "다른 시트를 밑그림으로 비쳐 보기", "T")) toggleTrace();
+        if (statusToggle("##trace", "어니언 스킨", g.trace, "다른 시트를 밑그림으로 겹쳐 보기", "T")) toggleTrace();
         rx -= w + px(4);
         w = textW(F.ui, 14, "픽셀") + px(22);
         ImGui::SetCursorScreenPos(ImVec2(rx - w, p.y + px(3)));
@@ -2898,11 +2898,11 @@ void drawModals() {
         {
             char t[160];
             snprintf(t, sizeof t, "%s  ·  %s", curScreen().name.c_str(), b);
-            sectionHeader("", "검도", t);
+            sectionHeader("", "검사", t);
         }
         if (g.issues.empty()) {
             ImVec2 p = ImGui::GetCursorScreenPos();
-            stamp(dl, p + ImVec2(px(34), px(34)), px(28), "검도", todayStamp().c_str() + 2, -0.18f, 1.f);
+            stamp(dl, p + ImVec2(px(34), px(34)), px(28), "검사", todayStamp().c_str() + 2, -0.18f, 1.f);
             textAt(dl, F.med, 16, p + ImVec2(px(76), px(16)), col::ink, "문제 없음");
             textAt(dl, F.ui, 14, p + ImVec2(px(76), px(38)), col::ink2, "이대로 내보내도 좋습니다.");
             ImGui::Dummy(ImVec2(px(300), px(72)));
@@ -2938,7 +2938,7 @@ void drawModals() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(18), px(16)));
     if (ImGui::BeginPopup("##revs")) {
         snprintf(b, sizeof b, "%d건", (int)g.hist.revs.size());
-        sectionHeader("", "개정 이력", b);
+        sectionHeader("", "히스토리", b);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
         ImGui::BeginChild("##revlist", ImVec2(0, 0));
         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -2999,7 +2999,7 @@ void drawModals() {
             ImGui::EndChild();
             ImGui::PopClipRect();
         }
-        snprintf(b, sizeof b, "파일 %d개  ·  개정 %s", (int)g.gen.size(), g.hist.label(g.hist.cur).c_str());
+        snprintf(b, sizeof b, "파일 %d개  ·  REV %s", (int)g.gen.size(), g.hist.label(g.hist.cur).c_str());
         textAt(dl, F.ui, 15, ImVec2(L + px(380), T + px(4)), col::ink2, b);
         // 닫기
         {
@@ -3108,9 +3108,9 @@ void drawModals() {
     if (ImGui::BeginPopupModal("##confirm", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove)) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         ImVec2 p = ImGui::GetCursorScreenPos();
-        textAt(dl, F.med, 19, p, col::ink, "저장하지 않은 개정이 있습니다");
+        textAt(dl, F.med, 19, p, col::ink, "저장하지 않은 변경 사항이 있습니다");
         int unsaved = std::max(1, g.hist.cur);
-        snprintf(b, sizeof b, "%s 도면의 개정 %s까지가 아직 파일에 없습니다.", g.doc.project.c_str(), g.hist.label(g.hist.cur).c_str());
+        snprintf(b, sizeof b, "%s 도면의 REV %s까지가 아직 파일에 저장되지 않았습니다.", g.doc.project.c_str(), g.hist.label(g.hist.cur).c_str());
         textAt(dl, F.ui, 15, p + ImVec2(0, px(32)), col::ink2, b);
         (void)unsaved;
         ImGui::Dummy(ImVec2(px(380), px(66)));

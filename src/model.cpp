@@ -628,9 +628,9 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const std::map<in
         if (!missing.empty()) out.push_back({w.id, true, "글꼴에 없는 글자: " + missing});
         for (auto& e : w.events) {
             if (!validIdent(e.cb) && !(e.cb.empty() && !e.go.empty()))
-                out.push_back({w.id, true, std::string("주기 ") + eventKo(e.code) + ": 콜백 이름이 비었거나 잘못됨"});
+                out.push_back({w.id, true, std::string("이벤트 ") + eventKo(e.code) + ": 콜백 이름이 비었거나 잘못됨"});
             if (!e.go.empty() && screenByName(d, e.go) < 0)
-                out.push_back({w.id, true, std::string("주기 ") + eventKo(e.code) + ": 없는 시트 " + e.go});
+                out.push_back({w.id, true, std::string("이벤트 ") + eventKo(e.code) + ": 없는 시트 " + e.go});
         }
         if (w.style[ST_DEFAULT][SP_BG_COLOR].set && w.style[ST_DEFAULT][SP_BG_OPA].set &&
             w.style[ST_DEFAULT][SP_BG_OPA].v == 0)

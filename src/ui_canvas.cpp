@@ -228,7 +228,7 @@ void drawRevTable(ImDrawList* dl, ImVec2 p, float W, int rows) {
         if (ImGui::InvisibleButton("##revmini", q - p)) g.openRevs = true;
         bool hv = ImGui::IsItemHovered();
         if (hv) { dl->AddRectFilled(p + ImVec2(1, 1), q - ImVec2(1, 1), alpha(col::hover, a)); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
-        tooltip("개정 이력 전체 보기");
+        tooltip("히스토리 전체 보기");
         ImVec2 t0(p.x + px(14), p.y + px(14));
         float s = px(5);
         dl->AddTriangle(ImVec2(t0.x, t0.y - s), ImVec2(t0.x - s, t0.y + s * 0.75f), ImVec2(t0.x + s, t0.y + s * 0.75f), alpha(col::red, a), 1.2f);
@@ -249,7 +249,7 @@ void drawRevTable(ImDrawList* dl, ImVec2 p, float W, int rows) {
     float a = hudAlphaRev;
     dl->AddRectFilled(p, q, alpha(col::sheet, a));
     dl->AddRect(p, q, alpha(col::ink, a));
-    textAt(dl, F.head, 13, p + ImVec2(px(8), px(2)), alpha(col::ink, a), "개정 이력", 2.f);
+    textAt(dl, F.head, 13, p + ImVec2(px(8), px(2)), alpha(col::ink, a), "히스토리", 2.f);
     char cnt[32];
     snprintf(cnt, sizeof cnt, "전체 %d", n);
     float cw = textW(F.ui, 13, cnt);
@@ -300,7 +300,7 @@ void drawRevTable(ImDrawList* dl, ImVec2 p, float W, int rows) {
         textAt(dl, F.ui, 14, ImVec2(p.x + c1 + px(6), y + px(2)), nc, note.c_str());
         dl->PopClipRect();
         textAt(dl, F.mono, 11, ImVec2(q.x - c3 + px(6), y + px(4)), alpha(col::ink3, a), r.time.c_str());
-        if (hv && !cur) tooltip(future ? "이 개정으로 다시 진행" : "이 개정으로 되돌아가기");
+        if (hv && !cur) tooltip(future ? "이 시점으로 다시 진행" : "이 시점으로 되돌아가기");
         y += rowH;
         if (i < first + show - 1) hline(dl, p.x + 1, q.x - 1, y, alpha(col::hair, a));
     }
@@ -358,7 +358,7 @@ void drawTitleBlock(ImDrawList* dl, ImVec2 p, float W, bool mini) {
         float a1 = floorf(p.x + W * 0.50f), a2 = floorf(p.x + W * 0.76f);
         cell(p, ImVec2(a1, q.y), "도면", g.doc.project.c_str(), F.med, 16, 0, "도면 설정 열기");
         cell(ImVec2(a1, p.y), ImVec2(a2, q.y), "척도", kScaleTxt[g.scaleIdx], F.mono, 13, 1, "화면에 맞추기 · 0");
-        cell(ImVec2(a2, p.y), q, "검도", nullptr, F.mono, 13, 2, "검도 결과 보기");
+        cell(ImVec2(a2, p.y), q, "검사", nullptr, F.mono, 13, 2, "검사 결과 보기");
         if (errors == 0) stamp(dl, ImVec2(q.x - px(20), p.y + H * 0.5f), px(11), "검", nullptr, -0.2f, a);
         else {
             char b[24];
@@ -379,8 +379,8 @@ void drawTitleBlock(ImDrawList* dl, ImVec2 p, float W, bool mini) {
     cell(ImVec2(c2a, y1), ImVec2(c2b, y2), "색", g.doc.depth == 16 ? "RGB565" : "XRGB8888", F.mono, 13, 0, "도면 설정 열기");
     cell(ImVec2(c2b, y1), ImVec2(q.x, y2), "척도", kScaleTxt[g.scaleIdx], F.mono, 13, 1, "화면에 맞추기 · 0");
     float c3a = p.x + W * 0.68f;
-    cell(ImVec2(p.x, y2), ImVec2(c3a, q.y), "개정", rev.c_str(), F.mono, 13, 3, "개정 이력 전체 보기");
-    cell(ImVec2(c3a, y2), q, "검도", nullptr, F.mono, 13, 2, "검도 결과 보기");
+    cell(ImVec2(p.x, y2), ImVec2(c3a, q.y), "REV", rev.c_str(), F.mono, 13, 3, "히스토리 전체 보기");
+    cell(ImVec2(c3a, y2), q, "검사", nullptr, F.mono, 13, 2, "검사 결과 보기");
     // 검도 칸: 오류가 없으면 도장
     ImVec2 sc(q.x - px(24), y2 + rh3 * 0.5f);
     if (errors == 0) {
@@ -814,7 +814,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
         textAt(dl, F.med, 15, ImVec2(nx, ty - px(1)), col::ink, s.name.c_str(), 0.4f);
         if (g.trace && !g.sim && traceSheet() >= 0) {
             nx += textW(F.med, 15, s.name.c_str(), 0.4f) + px(16);
-            snprintf(lab, sizeof lab, "비침 SHT %02d", traceSheet() + 1);
+            snprintf(lab, sizeof lab, "어니언 스킨 SHT %02d", traceSheet() + 1);
             textAt(dl, F.mono, 12, ImVec2(nx, ty + px(2)), col::blueInk, lab);
             textAt(dl, F.ui, 15, ImVec2(nx + textW(F.mono, 12, lab) + px(8), ty - px(1)), col::blueInk, g.doc.screens[traceSheet()].name.c_str());
         }

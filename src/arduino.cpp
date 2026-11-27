@@ -153,7 +153,7 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
                       "#include <lvgl.h>\n#include \"higenis_port.h\"\n#include \"ui.h\"\n\nvoid setup()\n{\n    Serial.begin(115200);\n    higenis_begin();   /* 화면, 터치" + std::string(sd ? ", SD 카드" : "") +
                       " */\n    ui_init();\n}\n\nvoid loop()\n{\n    higenis_loop();\n    /* 여기에 할 일을 적으세요. 오래 멈추면(delay) 화면도 멈춥니다 */\n}\n";
     if (!cbs.empty()) {
-        ino += "\n/* 주기(이벤트) 콜백: 필요한 것의 주석을 풀어 쓰세요. 안 만들면 빈 함수가 쓰입니다 */\n";
+        ino += "\n/* 이벤트 콜백: 필요한 것의 주석을 풀어 쓰세요. 안 만들면 빈 함수가 쓰입니다 */\n";
         for (auto& c : cbs) ino += "\n/*\nvoid " + c + "(lv_event_t * e)\n{\n    Serial.println(\"" + c + "\");\n}\n*/\n";
     }
 

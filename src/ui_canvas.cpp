@@ -81,9 +81,12 @@ void gatherCands(int selfId, int parent, bool xAxis, std::vector<EdgeCand>& out)
             out.push_back({(float)r.y2 + 1, a, b});
         }
     };
+    // 자에서 끌어낸 안내선이 먼저: 거리가 같으면 사람이 놓은 선에 붙는다
+    for (int v : xAxis ? g.doc.guidesV : g.doc.guidesH)
+        out.push_back({(float)v, 0.f, (float)(xAxis ? g.doc.resH : g.doc.resW)});
     add(lvhost::contentRect(parent));
     for (auto& w : s.widgets)
-        if (w.parent == parent && w.id != selfId && !w.hidden)
+        if (w.parent == parent && w.id != selfId && !w.hidden && !(g.drag == Drag::Move && isSelected(w.id)))
             if (const Rect* r = rectOf(w.id)) add(*r);
 }
 bool snapValue(const std::vector<EdgeCand>& c, const float* e, int ne, float& delta) {
@@ -534,13 +537,14 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
     ImVec2 sa, sb;
     const Rect* selR = g.sel ? rectOf(g.sel) : nullptr;
     Widget* selW = selWidget();
+    const bool multi = !g.extra.empty();
     if (selR) scrRect(*selR, sa, sb);
     ImVec2 handles[8];
     if (selR) {
         ImVec2 c = (sa + sb) * 0.5f;
         handles[0] = sa; handles[1] = ImVec2(c.x, sa.y); handles[2] = ImVec2(sb.x, sa.y); handles[3] = ImVec2(sb.x, c.y);
         handles[4] = sb; handles[5] = ImVec2(c.x, sb.y); handles[6] = ImVec2(sa.x, sb.y); handles[7] = ImVec2(sa.x, c.y);
-        if (canvasHover && g.drag == Drag::None && g.armed < 0)
+        if (canvasHover && g.drag == Drag::None && g.armed < 0 && !multi && selW && !selW->locked)
             for (int i = 0; i < 8; i++) {
                 bool edge = i % 2 == 1;
                 if (edge && ((i == 1 || i == 5) ? (sb.x - sa.x) < px(26) : (sb.y - sa.y) < px(26))) continue;
@@ -556,10 +560,36 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
         }
     };
 
+    // 자에서 끌어낸 안내선: 가까이 가면 잡을 수 있다
+    int guideHover = -1;
+    bool guideHoverV = false;
+    if (canvasHover && g.drag == Drag::None && g.armed < 0 && handleHover < 0 && !g.sim && !alt) {
+        float best = px(3.5f);
+        for (int i = 0; i < (int)g.doc.guidesV.size(); i++) {
+            const float d = fabsf(toScr((float)g.doc.guidesV[i], 0).x - m.x);
+            if (d <= best) { best = d; guideHover = i; guideHoverV = true; }
+        }
+        for (int i = 0; i < (int)g.doc.guidesH.size(); i++) {
+            const float d = fabsf(toScr(0, (float)g.doc.guidesH[i]).y - m.y);
+            if (d <= best) { best = d; guideHover = i; guideHoverV = false; }
+        }
+    }
+    // 자: 위 자에서 끌면 가로 안내선, 왼쪽 자에서 끌면 세로 안내선
+    const bool winHover = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+    const bool onTopRuler = winHover && m.y >= C0.y && m.y < FR0.y && m.x > FR0.x && m.x < FR1.x;
+    const bool onLeftRuler = winHover && m.x >= C0.x && m.x < FR0.x && m.y > FR0.y && m.y < FR1.y;
+
     // ── 마우스 누름 ──
     if (canvasHover && (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) || (space && ImGui::IsMouseClicked(0)))) {
         g.drag = Drag::Pan;
+    } else if ((onTopRuler || onLeftRuler) && !g.sim && ImGui::IsMouseClicked(0) && g.drag == Drag::None) {
+        g.drag = Drag::Guide;
+        g.guideV = onLeftRuler;
+        g.guideIdx = -1;
+        g.create0 = md;
     } else if (canvasHover && !g.sim && ImGui::IsMouseClicked(0) && g.drag == Drag::None) {
+        const int hit = g.armed >= 0 ? 0 : hitTest(md, false);
+        const Widget* hw = hit ? findWidget(s, hit) : nullptr;
         if (g.armed >= 0) {
             g.drag = Drag::Create;
             ImVec2 p = ImFloor(md + ImVec2(0.5f, 0.5f));
@@ -570,33 +600,132 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
             g.handle = handleHover;
             g.mouse0 = m; g.w0 = *selW; g.r0 = *selR; g.cont0 = lvhost::contentRect(selW->parent);
             g.moved = false;
-        } else {
-            int hit = hitTest(md, false);
-            if (hit != g.sel) selectWidget(hit);
-            if (hit) {
-                Widget* w = selWidget();
-                const Rect* r = rectOf(hit);
-                if (w && r) {
-                    g.drag = Drag::Move;
-                    g.mouse0 = m; g.w0 = *w; g.r0 = *r; g.cont0 = lvhost::contentRect(w->parent);
-                    g.moved = false;
+        } else if (guideHover >= 0) {
+            g.drag = Drag::Guide;
+            g.guideV = guideHoverV;
+            g.guideIdx = guideHover;
+            g.guideFrom = (guideHoverV ? g.doc.guidesV : g.doc.guidesH)[guideHover];
+        } else if (io.KeyShift && hw) {
+            toggleSelected(hit);   // Shift: 더하거나 빼기
+        } else if (hw && !hw->locked) {
+            if (isSelected(hit) && multi) {
+                // 고른 것 가운데 하나를 잡으면 모두 함께 옮긴다. 잡은 것이 기준이 된다
+                bool underSel = false;
+                for (int p = hw->parent; p && !underSel; ) {
+                    if (isSelected(p)) underSel = true;
+                    const Widget* pw = findWidget(s, p);
+                    p = pw ? pw->parent : 0;
                 }
+                if (underSel) setSelection({hit});
+                else {
+                    std::vector<int> v = selection();
+                    v.erase(std::find(v.begin(), v.end(), hit));
+                    v.insert(v.begin(), hit);
+                    setSelection(v);
+                }
+            } else if (hit != g.sel || multi) {
+                setSelection({hit});
             }
+            Widget* w = selWidget();
+            const Rect* r = rectOf(hit);
+            if (w && r) {
+                g.drag = Drag::Move;
+                g.mouse0 = m; g.w0 = *w; g.r0 = *r; g.cont0 = lvhost::contentRect(w->parent);
+                g.moved = false;
+                g.multi0.clear();
+                for (int id : selectionRoots())
+                    if (const Widget* o = findWidget(s, id))
+                        if (id != hit && !o->locked) g.multi0.push_back(*o);
+            }
+        } else {
+            // 빈 곳이나 잠긴 위젯에서 끌면 영역 선택. 끌지 않고 떼면 그 자리를 고른다
+            g.drag = Drag::Marquee;
+            g.marqClick = hit;
+            g.marqAdd = io.KeyShift;
+            g.create0 = md;
+            g.mouse0 = m;
+            g.moved = false;
         }
     }
-    if (canvasHover && ImGui::IsMouseDoubleClicked(0) && g.sel && g.armed < 0) g.focusName = g.sel;
+    if (canvasHover && ImGui::IsMouseDoubleClicked(0) && g.sel && g.armed < 0 && !multi) g.focusName = g.sel;
     if (canvasHover && !g.sim && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && g.drag == Drag::None) {
         int hit = hitTest(md, false);
-        if (hit != g.sel) selectWidget(hit);
-        if (hit) ImGui::OpenPopup("##ctx");
+        if (!isSelected(hit)) setSelection({hit});
+        ImGui::OpenPopup("##ctx");
     }
 
     // ── 끌기 ──
     g.guides.clear();
     if (g.drag != Drag::None && ImGui::IsKeyPressed(ImGuiKey_Escape)) {   // 끌던 것을 취소
         if ((g.drag == Drag::Move || g.drag == Drag::Resize) && selW && selW->id == g.w0.id) { *selW = g.w0; g.needsBuild = true; }
+        if (g.drag == Drag::Move)
+            for (const Widget& o : g.multi0)
+                if (Widget* w = findWidget(s, o.id)) { *w = o; g.needsBuild = true; }
+        if (g.drag == Drag::Guide && g.guideIdx >= 0) {
+            auto& gv = g.guideV ? g.doc.guidesV : g.doc.guidesH;
+            if (g.guideIdx < (int)gv.size()) gv[g.guideIdx] = g.guideFrom;
+        }
         g.drag = Drag::None;
         g.tplType = -1;
+    }
+    if (g.drag == Drag::Guide) {
+        float v = g.guideV ? md.x : md.y;
+        v = roundf(v);
+        if (g.snapGrid && !io.KeyCtrl) v = gridSnap(v, 0);
+        const int iv = (int)v;
+        auto& gv = g.guideV ? g.doc.guidesV : g.doc.guidesH;
+        if (g.guideIdx >= 0 && g.guideIdx < (int)gv.size()) gv[g.guideIdx] = iv;
+        else g.create0 = g.guideV ? ImVec2(v, 0) : ImVec2(0, v);
+        ImGui::SetMouseCursor(g.guideV ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS);
+        if (!ImGui::IsMouseDown(0)) {
+            const bool backToRuler = g.guideV ? m.x < FR0.x : m.y < FR0.y;
+            char b[64];
+            if (g.guideIdx < 0) {
+                if (!backToRuler) {
+                    gv.push_back(iv);
+                    snprintf(b, sizeof b, "안내선 %s %d", g.guideV ? "x" : "y", iv);
+                    commit(b);
+                }
+            } else if (g.guideIdx < (int)gv.size()) {
+                if (backToRuler) {
+                    gv.erase(gv.begin() + g.guideIdx);
+                    commit("안내선 삭제");
+                } else if (iv != g.guideFrom) {
+                    snprintf(b, sizeof b, "안내선 %s %d → %d", g.guideV ? "x" : "y", g.guideFrom, iv);
+                    commit(b);
+                }
+            }
+            g.drag = Drag::None;
+            g.guideIdx = -1;
+        }
+    }
+    if (g.drag == Drag::Marquee) {
+        if (!g.moved && ImLengthSqr(m - g.mouse0) > px(3) * px(3)) g.moved = true;
+        if (!ImGui::IsMouseDown(0)) {
+            if (!g.moved) {
+                if (!g.marqAdd) setSelection({g.marqClick});
+            } else {
+                const float L = std::min(g.create0.x, md.x), T = std::min(g.create0.y, md.y);
+                const float R = std::max(g.create0.x, md.x), B = std::max(g.create0.y, md.y);
+                std::vector<int> got;
+                for (const Widget& w : s.widgets) {
+                    if (w.locked || hiddenChain(s, w.id)) continue;
+                    const Rect* r0 = rectOf(w.id);
+                    if (!r0 || r0->x1 < L || r0->y1 < T || r0->x2 + 1 > R || r0->y2 + 1 > B) continue;
+                    bool under = false;   // 부모가 이미 들어 있으면 부모만
+                    for (int p = w.parent; p && !under; ) {
+                        if (std::find(got.begin(), got.end(), p) != got.end()) under = true;
+                        const Widget* pw = findWidget(s, p);
+                        p = pw ? pw->parent : 0;
+                    }
+                    if (!under) got.push_back(w.id);
+                }
+                std::vector<int> v = g.marqAdd ? selection() : std::vector<int>();
+                for (int id : got) if (std::find(v.begin(), v.end(), id) == v.end()) v.push_back(id);
+                setSelection(v);
+            }
+            g.drag = Drag::None;
+        }
     }
     if (g.drag == Drag::Pan) {
         g.org += io.MouseDelta;
@@ -631,15 +760,22 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
                 addGuides(cy, fy, 3, false, nx, nx + w);
             }
             int nxI = g.w0.x + ((int)nx - g.r0.x1), nyI = g.w0.y + ((int)ny - g.r0.y1);
-            if (nxI != selW->x || nyI != selW->y) { selW->x = nxI; selW->y = nyI; g.needsBuild = true; }
+            if (nxI != selW->x || nyI != selW->y) {
+                selW->x = nxI; selW->y = nyI;
+                for (const Widget& o : g.multi0)   // 함께 고른 것도 같은 만큼
+                    if (Widget* ow = findWidget(s, o.id)) { ow->x = o.x + (nxI - g.w0.x); ow->y = o.y + (nyI - g.w0.y); }
+                g.needsBuild = true;
+            }
             ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
         }
         if (!ImGui::IsMouseDown(0)) {
             if (g.moved && (selW->x != g.w0.x || selW->y != g.w0.y)) {
                 char b[96];
-                snprintf(b, sizeof b, "%s 이동 (%+d, %+d)", selW->name.c_str(), selW->x - g.w0.x, selW->y - g.w0.y);
+                if (g.multi0.empty()) snprintf(b, sizeof b, "%s 이동 (%+d, %+d)", selW->name.c_str(), selW->x - g.w0.x, selW->y - g.w0.y);
+                else snprintf(b, sizeof b, "위젯 %d개 이동 (%+d, %+d)", (int)g.multi0.size() + 1, selW->x - g.w0.x, selW->y - g.w0.y);
                 commit(b);
             }
+            g.multi0.clear();
             g.drag = Drag::None;
         }
     } else if (g.drag == Drag::Resize && selW) {
@@ -745,7 +881,15 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
         if (space) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
         else if (g.armed >= 0) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
         else if (handleHover >= 0) ImGui::SetMouseCursor(handleCursor(handleHover));
-        else if (g.hover && g.hover == g.sel) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+        else if (guideHover >= 0) ImGui::SetMouseCursor(guideHoverV ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS);
+        else if (g.hover && isSelected(g.hover)) {
+            const Widget* hw = findWidget(s, g.hover);
+            if (hw && !hw->locked) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+        }
+    }
+    if (g.drag == Drag::None && !g.sim && (onTopRuler || onLeftRuler)) {
+        ImGui::SetMouseCursor(onLeftRuler ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS);
+        tooltip(onLeftRuler ? "끌어서 세로 안내선 만들기" : "끌어서 가로 안내선 만들기");
     }
     if (g.drag == Drag::Create) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
 
@@ -826,7 +970,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
         return;
     }
     // 빈 시트: 무엇을 하면 되는지 시트 위에 적어 둔다
-    if (s.widgets.empty() && g.drag == Drag::None && g.armed < 0) {
+    if (s.widgets.empty() && (g.drag == Drag::None || (g.drag == Drag::Marquee && !g.moved)) && g.armed < 0) {
         ImVec2 c = (DA + DB) * 0.5f;
         // 어두운 시트에서는 밝은 글씨로 적는다
         const uint32_t bg = s.bgSet ? s.bg : g.doc.dark ? 0x15171A : 0xF5F5F5;
@@ -849,8 +993,35 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
         }
     }
 
+    // 자에서 끌어낸 안내선 (무사진 청색). 잡은 것은 진하게, 자에 위치를 적는다
+    {
+        auto guideLine = [&](bool vert, float v, bool hot) {
+            const ImU32 c = hot ? col::blueInk : alpha(col::blue, 0.85f);
+            char b[16];
+            snprintf(b, sizeof b, "%d", (int)v);
+            if (vert) {
+                const float x = floorf(toScr(v, 0).x) + 0.5f;
+                dl->AddLine(ImVec2(x, FR0.y), ImVec2(x, FR1.y), c);
+                if (hot) textAt(dl, F.mono, 11, ImVec2(x + px(4), FR0.y + px(3)), col::blueInk, b);
+            } else {
+                const float y = floorf(toScr(0, v).y) + 0.5f;
+                dl->AddLine(ImVec2(FR0.x, y), ImVec2(FR1.x, y), c);
+                if (hot) textAt(dl, F.mono, 11, ImVec2(FR0.x + px(4), y + px(2)), col::blueInk, b);
+            }
+        };
+        const bool draggingGuide = g.drag == Drag::Guide;
+        for (int i = 0; i < (int)g.doc.guidesV.size(); i++)
+            guideLine(true, (float)g.doc.guidesV[i], (guideHover == i && guideHoverV) || (draggingGuide && g.guideV && g.guideIdx == i));
+        for (int i = 0; i < (int)g.doc.guidesH.size(); i++)
+            guideLine(false, (float)g.doc.guidesH[i], (guideHover == i && !guideHoverV) || (draggingGuide && !g.guideV && g.guideIdx == i));
+        if (draggingGuide && g.guideIdx < 0) {
+            const bool back = g.guideV ? m.x < FR0.x : m.y < FR0.y;
+            if (!back) guideLine(g.guideV, g.guideV ? g.create0.x : g.create0.y, true);
+        }
+    }
+
     // 끄는 동안 격자
-    bool dragging = g.drag == Drag::Move || g.drag == Drag::Resize || g.drag == Drag::Create || g.drag == Drag::Template;
+    bool dragging =g.drag == Drag::Move || g.drag == Drag::Resize || g.drag == Drag::Create || g.drag == Drag::Template;
     if (dragging && g.snapGrid && g.grid * Z >= px(7)) {
         Rect pc = (g.drag == Drag::Move || g.drag == Drag::Resize) ? g.cont0 : Rect{0, 0, g.doc.resW - 1, g.doc.resH - 1};
         for (int y = pc.y1; y <= pc.y2 + 1; y += g.grid)
@@ -919,7 +1090,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
         }
 
     // 호버
-    if (g.hover && g.hover != g.sel && g.drag == Drag::None && g.armed < 0) {
+    if (g.hover && !isSelected(g.hover) && g.drag == Drag::None && g.armed < 0) {
         if (const Widget* hw = findWidget(s, g.hover)) {
             Rect r = visibleRect(s, g.hover);
             ImVec2 a, b;
@@ -929,8 +1100,53 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
         }
     }
 
+    // 여러 개 선택: 하나하나 빨간 테두리, 모두를 감싸는 점선 상자와 그 치수
+    if (multi && g.drag != Drag::Marquee) {
+        Rect box{1 << 30, 1 << 30, -(1 << 30), -(1 << 30)};
+        for (int id : selection()) {
+            const Rect* r = rectOf(id);
+            if (!r) continue;
+            ImVec2 a, b;
+            scrRect(*r, a, b);
+            dl->AddRect(a, b, col::red, 0.f, id == g.sel ? 2.f : 1.f);
+            const Widget* w = findWidget(s, id);
+            if (w && w->locked) lockIcon(dl, ImVec2(b.x - px(8), a.y + px(8)), px(12), col::red, true);
+            box.x1 = std::min(box.x1, r->x1); box.y1 = std::min(box.y1, r->y1);
+            box.x2 = std::max(box.x2, r->x2); box.y2 = std::max(box.y2, r->y2);
+        }
+        if (box.x2 >= box.x1) {
+            ImVec2 a, b;
+            scrRect(box, a, b);
+            a -= ImVec2(px(3), px(3));
+            b += ImVec2(px(3), px(3));
+            dashRect(dl, a, b, col::red, px(4), px(3));
+            if (g.drag == Drag::None && !alt) {
+                char wb[16], hb[16];
+                snprintf(wb, sizeof wb, "%d", rw(box));
+                snprintf(hb, sizeof hb, "%d", rh(box));
+                const float yAbove = a.y - px(16);
+                const bool above = yAbove > FR0.y + px(12);
+                dimH(dl, a.x + px(3), b.x - px(3), above ? yAbove : b.y + px(16), above ? a.y : b.y, wb, col::red, 1.f);
+                const float xLeft = a.x - px(16);
+                const bool left = xLeft > FR0.x + px(12);
+                dimV(dl, a.y + px(3), b.y - px(3), left ? xLeft : b.x + px(16), left ? a.x : b.x, hb, col::red, 1.f);
+            }
+        }
+    }
+    // 영역 선택 상자
+    if (g.drag == Drag::Marquee && g.moved) {
+        ImVec2 a = toScr(std::min(g.create0.x, md.x), std::min(g.create0.y, md.y));
+        ImVec2 b = toScr(std::max(g.create0.x, md.x), std::max(g.create0.y, md.y));
+        dl->AddRectFilled(a, b, col::redWash);
+        dashRect(dl, a, b, col::red, px(4), px(3));
+    }
+
     // 선택
-    if (selR && selW) {
+    if (selR && selW && selW->locked && !multi) {   // 잠긴 위젯: 테두리와 자물쇠만
+        dl->AddRect(sa, sb, col::red);
+        lockIcon(dl, ImVec2(sb.x - px(8), sa.y + px(8)), px(12), col::red, true);
+    }
+    if (selR && selW && !multi && !selW->locked) {
         if (g.animSel != g.sel) { g.animSel = g.sel; g.selAnimT = g.now; }
         float t = (float)ImClamp((g.now - g.selAnimT) / 0.22, 0.0, 1.0);
         dl->AddRect(sa, sb, col::red);
@@ -1103,24 +1319,57 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
     if (ImGui::BeginPopup("##ctx")) {
         ImGui::Dummy(ImVec2(px(170), 0));
         if (Widget* w = selWidget()) {
-            pushFont(F.mono, 12);
-            ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(col::red), "%02d", widgetNumber(w->id));
-            ImGui::PopFont();
-            ImGui::SameLine();
-            pushFont(F.med, 15);
-            ImGui::TextUnformatted(w->name.c_str());
-            ImGui::PopFont();
+            const bool many = !g.extra.empty();
+            if (many) {
+                pushFont(F.med, 15);
+                ImGui::Text("위젯 %d개", (int)selection().size());
+                ImGui::PopFont();
+            } else {
+                pushFont(F.mono, 12);
+                ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(col::red), "%02d", widgetNumber(w->id));
+                ImGui::PopFont();
+                ImGui::SameLine();
+                pushFont(F.med, 15);
+                ImGui::TextUnformatted(w->name.c_str());
+                ImGui::PopFont();
+            }
             ImGui::Separator();
             pushFont(F.ui, 15);
+            if (ImGui::MenuItem("잘라내기", "Ctrl+X")) copySelected(true);
+            if (ImGui::MenuItem("복사", "Ctrl+C")) copySelected(false);
+            if (ImGui::MenuItem("붙여넣기", "Ctrl+V", false, !clipEmpty())) pasteClip();
             if (ImGui::MenuItem("복제", "Ctrl+D")) duplicateSelected();
-            if (ImGui::MenuItem(w->hidden ? "보이기" : "숨기기", "H")) { w->hidden = !w->hidden; commit(w->name + (w->hidden ? " 숨김" : " 보임")); }
             ImGui::Separator();
-            if (ImGui::MenuItem("앞으로", "]")) { moveZ(s, w->id, 1); commit(w->name + " 앞으로"); }
-            if (ImGui::MenuItem("뒤로", "[")) { moveZ(s, w->id, -1); commit(w->name + " 뒤로"); }
-            if (ImGui::MenuItem("맨 앞으로", "Shift+]")) { moveZ(s, w->id, 2); commit(w->name + " 맨 앞으로"); }
-            if (ImGui::MenuItem("맨 뒤로", "Shift+[")) { moveZ(s, w->id, -2); commit(w->name + " 맨 뒤로"); }
+            if (ImGui::MenuItem(w->hidden ? "보이기" : "숨기기", "H")) toggleHideSelected();
+            if (ImGui::MenuItem(w->locked ? "잠금 풀기" : "잠그기", "L")) toggleLockSelected();
+            if (ImGui::BeginMenu("정렬")) {
+                for (int op = 0; op < AO_COUNT; op++) {
+                    if (op == AO_DIST_H || op == AO_SAME_W) ImGui::Separator();
+                    if (ImGui::MenuItem(alignOpKo(op), nullptr, false, alignOpReady(op))) alignSelection(op);
+                }
+                ImGui::EndMenu();
+            }
+            if (!many) {
+                ImGui::Separator();
+                if (ImGui::MenuItem("앞으로", "]")) { moveZ(s, w->id, 1); commit(w->name + " 앞으로"); }
+                if (ImGui::MenuItem("뒤로", "[")) { moveZ(s, w->id, -1); commit(w->name + " 뒤로"); }
+                if (ImGui::MenuItem("맨 앞으로", "Shift+]")) { moveZ(s, w->id, 2); commit(w->name + " 맨 앞으로"); }
+                if (ImGui::MenuItem("맨 뒤로", "Shift+[")) { moveZ(s, w->id, -2); commit(w->name + " 맨 뒤로"); }
+            }
             ImGui::Separator();
             if (ImGui::MenuItem("삭제", "Del")) deleteSelected();
+            ImGui::PopFont();
+        } else {
+            pushFont(F.ui, 15);
+            if (ImGui::MenuItem("붙여넣기", "Ctrl+V", false, !clipEmpty())) pasteClip();
+            if (ImGui::MenuItem("모두 선택", "Ctrl+A", false, !s.widgets.empty())) selectAll();
+            ImGui::Separator();
+            const bool anyGuide = !g.doc.guidesV.empty() || !g.doc.guidesH.empty();
+            if (ImGui::MenuItem("안내선 모두 지우기", nullptr, false, anyGuide)) {
+                g.doc.guidesV.clear();
+                g.doc.guidesH.clear();
+                commit("안내선 모두 지우기");
+            }
             ImGui::PopFont();
         }
         ImGui::EndPopup();

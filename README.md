@@ -16,6 +16,7 @@ LVGL 화면을 **도면 그리듯** 만들고, 그 자리에서 **눌러 보고*
 - **C 코드 Export**: LVGL v9용 C 코드가 추출됩니다. 한글은 화면에 쓴 글자만 골라 글꼴로 함께 만들어 줍니다.
 - **아두이노 스케치 내보내기**: 사용할 보드, 핀 번호, 드라이버 등을 설정하면 바로 컴파일 가능하도록 내보낼 수 있습니다.
 - **움직임, 그림, 글자 데코레이션**: 부팅 화면 같은 짧은 모션도 도면 안에서 만들 수 있습니다.
+- **여러 위젯 편집**: 영역으로 고르고 함께 옮기기, 정렬·간격·크기 맞추기, 복사·붙여넣기, 잠금, 자에서 끌어내는 안내선을 지원합니다.
 
 ## 내려받기
 
@@ -62,6 +63,18 @@ LVGL 화면을 **도면 그리듯** 만들고, 그 자리에서 **눌러 보고*
 ## 기능 상세
 
 필요한 항목만 펼쳐서 보시면 됩니다.
+
+<details>
+<summary><b>편집</b> — 여러 개 고르기, 정렬, 복사, 잠금, 안내선</summary>
+
+- **여러 개 고르기**: 빈 곳에서 끌면 상자 안에 다 들어온 위젯이 골라지고, `Shift`+클릭으로 하나씩 더하거나 뺍니다. 부품표에서는 `Ctrl`이나 `Shift`를 누르고 클릭합니다. `Ctrl+A`는 시트의 위젯을 모두 고릅니다.
+- 고른 것 가운데 하나를 끌면 모두 함께 움직이고, 방향키·숨기기·복제·삭제도 함께 적용됩니다.
+- **정렬**: 여러 개를 고르면 오른쪽에 정렬 단추가 나옵니다. 왼쪽·가운데·오른쪽·위·가운데·아래 맞춤, 가로·세로 간격 같게(셋 이상), 같은 너비·높이가 있습니다. 크기 맞추기는 굵은 테두리로 표시된, 마지막에 고른 위젯이 기준입니다. 하나만 골랐을 때는 오른쪽 클릭 메뉴의 `정렬`로 부모 안쪽에 맞춥니다.
+- **복사·붙여넣기**: `Ctrl+C`, `Ctrl+X`, `Ctrl+V`. 같은 시트에서는 조금 비켜서, 다른 시트에서는 같은 자리에 붙습니다. 다른 도면으로 가져가면 쓰던 그림도 함께 옮겨집니다.
+- **잠금**: `L`이나 부품표의 자물쇠로 잠급니다. 잠긴 위젯은 캔버스에서 끌거나 방향키로 움직이지 않고, 그 위에서 끌면 영역 선택이 됩니다. 내보낸 코드와는 상관없습니다.
+- **안내선**: 위 자에서 끌면 가로선, 왼쪽 자에서 끌면 세로선이 생깁니다. 위젯을 옮기거나 크기를 바꿀 때 안내선에 붙고, 선을 다시 자로 끌어 놓으면 지워집니다. 안내선은 도면에 저장됩니다.
+
+</details>
 
 <details>
 <summary><b>시뮬레이터</b> — 장치처럼 눌러 보기</summary>
@@ -239,8 +252,9 @@ cd HIGENIS-STUDIO
 | `src/higenis_fx.c` | 글자 데코레이션과 움직임(미리보기와 내보낸 코드 공용) |
 | `src/image.cpp` | 그림 읽기, 크기 맞추기, LVGL 형식 변환 |
 | `src/ui_kit.cpp` | 팔레트, 글꼴, 치수선·개정 구름·도장, 컨트롤 |
-| `src/ui_canvas.cpp` | 시트, 자, 선택, 스냅, 거리 재기, 표제란 |
+| `src/ui_canvas.cpp` | 시트, 자, 안내선, 선택, 스냅, 거리 재기, 표제란 |
 | `src/ui_panels.cpp` | 상단, 위젯 목록, 부품표, 속성, 내보내기·검사 창 |
+| `src/ui_select.cpp` | 여러 개 선택, 정렬, 복사·붙여넣기, 잠금 |
 | `src/ui_sim.cpp` | 시뮬레이터 화면 |
 
 </details>
@@ -267,6 +281,7 @@ LVGL은 해당 권리자의 상표이며, 이 프로젝트는 LVGL 프로젝트�
 **Higenis Studio for LVGL** is a lightweight Windows editor for LVGL v9 screens. The canvas is rendered by the real LVGL library, so what you see is what the device shows. The UI is in Korean.
 
 - Start from one of nine bundled reference templates (thermostat, light tiles, coffee machine, and more).
+- Select several widgets (marquee or Shift+click), align and distribute them, copy and paste between sheets, lock widgets, and drag guides out of the rulers.
 - Press `F5` to try the screen in a built-in simulator. A log shows every event and the callback it fires.
 - Press `Ctrl+E` to export LVGL v9 C code, or a ready-to-build Arduino sketch (ESP32, ESP32-S3/C3/P4, Raspberry Pi Pico). Korean text is exported as a font that contains only the glyphs you used.
 - Download a build from [Releases](https://github.com/dong-higenis/HIGENIS-STUDIO/releases), or build it with Visual Studio 2022 and `build.bat` (see above).

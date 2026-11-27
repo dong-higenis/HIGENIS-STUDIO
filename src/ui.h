@@ -33,13 +33,15 @@ struct Fonts {
 };
 extern Fonts F;
 
-enum class Drag { None, Move, Resize, Create, Pan, Template };
+enum class Drag { None, Move, Resize, Create, Pan, Template, Marquee, Guide };
 struct Guide { bool vertical; float pos, a, b; };   // 장치 px
 
 struct App {
     Document doc;
     History hist;
     int screen = 0, sel = 0, hover = 0;
+    std::vector<int> extra;      // 함께 고른 위젯(sel 말고). sel이 다른 곳에서 바뀌면 비운다
+    int selSeen = 0;             // extra가 따라가는 sel
     int editState = ST_DEFAULT;
     std::wstring path;
     bool dirty = false;
@@ -60,6 +62,12 @@ struct App {
     int armed = -1;          // 템플릿에서 고른 형식(그리기 도구)
     int tplType = -1;        // 템플릿에서 끌고 있는 형식
     ImVec2 create0{0, 0};    // 장치 좌표
+    std::vector<Widget> multi0;  // 함께 옮기는 위젯의 처음 모습
+    int marqClick = 0;       // 영역 선택을 시작한 곳의 위젯(움직이지 않고 떼면 그것을 고른다)
+    bool marqAdd = false;    // Shift: 지금 선택에 더하기
+    bool guideV = false;     // 끄는 안내선이 세로선인가
+    int guideIdx = -1;       // 끄는 안내선(-1: 새로 만드는 중)
+    int guideFrom = 0;       // 끌기 전 위치
     std::vector<Guide> guides;
     bool snapGrid = true;
     int grid = 8;
@@ -160,6 +168,26 @@ void dropFile(const std::wstring& path, ImVec2 screen);   // 창에 놓은 파�
 void showToast(const std::string& t);
 void deleteSelected();
 void duplicateSelected();
+// 여러 위젯 선택 (ui_select.cpp)
+std::vector<int> selection();          // sel이 앞, 이어서 함께 고른 위젯
+std::vector<int> selectionRoots();     // 조상이 함께 골리지 않은 것만, 부품표 순서
+bool isSelected(int id);
+void setSelection(const std::vector<int>& ids);   // 첫째가 sel
+void toggleSelected(int id);
+void syncSelection();                  // 매 프레임: 없어진 위젯을 빼고, sel이 바뀌었으면 비운다
+void selectAll();
+enum AlignOp { AO_LEFT, AO_HCENTER, AO_RIGHT, AO_TOP, AO_VCENTER, AO_BOTTOM, AO_DIST_H, AO_DIST_V, AO_SAME_W, AO_SAME_H, AO_COUNT };
+const char* alignOpKo(int op);
+bool alignOpReady(int op);             // 지금 선택으로 할 수 있는가
+void alignSelection(int op);
+void alignIcon(ImDrawList* dl, ImVec2 c, int op, ImU32 col);
+void lockIcon(ImDrawList* dl, ImVec2 c, float s, ImU32 col, bool locked);
+void toggleLockSelected();
+void toggleHideSelected();
+void nudgeSelected(int dx, int dy);
+void copySelected(bool cut);
+void pasteClip();
+bool clipEmpty();
 bool moveSubtree(Screen& s, int id, int target, int mode);  // 0 앞, 1 뒤, 2 안으로
 extern const float kScales[];
 extern const char* kScaleTxt[];

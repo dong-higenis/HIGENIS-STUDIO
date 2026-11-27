@@ -109,6 +109,7 @@ struct Widget {
     int align = 0;                    // 0..8 : 좌상 중상 우상 / 좌중 중앙 우중 / 좌하 중하 우하
     bool autoSize = false;
     bool hidden = false;
+    bool locked = false;              // 도면에서 끌어 옮기지 않게(내보내기와는 상관없음)
     std::string text, text2;          // 글자 / 자리표시·선택지
     int value = 0, minv = 0, maxv = 100;
     bool checked = false;             // 스위치·체크박스: 체크, LED: 켜짐, 입력창: 한 줄, 아크: 게이지(손잡이 없음)
@@ -166,6 +167,7 @@ struct Document {
     Board board;
     std::vector<Screen> screens;
     int nextId = 1;
+    std::vector<int> guidesV, guidesH;   // 자에서 끌어낸 안내선(장치 px): 세로선의 x, 가로선의 y
 };
 
 Document makeDemoDocument();

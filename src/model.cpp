@@ -359,6 +359,7 @@ int duplicateWidget(Document& d, Screen& s, int id) {
     }
     s.widgets.resize(s.widgets.size() - copy.size());
     copy[0].x += 12; copy[0].y += 12;
+    copy[0].locked = false;
     s.widgets.insert(s.widgets.begin() + e, copy.begin(), copy.end());
     return copy[0].id;
 }
@@ -736,6 +737,8 @@ std::string serializeDocument(const Document& d, bool withData) {
         }
     }
     snprintf(b, sizeof b, "nextid\t%d\n", d.nextId); o += b;
+    for (int v : d.guidesV) o += "guide\tv\t" + std::to_string(v) + "\n";
+    for (int v : d.guidesH) o += "guide\th\t" + std::to_string(v) + "\n";
     for (auto& s : d.screens) {
         snprintf(b, sizeof b, "\t%d\t%06X", s.bgSet ? 1 : 0, s.bg);
         o += "screen\t" + esc(s.name) + b;
@@ -763,6 +766,7 @@ std::string serializeDocument(const Document& d, bool withData) {
                         o += b;
                     }
             }
+            if (w.locked) o += "lock\t1\n";
             for (auto& e : w.events) o += std::string("e\t") + eventKey(e.code) + "\t" + esc(e.cb) + (e.go.empty() ? "" : "\t" + esc(e.go)) + "\n";
             for (auto& m : w.motions) {
                 snprintf(b, sizeof b, "m\t%s\t%d\t%d\t%s\t%d\t%d\t%d\n", motionInfo(m.kind).key, m.delay, m.dur, motionEaseKey(m.ease), m.dir, m.amount, m.repeat ? 1 : 0);
@@ -848,6 +852,7 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
             if (f->id > 0 && !fontface::find(d, f->id)) { d.fonts.push_back(f); cf = f; } else cf.reset();
         } else if (k == "fg" && cf && F.size() >= 4) fontface::unpackLine(*cf, F[1], F[2], F[3]);
         else if (k == "nextid") d.nextId = I(1);
+        else if (k == "guide" && F.size() >= 3) (S(1) == "v" ? d.guidesV : d.guidesH).push_back(I(2));
         else if (k == "screen") {
             d.screens.push_back({});
             cs = &d.screens.back();
@@ -885,6 +890,8 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
         } else if (k == "x" && cw && F.size() >= 3) {
             for (int i = 0; i < kExtraFieldCount; i++)
                 if (F[1] == kExtraFields[i].key) kExtraFields[i].get(cw->x2) = std::clamp(I(2), kExtraFields[i].minv, kExtraFields[i].maxv);
+        } else if (k == "lock" && cw) {
+            cw->locked = I(1) != 0;
         } else if (k == "e" && cw && F.size() >= 3) {
             int c = -1;
             for (int i = 0; i < EV_COUNT; i++) if (F[1] == eventKey(i)) c = i;

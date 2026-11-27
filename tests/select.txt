@@ -1,0 +1,279 @@
+# 여러 위젯 선택, 정렬, 복사·붙여넣기, 잠금, 안내선
+wait 5
+
+# 빈 곳에서 끌면 영역 안에 다 들어온 위젯만 고른다
+dev 470 60
+wait 2
+down 0
+wait 1
+dev 420 90
+wait 1
+dev 360 130
+wait 2
+up 0
+wait 3
+expect selset lbl_eco,sw_eco
+
+# 고른 것 하나를 끌면 함께 움직인다 (Ctrl: 스냅 끄기)
+dev 400 108
+wait 2
+down 0
+wait 1
+keydown ctrl
+dev 400 118
+wait 1
+dev 400 128
+wait 2
+up 0
+keyup ctrl
+wait 3
+expect xy:sw_eco 372,114
+expect xy:lbl_eco 372,86
+expect note 위젯 2개 이동 (+0, +20)
+expect sel sw_eco
+
+# 방향키도 함께
+keydown left
+keyup left
+wait 3
+expect xy:sw_eco 371,114
+expect xy:lbl_eco 371,86
+keydown ctrl
+keydown z
+keyup z
+keydown z
+keyup z
+keyup ctrl
+wait 3
+expect xy:sw_eco 372,94
+
+# 복사·붙여넣기: 같은 시트에서는 비켜 놓고, 붙인 것이 골라진다
+keydown ctrl
+keydown c
+keyup c
+keydown v
+keyup v
+keyup ctrl
+wait 3
+expect widgets 14
+expect selset lbl_eco_2,sw_eco_2
+expect xy:sw_eco_2 384,106
+expect note 위젯 2개 붙여넣기
+
+# 여러 개 지우기
+keydown del
+keyup del
+wait 3
+expect widgets 12
+expect note 위젯 2개 삭제
+
+# 다른 시트에 붙이면 같은 자리에
+screen 1
+wait 3
+keydown ctrl
+keydown v
+keyup v
+keyup ctrl
+wait 3
+expect exists:sw_eco 1
+expect abs:sw_eco 372,94,56,28
+screen 0
+wait 3
+
+# Shift+클릭으로 더하기, 마지막에 더한 것이 기준
+select sw_eco
+wait 2
+keydown shift
+dev 400 230
+wait 2
+down 0
+wait 1
+up 0
+wait 2
+keyup shift
+wait 3
+expect selset sw_eco,btn_start
+expect sel btn_start
+align 2
+wait 3
+expect xy:sw_eco 400,94
+expect note 위젯 2개 오른쪽 맞춤
+align 8
+wait 3
+expect wh:sw_eco 100,28
+expect xy:sw_eco 400,94
+expect note 위젯 2개 같은 너비
+# 다시 Shift+클릭하면 빠진다
+keydown shift
+dev 400 230
+wait 2
+down 0
+wait 1
+up 0
+wait 2
+keyup shift
+wait 3
+expect selset sw_eco
+
+# 간격 같게: 처음과 끝은 그대로
+select lbl_title
+keydown shift
+dev 220 72
+wait 2
+down 0
+wait 1
+up 0
+wait 2
+dev 440 28
+wait 2
+down 0
+wait 1
+up 0
+wait 2
+keyup shift
+wait 3
+expect selset lbl_title,lbl_time,lbl_mode
+align 6
+wait 3
+expect xy:lbl_mode 210,66
+expect xy:lbl_title 20,16
+expect note 위젯 3개 가로 간격 같게
+
+# 하나만 고르면 부모 안쪽에 맞춘다
+select btn_start
+align 1
+wait 3
+expect abs:btn_start 190,212,100,40
+
+# 잠그면 끌어도 움직이지 않는다
+keydown l
+keyup l
+wait 3
+expect locked:btn_start 1
+expect note btn_start 잠금
+dev 240 230
+wait 2
+down 0
+wait 1
+dev 200 200
+wait 1
+dev 150 180
+wait 2
+up 0
+wait 3
+expect abs:btn_start 190,212,100,40
+select btn_start
+keydown right
+keyup right
+wait 3
+expect abs:btn_start 190,212,100,40
+# 영역 선택은 잠긴 위젯을 건너뛴다
+dev 470 268
+wait 2
+down 0
+wait 1
+dev 300 240
+wait 1
+dev 180 200
+wait 2
+up 0
+wait 3
+expect selset btn_schedule
+select btn_start
+keydown l
+keyup l
+wait 3
+expect locked:btn_start 0
+
+# 자에서 끌어 안내선 만들기: 위 자 → 가로선, 왼쪽 자 → 세로선
+move 700 58
+wait 2
+down 0
+wait 1
+dev 240 120
+wait 1
+dev 240 136
+wait 2
+up 0
+wait 3
+move 271 400
+wait 2
+down 0
+wait 1
+dev 200 300
+wait 1
+dev 240 300
+wait 2
+up 0
+wait 3
+expect guides v 240 h 136
+expect note 안내선 x 240
+# 안내선 옮기기
+dev 240 290
+wait 2
+down 0
+wait 1
+dev 244 290
+wait 1
+dev 248 290
+wait 2
+up 0
+wait 3
+expect guides v 248 h 136
+# 자로 되돌리면 지워진다
+dev 470 136
+wait 2
+down 0
+wait 1
+dev 470 100
+wait 1
+move 700 58
+wait 2
+up 0
+wait 3
+expect guides v 248 h
+expect note 안내선 삭제
+keydown ctrl
+keydown z
+keyup z
+keyup ctrl
+wait 3
+expect guides v 248 h 136
+
+# 위젯을 끌면 안내선에 붙는다
+select btn_start
+dev 240 230
+wait 2
+down 0
+wait 1
+dev 270 230
+wait 1
+dev 300 230
+wait 2
+up 0
+wait 3
+expect abs:btn_start 248,212,100,40
+
+# 잠금과 안내선은 저장된다
+select sw_eco
+keydown l
+keyup l
+wait 3
+save @tmp_select.hg
+load @tmp_select.hg
+wait 4
+expect guides v 248 h 136
+expect locked:sw_eco 1
+
+# 모두 선택
+keydown ctrl
+keydown a
+keyup a
+keyup ctrl
+wait 3
+expect selset lbl_title,lbl_time,arc_temp,lbl_temp,lbl_mode,dd_mode,lbl_eco,sw_eco,lbl_fan,sl_fan,btn_schedule,btn_start
+keydown esc
+keyup esc
+wait 3
+expect selset -
+quit

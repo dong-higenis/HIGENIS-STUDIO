@@ -386,19 +386,25 @@ void dropFile(const std::wstring& path, ImVec2 m) {
 void deleteSelected() {
     Widget* w = selWidget();
     if (!w) return;
-    std::string n = w->name;
-    auto it = lvhost::coords().find(w->id);
-    if (it != lvhost::coords().end()) g.ghosts.push_back({it->second, g.now});
-    deleteWidget(curScreen(), w->id);
+    const std::vector<int> roots = selectionRoots();
+    std::string n = roots.size() == 1 ? w->name : "위젯 " + std::to_string(roots.size()) + "개";
+    for (int id : roots) {
+        auto it = lvhost::coords().find(id);
+        if (it != lvhost::coords().end()) g.ghosts.push_back({it->second, g.now});
+        deleteWidget(curScreen(), id);
+    }
     g.sel = 0;
+    g.extra.clear();
     commit(n + " 삭제");
 }
 void duplicateSelected() {
     Widget* w = selWidget();
     if (!w) return;
-    std::string n = w->name;
-    int id = duplicateWidget(g.doc, curScreen(), w->id);
-    g.sel = id;
+    const std::vector<int> roots = selectionRoots();
+    std::string n = roots.size() == 1 ? w->name : "위젯 " + std::to_string(roots.size()) + "개";
+    std::vector<int> made;
+    for (int id : roots) made.push_back(duplicateWidget(g.doc, curScreen(), id));
+    setSelection(made);
     commit(n + " 복제");
 }
 
@@ -451,6 +457,10 @@ static void shortcuts() {
         if (P(ImGuiKey_N)) { if (shift) g.openStd = true; else requestAction(2); }
         if (P(ImGuiKey_E)) openExportDialog();
         if (P(ImGuiKey_D)) duplicateSelected();
+        if (P(ImGuiKey_C)) copySelected(false);
+        if (P(ImGuiKey_X)) copySelected(true);
+        if (P(ImGuiKey_V)) pasteClip();
+        if (P(ImGuiKey_A)) selectAll();
         if (P(ImGuiKey_Tab)) switchScreen((g.screen + (shift ? -1 : 1) + (int)g.doc.screens.size()) % (int)g.doc.screens.size());
         return;
     }
@@ -474,7 +484,8 @@ static void shortcuts() {
         }
     }
     if (!w) return;
-    if (P(ImGuiKey_H)) { w->hidden = !w->hidden; commit(w->name + (w->hidden ? " 숨김" : " 보임")); }
+    if (P(ImGuiKey_H)) toggleHideSelected();
+    if (P(ImGuiKey_L)) toggleLockSelected();
     if (P(ImGuiKey_LeftBracket)) { moveZ(curScreen(), w->id, shift ? -2 : -1); commit(w->name + " 뒤로"); }
     if (P(ImGuiKey_RightBracket)) { moveZ(curScreen(), w->id, shift ? 2 : 1); commit(w->name + " 앞으로"); }
     int step = shift ? 10 : 1, dx = 0, dy = 0;
@@ -482,12 +493,7 @@ static void shortcuts() {
     if (PR(ImGuiKey_RightArrow)) dx = step;
     if (PR(ImGuiKey_UpArrow)) dy = -step;
     if (PR(ImGuiKey_DownArrow)) dy = step;
-    if (dx || dy) {
-        w->x += dx; w->y += dy;
-        char b[96];
-        snprintf(b, sizeof b, "%s 이동 → %d, %d", w->name.c_str(), w->x, w->y);
-        commitMerge(b, "nudge" + std::to_string(w->id));
-    }
+    if (dx || dy) nudgeSelected(dx, dy);
 }
 
 // ───────────────────────── 상단 막대 ─────────────────────────
@@ -915,11 +921,14 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
             bool last = isLastSibling(s, i);
             ImVec2 rp = ImGui::GetCursorScreenPos();
             ImGui::PushID(w.id);
-            bool on = w.id == g.sel;
+            bool on = isSelected(w.id);
             ImGui::SetNextItemAllowOverlap();
             ImGui::InvisibleButton("##row", ImVec2(RW, rowH));
             bool hv = ImGui::IsItemHovered();
-            if (ImGui::IsItemClicked()) selectWidget(w.id);
+            if (ImGui::IsItemClicked()) {
+                if (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyShift) toggleSelected(w.id);
+                else setSelection({w.id});
+            }
             if (hv && ImGui::IsMouseDoubleClicked(0)) { g.renameId = w.id; g.renameBuf = w.name; }
             if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
                 ImGui::SetDragDropPayload("BOM", &w.id, sizeof(int));
@@ -1004,10 +1013,21 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
                 }
                 bool hh = ImGui::IsItemHovered();
                 textAt(bl, F.ui, 14, ha + ImVec2(px(3), px(2)), hh ? col::red : col::ink2, lab);
+                // 자물쇠: 도면에서 끌어 옮기지 않게
+                ImVec2 la(ha.x - px(24), rp.y + px(3));
+                ImGui::SetCursorScreenPos(la);
+                if (ImGui::InvisibleButton("##lock", ImVec2(px(20), rowH - px(6)))) {
+                    w.locked = !w.locked;
+                    commit(w.name + (w.locked ? " 잠금" : " 잠금 풀기"));
+                }
+                const bool lh = ImGui::IsItemHovered();
+                lockIcon(bl, la + ImVec2(px(10), (rowH - px(6)) * 0.5f), px(12), lh ? col::red : w.locked ? col::ink : col::ink3, w.locked);
+                tooltip(w.locked ? "잠금 풀기" : "잠그기 · 도면에서 끌어 옮기지 않게", "L");
             } else {
                 const char* ab = typeInfo(w.type).abbr;
                 float aw = textW(F.mono, 11, ab);
                 textAt(bl, F.mono, 11, ImVec2(rp.x + RW - aw - px(4), rp.y + px(7)), on ? col::red : col::ink3, ab);
+                if (w.locked) lockIcon(bl, ImVec2(rp.x + RW - aw - px(30), rp.y + rowH * 0.5f), px(11), on ? col::red : col::ink3, true);
             }
             hline(bl, rp.x, rp.x + RW, rp.y + rowH - 1, on ? col::red : col::hair);
             if (on && !hv) {   // 빨간 연필로 짚은 자리
@@ -1615,6 +1635,83 @@ static void styleRow(Widget& w, int st, int p) {
     ImGui::PopID();
 }
 
+// 정렬 단추 줄: 하나만 고르면 부모 안쪽에, 여럿이면 서로에게 맞춘다
+static void alignBar(int first, int last, float W) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const int n = last - first + 1;
+    const float bw = std::min(px(34), (W - px(2) * (n - 1)) / n), bh = px(30);
+    for (int op = first; op <= last; op++) {
+        if (op > first) ImGui::SameLine(0, px(2));
+        ImVec2 a = ImGui::GetCursorScreenPos();
+        ImGui::PushID(op);
+        const bool ready = alignOpReady(op);
+        const bool click = ImGui::InvisibleButton("##al", ImVec2(bw, bh));
+        const bool hv = ImGui::IsItemHovered();
+        ImGui::PopID();
+        if (hv && ready) { dl->AddRectFilled(a, a + ImVec2(bw, bh), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
+        dl->AddRect(a, a + ImVec2(bw, bh), col::hair2);
+        alignIcon(dl, a + ImVec2(bw, bh) * 0.5f, op, !ready ? col::hair2 : hv ? col::red : col::ink);
+        std::string tip = alignOpKo(op);
+        if (op >= AO_DIST_H && op <= AO_DIST_V) tip += " · 셋 이상";
+        if (op >= AO_SAME_W) tip += " · 기준은 굵은 테두리";
+        tooltip(tip.c_str());
+        if (click && ready) alignSelection(op);
+    }
+}
+
+static void drawMultiProps() {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    float W = ImGui::GetContentRegionAvail().x;
+    const std::vector<int> ids = selection();
+    char b[96];
+    {
+        ImVec2 hp = ImGui::GetCursorScreenPos();
+        textAt(dl, F.ui, 13, hp + ImVec2(0, px(2)), col::ink2, "여러 개 선택");
+        gap(22);
+        snprintf(b, sizeof b, "위젯 %d개", (int)ids.size());
+        textAt(dl, F.med, 24, ImGui::GetCursorScreenPos(), col::ink, b);
+        gap(40);
+    }
+    sectionHeader("01", "정렬", selectionRoots().size() == 1 ? "부모 기준" : "선택 기준");
+    alignBar(AO_LEFT, AO_BOTTOM, W);
+    gap(6);
+    alignBar(AO_DIST_H, AO_SAME_H, W);
+    gap(6);
+    noteText("크기 맞추기는 굵은 테두리의 위젯이 기준입니다. Shift+클릭으로 기준을 바꿀 수 있습니다.");
+    gap(14);
+    sectionHeader("02", "고른 위젯");
+    {
+        const Screen& s = curScreen();
+        for (int id : ids) {
+            const Widget* w = findWidget(s, id);
+            if (!w) continue;
+            ImVec2 rp = ImGui::GetCursorScreenPos();
+            ImGui::PushID(id);
+            const bool click = ImGui::InvisibleButton("##one", ImVec2(W, px(24)));
+            const bool hv = ImGui::IsItemHovered();
+            ImGui::PopID();
+            if (hv) dl->AddRectFilled(rp, rp + ImVec2(W, px(24)), col::hover);
+            snprintf(b, sizeof b, "%02d", widgetNumber(id));
+            textAt(dl, F.mono, 11, rp + ImVec2(px(2), px(5)), col::red, b);
+            textAt(dl, id == g.sel ? F.med : F.ui, 15, rp + ImVec2(px(28), px(3)), col::ink, w->name.c_str());
+            const char* ab = typeInfo(w->type).abbr;
+            textAt(dl, F.mono, 11, ImVec2(rp.x + W - textW(F.mono, 11, ab) - px(4), rp.y + px(5)), col::ink3, ab);
+            if (w->locked) lockIcon(dl, ImVec2(rp.x + W - textW(F.mono, 11, ab) - px(18), rp.y + px(12)), px(11), col::ink3, true);
+            tooltip("이 위젯만 고르기");
+            if (click) { setSelection({id}); break; }
+        }
+    }
+    gap(14);
+    const float half = (W - px(8)) * 0.5f;
+    if (lineButton("숨기기 · 보이기", ImVec2(half, px(32)), 0, "H")) toggleHideSelected();
+    ImGui::SameLine(0, px(8));
+    if (lineButton("잠그기 · 풀기", ImVec2(half, px(32)), 0, "L")) toggleLockSelected();
+    gap(6);
+    if (lineButton("복제", ImVec2(half, px(32)), 0, "Ctrl D")) duplicateSelected();
+    ImGui::SameLine(0, px(8));
+    if (lineButton("삭제", ImVec2(half, px(32)), 0, "Del")) deleteSelected();
+}
+
 static void drawWidgetProps(Widget& w) {
     Screen& s = curScreen();
     const TypeInfo& ti = typeInfo(w.type);
@@ -1632,7 +1729,7 @@ static void drawWidgetProps(Widget& w) {
         dl->AddCircle(c, px(10.5f), col::red, 24, 1.2f);
         float nw = textW(F.mono, 11, num);
         textAt(dl, F.mono, 11, c - ImVec2(nw * 0.5f, px(7)), col::red, num);
-        snprintf(b, sizeof b, "%s · %s", ti.ko, ti.creator);
+        snprintf(b, sizeof b, "%s · %s%s", ti.ko, ti.creator, w.locked ? "  · 잠김" : "");
         textAt(dl, F.mono, 11, hp + ImVec2(px(30), px(4)), col::ink2, b);
         gap(26);
     }
@@ -2107,7 +2204,9 @@ static void drawSheetProps() {
         static const char* keys[][2] = {
             {"Alt", "선택한 위젯에서 거리 재기"}, {"Space + 끌기", "시트 옮기기"}, {"휠", "확대·축소"},
             {"Shift + 끌기", "한 축으로만"}, {"Ctrl + 끌기", "스냅 끄기"}, {"G", "격자 스냅"},
-            {"N", "위젯 번호 모두 보기"}, {"T", "어니언 스킨"}, {"P", "장치 픽셀 그대로 보기"}, {"F5", "시뮬레이터"}, {"Ctrl+Shift+N", "템플릿에서 시작"}, {"Tab", "다음 위젯"}, {"0", "화면에 맞추기"}, {"Ctrl + E", "내보내기"}};
+            {"N", "위젯 번호 모두 보기"}, {"T", "어니언 스킨"}, {"P", "장치 픽셀 그대로 보기"}, {"F5", "시뮬레이터"}, {"Ctrl+Shift+N", "템플릿에서 시작"}, {"Tab", "다음 위젯"}, {"0", "화면에 맞추기"}, {"Ctrl + E", "내보내기"},
+            {"Shift + 클릭", "여러 개 고르기"}, {"빈 곳 끌기", "영역으로 고르기"}, {"Ctrl + C · V", "복사 · 붙여넣기"}, {"Ctrl + A", "모두 선택"},
+            {"L", "잠그기"}, {"자 끌기", "안내선"}};
         for (auto& k : keys) {
             ImVec2 p = ImGui::GetCursorScreenPos();
             textAt(dl, F.mono, 12, p + ImVec2(0, px(3)), col::ink, k[0]);
@@ -2125,7 +2224,9 @@ void drawRight(ImVec2 p, ImVec2 sz) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(8), px(2)));
     ImGui::BeginChild("##right", sz, ImGuiChildFlags_AlwaysUseWindowPadding, 0);
     pushFont(F.ui, 15);
-    if (Widget* w = selWidget()) {
+    if (!g.extra.empty()) {
+        drawMultiProps();
+    } else if (Widget* w = selWidget()) {
         ImGui::PushID(w->id);
         drawWidgetProps(*w);
         ImGui::PopID();
@@ -2167,7 +2268,10 @@ void drawStatus(ImVec2 p, ImVec2 sz) {
     x += px(132);
     dl->AddLine(ImVec2(x, p.y + px(6)), ImVec2(x, p.y + sz.y - px(6)), col::hair2);
     x += px(12);
-    if (Widget* w = selWidget()) {
+    if (!g.extra.empty()) {
+        snprintf(b, sizeof b, "위젯 %d개 선택  ·  Shift+클릭으로 더하거나 빼기", (int)selection().size());
+        textAt(dl, F.ui, 14, ImVec2(x, ty), col::ink, b);
+    } else if (Widget* w = selWidget()) {
         auto it = lvhost::coords().find(w->id);
         int ww = it != lvhost::coords().end() ? rw(it->second) : w->w, hh = it != lvhost::coords().end() ? rh(it->second) : w->h;
         snprintf(b, sizeof b, "%02d", widgetNumber(w->id));
@@ -3165,6 +3269,7 @@ void uiFrame() {
     ImGuiIO& io = ImGui::GetIO();
     g.now = ImGui::GetTime();
     g.dt = io.DeltaTime;
+    syncSelection();
     lvhost::update();
     if (g.sim) {
         simFrame();

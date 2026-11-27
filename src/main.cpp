@@ -226,6 +226,17 @@ void expectState(const std::string& arg) {
     else if (key == "rev") got = std::to_string(g.hist.cur);
     else if (key == "revs") got = std::to_string(g.hist.revs.size());
     else if (key == "sel") { const Widget* sw = selWidget(); got = sw ? sw->name : "-"; }
+    else if (key == "selset") {   // 고른 위젯 이름(부품표 순서)
+        got.clear();
+        for (auto& sw : curScreen().widgets) if (isSelected(sw.id)) got += (got.empty() ? "" : ",") + sw.name;
+        if (got.empty()) got = "-";
+    }
+    else if (key == "guides") {
+        got = "v";
+        for (int v : g.doc.guidesV) got += " " + std::to_string(v);
+        got += " h";
+        for (int v : g.doc.guidesH) got += " " + std::to_string(v);
+    }
     else if (key == "dirty") got = g.dirty ? "1" : "0";
     else if (key == "res") { snprintf(b, sizeof b, "%dx%d", g.doc.resW, g.doc.resH); got = b; }
     else if (key == "project") got = g.doc.project;
@@ -266,6 +277,7 @@ void expectState(const std::string& arg) {
     else if (key == "abs") { snprintf(b, sizeof b, "%d,%d,%d,%d", r.x1, r.y1, rw(r), rh(r)); got = b; }
     else if (key == "align") got = std::to_string(w->align);
     else if (key == "hidden") got = w->hidden ? "1" : "0";
+    else if (key == "locked") got = w->locked ? "1" : "0";
     else if (key == "parent") { const Widget* p = findWidget(curScreen(), w->parent); got = p ? p->name : "-"; }
     else if (key == "index") got = std::to_string(widgetIndex(curScreen(), w->id));
     else if (key == "pressedbg") { const StyleVal& v = w->style[ST_PRESSED][SP_BG_COLOR]; got = v.set ? (v.v == 0x0D47A1 ? "original" : "changed") : "unset"; }
@@ -343,6 +355,7 @@ void stepScript() {
             SendMessageW(g_hwnd, WM_LBUTTONUP, 0, lp);
         }
         else if (c == "standard") startStandard(atoi(a.c_str()));
+        else if (c == "align") alignSelection(atoi(a.c_str()));   // 정렬·간격·크기 맞추기(AlignOp 번호)
         else if (c == "addstandard") addStandardSheet(atoi(a.c_str()));
         else if (c == "openstd") g.openStd = true;
         else if (c == "openabout") g.openAbout = true;

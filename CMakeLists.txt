@@ -39,7 +39,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DI
 # ---- Higenis Studio for LVGL ----
 add_executable(vellum WIN32
   src/main.cpp src/model.cpp src/codegen.cpp src/arduino.cpp src/image.cpp src/fontface.cpp src/higenis_fx.c src/fontgen.cpp src/fonthint.cpp src/ui_font.cpp src/lvhost.cpp src/smooth.cpp
-  src/ui_kit.cpp src/ui_canvas.cpp src/ui_panels.cpp src/ui_sim.cpp src/vellum.rc)
+  src/ui_kit.cpp src/ui_canvas.cpp src/ui_panels.cpp src/ui_select.cpp src/ui_sim.cpp src/vellum.rc)
 # 헤더가 바뀌면 반드시 다시 컴파일한다. Ninja의 자동 감지는 cl.exe의 안내문(/showIncludes)을 읽는데,
 # 한국어 Visual Studio에서는 콘솔 코드 페이지에 따라 글자가 달라져 조용히 놓칠 수 있다.
 file(GLOB VELLUM_HDR CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.h)

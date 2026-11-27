@@ -437,6 +437,8 @@ int duplicateWidget(Document& d, Screen& s, int id) {
     s.widgets.resize(s.widgets.size() - copy.size());
     copy[0].x += 12; copy[0].y += 12;
     copy[0].locked = false;
+    if (copy[0].compId != 1)   // 인스턴스의 일부만 복제하면 보통 위젯
+        for (auto& w : copy) if (w.compName == copy[0].compName) { w.compName.clear(); w.compId = 0; }
     s.widgets.insert(s.widgets.begin() + e, copy.begin(), copy.end());
     return copy[0].id;
 }
@@ -839,12 +841,20 @@ std::string serializeDocument(const Document& d, bool withData) {
     }
     for (int v : d.guidesV) o += "guide\tv\t" + std::to_string(v) + "\n";
     for (int v : d.guidesH) o += "guide\th\t" + std::to_string(v) + "\n";
-    for (auto& s : d.screens) {
-        snprintf(b, sizeof b, "\t%d\t%06X", s.bgSet ? 1 : 0, s.bg);
-        o += "screen\t" + esc(s.name) + b;
-        if (!s.next.empty()) o += "\t" + esc(s.next) + "\t" + std::to_string(s.nextMs);   // 저절로 넘어가기
-        if (!s.next.empty() && (s.nextAnim != TR_NONE || s.nextAnimMs != 300)) o += std::string("\t") + transKey(s.nextAnim) + "\t" + std::to_string(s.nextAnimMs);
-        o += "\n";
+    std::vector<std::pair<const Screen*, bool>> blocks;   // 시트, 그다음 컴포넌트 정의
+    for (auto& s : d.screens) blocks.push_back({&s, false});
+    for (auto& c : d.comps) blocks.push_back({&c, true});
+    for (auto& [sp, isComp] : blocks) {
+        const Screen& s = *sp;
+        if (isComp) {
+            o += "compdef\t" + esc(s.name) + "\n";
+        } else {
+            snprintf(b, sizeof b, "\t%d\t%06X", s.bgSet ? 1 : 0, s.bg);
+            o += "screen\t" + esc(s.name) + b;
+            if (!s.next.empty()) o += "\t" + esc(s.next) + "\t" + std::to_string(s.nextMs);   // 저절로 넘어가기
+            if (!s.next.empty() && (s.nextAnim != TR_NONE || s.nextAnimMs != 300)) o += std::string("\t") + transKey(s.nextAnim) + "\t" + std::to_string(s.nextAnimMs);
+            o += "\n";
+        }
         for (auto& w : s.widgets) {
             o += "w\t" + std::to_string(w.id) + "\t" + std::to_string(w.parent) + "\t" + typeInfo(w.type).key + "\t" +
                  esc(w.name);
@@ -880,6 +890,7 @@ std::string serializeDocument(const Document& d, bool withData) {
             }
             if (!w.bind.empty()) o += "bind\t" + esc(w.bind) + "\n";
             if (!w.styleName.empty()) o += "use\t" + esc(w.styleName) + "\n";
+            if (!w.compName.empty()) o += "comp\t" + esc(w.compName) + "\t" + std::to_string(w.compId) + "\n";
             for (size_t i = 0; i < w.tr.size(); i++)
                 if (!w.tr[i].empty()) o += "tr\t" + std::to_string(i + 1) + "\t" + esc(w.tr[i]) + "\n";
             for (auto& m : w.motions) {
@@ -1130,6 +1141,13 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
             cw->bind = S(1);
         } else if (k == "use" && cw) {
             cw->styleName = S(1);
+        } else if (k == "comp" && cw) {
+            cw->compName = S(1); cw->compId = I(2);
+        } else if (k == "compdef") {
+            d.comps.push_back({});
+            cs = &d.comps.back();
+            cs->name = S(1);
+            cw = nullptr;
         } else if (k == "tr" && cw && F.size() >= 3) {
             const int i = I(1);
             if (i >= 1 && i < 64) { if ((int)cw->tr.size() < i) cw->tr.resize(i); cw->tr[i - 1] = S(2); }

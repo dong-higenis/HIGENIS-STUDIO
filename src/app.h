@@ -146,6 +146,8 @@ struct Widget {
     std::string bind;                 // 값을 묶은 변수 이름(비면 없음)
     std::string styleName;            // 연결한 공유 스타일(비면 없음). 값은 style에 그대로 들어 있다
     std::vector<std::string> tr;      // 번역: langs[1..]의 글자(비면 첫 언어 글자를 쓴다)
+    std::string compName;             // 컴포넌트 인스턴스의 위젯이면 그 컴포넌트
+    int compId = 0;                   // 정의 안의 번호(맨 위는 1)
 };
 
 struct Screen {
@@ -207,6 +209,7 @@ struct Document {
     std::vector<SharedStyle> styles;
     std::vector<NamedColor> colors;
     std::vector<std::string> langs;   // 언어(첫째가 위젯 글자의 언어). 둘 이상이면 번역
+    std::vector<Screen> comps;        // 컴포넌트 정의: 이름과 위젯 묶음(번호는 1부터, 맨 위가 1)
     std::vector<int> guidesV, guidesH;   // 자에서 끌어낸 안내선(장치 px): 세로선의 x, 가로선의 y
 };
 
@@ -244,7 +247,19 @@ const Widget* flexParentOf(const Screen& s, const Widget& w);
 std::string* trSource(Widget& w);                   // 번역할 글자(라벨·버튼·체크박스 글자, 목록 선택지, 입력창 자리표시). 없으면 nullptr
 const std::string* trSource(const Widget& w);
 Document translatedDoc(const Document& d, int lang); // 그 언어로 글자를 바꾼 사본(미리보기·시뮬레이터용)
-void removeLang(Document& d, int lang);   // 배치가 자리를 정하는 위젯이면 그 부모
+void removeLang(Document& d, int lang);
+// 컴포넌트 (comp.cpp)
+Screen* findComp(Document& d, const std::string& name);
+const Screen* findComp(const Document& d, const std::string& name);
+int  compRootOf(const Screen& s, int id);                 // 속한 인스턴스의 맨 위(없으면 0)
+int  compUsers(const Document& d, const std::string& name);
+void renameCompRefs(Document& d, const std::string& from, const std::string& to);   // to가 비면 연결 끊기
+bool makeComponent(Document& d, Screen& s, int rootId, const std::string& name);
+int  insertComponent(Document& d, Screen& s, const std::string& name, int parent, int x, int y);   // 맨 위 id
+int  compDiffs(const Document& d, const Screen& s, int rootId);   // 정의와 다른 곳 수(-1: 인스턴스 아님)
+int  pushComponent(Document& d, Screen& s, int rootId);          // 이 인스턴스를 정의로, 다른 인스턴스에 퍼뜨린다
+void revertComponent(Document& d, Screen& s, int rootId);
+void unlinkInstance(Screen& s, int rootId);   // 배치가 자리를 정하는 위젯이면 그 부모
 bool flexRow(int flex);                 // 주축이 가로인가              // 변수에 묶을 수 있는 형식
 std::string bindFormat(const Widget& w);   // 라벨: 값을 넣을 틀("%d" 하나)   // 시트 이름이 바뀌면 이동 대상도
 int  sheetMotionEnd(const Screen& s);   // 시트의 움직임이 모두 끝나는 때(ms)

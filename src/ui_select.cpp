@@ -348,9 +348,17 @@ void pasteClip() {
             else if (!fontface::find(g.doc, v.v)) { v.set = false; faceLost = true; }
         }
         if (!w.styleName.empty() && !findStyle(g.doc, w.styleName)) w.styleName.clear();   // 다른 도면에서 온 것
+        if (!w.compName.empty() && !findComp(g.doc, w.compName)) { w.compName.clear(); w.compId = 0; }
         w.name = uniqueName(s, w.name);
         s.widgets.insert(s.widgets.begin() + at, w);
         at++;
+    }
+    for (int r : newRoots) {   // 인스턴스의 일부만 붙였으면 보통 위젯
+        const int ri = widgetIndex(s, r);
+        if (ri < 0 || s.widgets[ri].compId == 1) continue;
+        const std::string cn = s.widgets[ri].compName;
+        for (int k = ri; k < subtreeEnd(s, ri); k++)
+            if (s.widgets[k].compName == cn) { s.widgets[k].compName.clear(); s.widgets[k].compId = 0; }
     }
     setSelection(newRoots);
     const Widget* w0 = findWidget(s, newRoots[0]);

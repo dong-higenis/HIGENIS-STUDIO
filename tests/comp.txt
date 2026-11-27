@@ -1,0 +1,70 @@
+# 컴포넌트: 만들고, 넣고, 한 곳을 고쳐 반영하면 다른 곳이 따라온다(직접 고친 곳은 지킨다)
+wait 5
+screen 1
+wait 3
+add container card - 10 180 200 70
+add label ttl card 0 0 100 20
+settext ttl 제목
+add button go card 100 20 80 30
+settext go 열기
+mkcomp card card
+wait 3
+expect comps card:1/3
+expect comp:card card#1
+expect comp:ttl card#2
+expect comp:go card#3
+
+# 하나 더 넣기: 이름은 겹치지 않게
+inscomp card 230 180
+wait 4
+expect comps card:2/3
+expect comp:ttl_2 card#2
+expect objtext:ttl_2 제목
+expect compdiffs:card_2 0
+
+# 두 번째에서 제목만 직접 고친다
+settext ttl_2 다른 제목
+wait 3
+expect compdiffs:card_2 1
+
+# 첫 번째를 고쳐 반영하면: 고치지 않은 곳(모서리)은 따라오고, 직접 고친 제목은 지킨다
+setst go radius 20
+settext ttl 새 제목
+wait 3
+expect compdiffs:card 2
+pushcomp card
+wait 4
+expect compdiffs:card 0
+expect st.radius:go_2 20
+expect text:ttl_2 다른 제목
+expect compdiffs:card_2 1
+expect xy:card_2 230,180
+
+# 되돌리면 정의 그대로(자리는 그대로)
+revertcomp ttl_2
+wait 4
+expect text:ttl_2 새 제목
+expect compdiffs:card_2 0
+expect xy:card_2 230,180
+
+# 위젯을 더해 반영하면 다른 곳에도 생긴다
+add label extra card 0 40 50 20
+pushcomp card
+wait 4
+expect comps card:2/4
+expect exists:extra_2 1
+expect parent:extra_2 card_2
+
+save @tmp_comp.hg
+load @tmp_comp.hg
+screen 1
+wait 4
+expect comps card:2/4
+expect comp:go_2 card#3
+
+# 연결 끊기
+unlinkcomp card_2
+wait 3
+expect comp:card_2 -
+expect comps card:1/4
+quit

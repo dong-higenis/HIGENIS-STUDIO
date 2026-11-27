@@ -651,6 +651,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
     if (canvasHover && !g.sim && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && g.drag == Drag::None) {
         int hit = hitTest(md, false);
         if (!isSelected(hit)) setSelection({hit});
+        g.ctxDev = md;
         ImGui::OpenPopup("##ctx");
     }
 
@@ -1386,6 +1387,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
             ImGui::Separator();
             if (ImGui::MenuItem(w->hidden ? "보이기" : "숨기기", "H")) toggleHideSelected();
             if (ImGui::MenuItem(w->locked ? "잠금 풀기" : "잠그기", "L")) toggleLockSelected();
+            compMenuItems(g.ctxDev);
             if (ImGui::BeginMenu("정렬")) {
                 for (int op = 0; op < AO_COUNT; op++) {
                     if (op == AO_DIST_H || op == AO_SAME_W) ImGui::Separator();
@@ -1407,6 +1409,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
             pushFont(F.ui, 15);
             if (ImGui::MenuItem("붙여넣기", "Ctrl+V", false, !clipEmpty())) pasteClip();
             if (ImGui::MenuItem("모두 선택", "Ctrl+A", false, !s.widgets.empty())) selectAll();
+            compMenuItems(g.ctxDev);
             ImGui::Separator();
             const bool anyGuide = !g.doc.guidesV.empty() || !g.doc.guidesH.empty();
             if (ImGui::MenuItem("안내선 모두 지우기", nullptr, false, anyGuide)) {

@@ -1040,6 +1040,7 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
                 float aw = textW(F.mono, 11, ab);
                 textAt(bl, F.mono, 11, ImVec2(rp.x + RW - aw - px(4), rp.y + px(7)), on ? col::red : col::ink3, ab);
                 if (w.locked) lockIcon(bl, ImVec2(rp.x + RW - aw - px(30), rp.y + rowH * 0.5f), px(11), on ? col::red : col::ink3, true);
+                if (!w.compName.empty() && w.compId == 1) compIcon(bl, ImVec2(rp.x + RW - aw - (w.locked ? px(46) : px(30)), rp.y + rowH * 0.5f), px(12), on ? col::red : col::ink2);
             }
             hline(bl, rp.x, rp.x + RW, rp.y + rowH - 1, on ? col::red : col::hair);
             if (on && !hv) {   // 빨간 연필로 짚은 자리
@@ -2046,6 +2047,157 @@ static void drawTranslations(ImGuiViewport* vp) {
     }
     ImGui::PopStyleVar();
 }
+// ── 컴포넌트 ──
+void compIcon(ImDrawList* dl, ImVec2 c, float s, ImU32 cl) {   // 마름모 넷: 부품 묶음
+    const float r = s * 0.22f, o = s * 0.24f;
+    for (int i = 0; i < 4; i++) {
+        const ImVec2 q = c + ImVec2(i == 0 ? -o : i == 1 ? o : 0.f, i == 2 ? -o : i == 3 ? o : 0.f);
+        dl->AddQuadFilled(q + ImVec2(0, -r), q + ImVec2(r, 0), q + ImVec2(0, r), q + ImVec2(-r, 0), cl);
+    }
+}
+static std::string uniqueCompName(const Document& d, std::string base) {
+    base = sanitizeIdent(base);
+    if (base.empty()) base = "comp";
+    std::string n = base;
+    for (int i = 2; findComp(d, n); i++) n = base + "_" + std::to_string(i);
+    return n;
+}
+// 오른쪽 클릭 메뉴에 넣는 항목
+void compMenuItems(ImVec2 dev) {
+    Screen& s = curScreen();
+    Widget* w = g.extra.empty() ? selWidget() : nullptr;
+    if (w && !compRootOf(s, w->id) && ImGui::MenuItem("컴포넌트로 만들기")) {
+        const std::string n = uniqueCompName(g.doc, w->name);
+        if (makeComponent(g.doc, s, w->id, n)) { commit("컴포넌트 " + n + " 만들기"); showToast("컴포넌트 " + n + " · 오른쪽 클릭 → 컴포넌트 넣기로 더 넣을 수 있습니다"); }
+    }
+    if (!g.doc.comps.empty() && ImGui::BeginMenu("컴포넌트 넣기")) {
+        for (auto& c : g.doc.comps)
+            if (ImGui::MenuItem(c.name.c_str())) {
+                // 마우스 아래 컨테이너가 있으면 그 안에(인스턴스 속은 피한다)
+                int parent = 0;
+                for (int i = (int)s.widgets.size() - 1; i >= 0; i--) {
+                    const Widget& o = s.widgets[i];
+                    if (!typeInfo(o.type).canParent || compRootOf(s, o.id)) continue;
+                    auto it = lvhost::coords().find(o.id);
+                    if (it != lvhost::coords().end() && dev.x >= it->second.x1 && dev.x <= it->second.x2 && dev.y >= it->second.y1 && dev.y <= it->second.y2) { parent = o.id; break; }
+                }
+                const Rect cr = lvhost::contentRect(parent);
+                const int id = insertComponent(g.doc, s, c.name, parent, (int)dev.x - cr.x1, (int)dev.y - cr.y1);
+                if (id) { setSelection({id}); commit("컴포넌트 " + c.name + " 넣기"); }
+            }
+        ImGui::EndMenu();
+    }
+}
+// 위젯 머리 오른쪽: 속한 컴포넌트와 메뉴
+static void drawCompLink(Widget& w, ImVec2 hp, float hw) {
+    Screen& s = curScreen();
+    const int root = compRootOf(s, w.id);
+    if (!root) return;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 back = ImGui::GetCursorScreenPos();
+    const Widget* rw = findWidget(s, root);
+    const int diffs = compDiffs(g.doc, s, root);
+    char b[128];
+    if (diffs > 0) snprintf(b, sizeof b, "%s · 고침 %d", rw->compName.c_str(), diffs);
+    else snprintf(b, sizeof b, "%s", rw->compName.c_str());
+    const float aw = textW(F.ui, 14, b) + px(30);
+    const ImVec2 a(hp.x + hw - aw, hp.y);
+    ImGui::SetCursorScreenPos(a);
+    if (ImGui::InvisibleButton("##comp", ImVec2(aw, px(22)))) ImGui::OpenPopup("##comppop");
+    const bool hv = ImGui::IsItemHovered();
+    if (hv) { dl->AddRectFilled(a, a + ImVec2(aw, px(22)), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
+    const ImU32 c = diffs > 0 ? col::red : col::ink;
+    compIcon(dl, a + ImVec2(px(8), px(11)), px(13), hv ? col::ink : c);
+    textAt(dl, F.ui, 14, a + ImVec2(px(18), px(2)), hv ? col::ink : c, b);
+    tooltip("컴포넌트: 여러 곳에 넣은 같은 위젯 묶음");
+    ImGui::SetNextWindowPos(ImVec2(a.x + aw, a.y + px(24)), ImGuiCond_Always, ImVec2(1.f, 0.f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(14), px(10)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(12), px(7)));
+    if (ImGui::BeginPopup("##comppop")) {
+        ImGui::Dummy(ImVec2(px(240), 0));
+        pushFont(F.ui, 15);
+        const std::string name = rw->compName;
+        snprintf(b, sizeof b, "%d곳", compUsers(g.doc, name));
+        if (ImGui::MenuItem("고친 것을 컴포넌트에 반영", b, false, diffs > 0)) {
+            const int n = pushComponent(g.doc, s, root);
+            commit("컴포넌트 " + name + " 반영");
+            showToast("컴포넌트 " + name + " · 다른 곳 " + std::to_string(n) + "개에 반영");
+        }
+        if (ImGui::MenuItem("컴포넌트대로 되돌리기", nullptr, false, diffs > 0)) { revertComponent(g.doc, s, root); commit(name + " 되돌리기"); }
+        if (ImGui::MenuItem("맨 위 고르기", nullptr, false, root != w.id)) setSelection({root});
+        ImGui::Separator();
+        if (ImGui::MenuItem("연결 끊기")) { unlinkInstance(s, root); commit(rw->name + " 컴포넌트 끊기"); }
+        ImGui::PopFont();
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar(2);
+    ImGui::SetCursorScreenPos(back);
+}
+static void drawCompSection(float W) {
+    Document& d = g.doc;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    char b[64];
+    snprintf(b, sizeof b, "%d개", (int)d.comps.size());
+    sectionHeader("07", "컴포넌트", d.comps.empty() ? nullptr : b);
+    if (d.comps.empty()) { noteText("위젯을 오른쪽 클릭해 '컴포넌트로 만들기'를 고르면 여기에 생깁니다. 여러 곳에 넣고, 한 곳을 고쳐 반영하면 나머지가 따라옵니다."); return; }
+    int remove = -1, insert = -1;
+    for (int i = 0; i < (int)d.comps.size(); i++) {
+        Screen& c = d.comps[i];
+        ImGui::PushID(5000 + i);
+        const ImVec2 rp = ImGui::GetCursorScreenPos();
+        compIcon(dl, rp + ImVec2(px(8), px(13)), px(13), col::ink2);
+        ImGui::SetCursorScreenPos(rp + ImVec2(px(20), 0));
+        static std::string before;
+        snprintf(b, sizeof b, "%d곳", compUsers(d, c.name));
+        const float uw = textW(F.ui, 14, b) + px(8), iw = textW(F.ui, 14, "넣기") + px(10);
+        pushFont(F.mono, 14);
+        const int r = fieldText("##cname", &c.name, W - px(20) - uw - iw - px(26));
+        if (ImGui::IsItemActivated()) before = c.name;
+        ImGui::PopFont();
+        if (r == 2) {
+            std::string nn = identOrWarn(c.name);
+            c.name = before;
+            if (!nn.empty() && nn != before) {
+                nn = uniqueCompName(d, nn);
+                renameCompRefs(d, before, nn);
+                c.name = nn;
+                commit("컴포넌트 " + before + " → " + nn);
+            }
+        }
+        ImGui::SameLine(0, px(4));
+        const ImVec2 up = ImGui::GetCursorScreenPos();
+        textAt(dl, F.ui, 14, up + ImVec2(0, px(4)), col::ink3, b);
+        ImGui::Dummy(ImVec2(uw, px(26)));
+        ImGui::SameLine(0, 0);
+        const ImVec2 ip = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##cins", ImVec2(iw, px(26)))) insert = i;
+        const bool ih = ImGui::IsItemHovered();
+        textAt(dl, F.ui, 14, ip + ImVec2(px(4), px(4)), ih ? col::red : col::ink2, "넣기");
+        if (ih) tooltip("이 시트 왼쪽 위에 하나 넣기");
+        ImGui::SameLine(0, 0);
+        const ImVec2 xp = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##cdel", ImVec2(px(22), px(26)))) remove = i;
+        const bool dh = ImGui::IsItemHovered();
+        const ImVec2 cc = xp + ImVec2(px(11), px(13));
+        const float kk = px(3.5f);
+        dl->AddLine(cc - ImVec2(kk, kk), cc + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
+        dl->AddLine(cc + ImVec2(-kk, kk), cc + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
+        if (dh) tooltip("컴포넌트 삭제 · 넣어 둔 위젯은 보통 위젯으로 남습니다");
+        gap(2);
+        ImGui::PopID();
+    }
+    if (insert >= 0) {
+        const std::string n = d.comps[insert].name;
+        const int id = insertComponent(d, curScreen(), n, 0, 16, 16);
+        if (id) { setSelection({id}); commit("컴포넌트 " + n + " 넣기"); }
+    }
+    if (remove >= 0) {
+        const std::string n = d.comps[remove].name;
+        renameCompRefs(d, n, "");
+        d.comps.erase(d.comps.begin() + remove);
+        commit("컴포넌트 " + n + " 삭제");
+    }
+}
 static void drawVarsSection(float W) {
     Document& d = g.doc;
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -2225,6 +2377,7 @@ static void drawWidgetProps(Widget& w) {
         textAt(dl, F.mono, 11, c - ImVec2(nw * 0.5f, px(7)), col::red, num);
         snprintf(b, sizeof b, "%s · %s%s", ti.ko, ti.creator, w.locked ? "  · 잠김" : "");
         textAt(dl, F.mono, 11, hp + ImVec2(px(30), px(4)), col::ink2, b);
+        drawCompLink(w, hp, W);
         gap(26);
     }
     {
@@ -2808,13 +2961,15 @@ static void drawSheetProps() {
     gap(14);
     drawLangSection(W);
     gap(14);
+    drawCompSection(W);
+    gap(14);
     {
         const fontgen::Plan pl = fontgen::plan(d);
         int total = 0;
         for (auto& [size, cps] : pl.sizes) { total += pl.bytes(size); (void)cps; }
         for (auto& [k, cps] : pl.faces) total += fontgen::faceBytes(d, k.first, k.second, cps);
         if (total) snprintf(b, sizeof b, "%.1f KB", total / 1024.0);
-        sectionHeader("07", "글꼴", total ? b : nullptr);
+        sectionHeader("08", "글꼴", total ? b : nullptr);
         for (auto& [k, cps] : pl.faces) {
             const auto* f = fontface::find(d, k.first);
             if (!f) continue;
@@ -2845,7 +3000,7 @@ static void drawSheetProps() {
     }
     gap(14);
 
-    sectionHeader("08", "단축키");
+    sectionHeader("09", "단축키");
     {
         static const char* keys[][2] = {
             {"Alt", "선택한 위젯에서 거리 재기"}, {"Space + 끌기", "시트 옮기기"}, {"휠", "확대·축소"},

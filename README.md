@@ -18,6 +18,7 @@ LVGL 화면을 **도면 그리듯** 만들고, 그 자리에서 **눌러 보고*
 - **움직임, 그림, 글자 데코레이션**: 부팅 화면 같은 짧은 모션도 도면 안에서 만들 수 있습니다.
 - **여러 위젯 편집**: 영역으로 고르고 함께 옮기기, 정렬·간격·크기 맞추기, 복사·붙여넣기, 잠금, 자에서 끌어내는 안내선을 지원합니다.
 - **코드 없이 동작 만들기**: 변수를 위젯에 묶고, 버튼으로 값을 바꾸거나 위젯을 보이고 숨기며, 시트를 옮길 때 밀기·덮기·나타나기 전환 효과를 줍니다.
+- **큰 프로젝트용**: 공유 스타일, 이름 붙인 색 팔레트, 컨테이너 Flex 배치, 다국어 번역 표, 여러 곳에 넣고 한 번에 고치는 컴포넌트.
 
 ## 내려받기
 
@@ -98,6 +99,17 @@ LVGL 화면을 **도면 그리듯** 만들고, 그 자리에서 **눌러 보고*
 - **전환 효과**: 이벤트의 `이동`이나 시트의 `저절로 넘어가기`에 나타나기, 밀기, 덮기(네 방향)와 시간을 정합니다.
 - 시뮬레이터에서 그대로 동작하고, 기록에 바뀐 값이 남습니다. 시뮬레이터에서 바뀐 값은 도면에 남지 않습니다.
 - 변수를 쓰면 내보낸 코드에 **LVGL 9.4 이상**이 필요합니다. 그보다 낮으면 컴파일할 때 그렇다고 알려 줍니다. 전환 효과와 위젯 동작은 9.1에서도 됩니다.
+
+</details>
+
+<details>
+<summary><b>큰 프로젝트용</b> — 공유 스타일, 색 팔레트, Flex 배치, 다국어, 컴포넌트</summary>
+
+- **공유 스타일**: 위젯의 `스타일` 머리 오른쪽 메뉴에서 `지금 모양으로 새 스타일`을 만들고 다른 위젯에 연결합니다. 한 위젯을 고친 뒤 `고친 것을 스타일에 반영`하면 같은 스타일의 위젯이 함께 바뀝니다. 위젯마다 직접 고친 속성은 그대로 둡니다. 여러 개를 고른 상태에서 한꺼번에 연결할 수도 있습니다.
+- **색 팔레트**: 시트 속성의 `색`에서 색에 이름을 붙입니다. 색 고르기 창 맨 위에 팔레트가 나오고, 팔레트에서 색을 바꾸면 그 색을 쓰는 모든 곳이 바뀝니다. 내보낸 코드에서는 `ui_colors.h`의 `UI_COLOR_이름`이 됩니다.
+- **Flex 배치**: 컨테이너의 `설정`에서 `배치`를 가로·세로(줄바꿈 포함)로 고르면 안의 위젯이 순서대로 놓입니다. 정렬과 간격을 정하고, 안의 위젯은 `늘리기`로 남는 자리를 나눠 가집니다. 배치 안에서 위젯을 끌면 자리 대신 순서가 바뀝니다.
+- **다국어**: 시트 속성의 `언어`에서 언어를 더하고, `번역 표`에서 모든 시트의 글자를 언어별로 적습니다. 언어 옆 동그라미로 미리보기와 시뮬레이터 언어를 고르며, 그 상태에서 고친 글자는 그 언어의 번역이 됩니다. 빈 번역은 검사가 권고로 알려 줍니다. 내보낸 코드에서는 `ui_lang.c`의 `ui_set_language(UI_LANG_EN)`으로 바꾸고, 지금 화면을 그 언어로 다시 만듭니다.
+- **컴포넌트**: 위젯(보통 컨테이너)을 오른쪽 클릭해 `컴포넌트로 만들기`를 고르고, 빈 곳을 오른쪽 클릭해 `컴포넌트 넣기`로 여러 곳에 넣습니다. 한 곳을 고친 뒤 위젯 머리 오른쪽 메뉴에서 `고친 것을 컴포넌트에 반영`하면 다른 곳이 따라옵니다. 곳마다 직접 고친 글자나 속성, 놓인 자리는 그대로 둡니다. 내보낸 코드에서는 보통 위젯으로 나옵니다.
 
 </details>
 
@@ -269,6 +281,7 @@ cd HIGENIS-STUDIO
 | `src/ui_canvas.cpp` | 시트, 자, 안내선, 선택, 스냅, 거리 재기, 표제란 |
 | `src/ui_panels.cpp` | 상단, 위젯 목록, 부품표, 속성, 내보내기·검사 창 |
 | `src/ui_select.cpp` | 여러 개 선택, 정렬, 복사·붙여넣기, 잠금 |
+| `src/comp.cpp` | 컴포넌트: 만들기, 넣기, 반영과 되돌리기 |
 | `src/ui_sim.cpp` | 시뮬레이터 화면 |
 
 </details>
@@ -297,6 +310,7 @@ LVGL은 해당 권리자의 상표이며, 이 프로젝트는 LVGL 프로젝트�
 - Start from one of nine bundled reference templates (thermostat, light tiles, coffee machine, and more).
 - Select several widgets (marquee or Shift+click), align and distribute them, copy and paste between sheets, lock widgets, and drag guides out of the rulers.
 - Build behavior without code: bind widgets to variables (exported as LVGL `lv_subject_t`, LVGL 9.4+), let events show/hide widgets or change values, and pick screen transition animations.
+- For larger projects: shared styles, a named color palette (`UI_COLOR_*`), flex layout for containers, a translation table with `ui_set_language()`, and reusable components that update every placed copy.
 - Press `F5` to try the screen in a built-in simulator. A log shows every event and the callback it fires.
 - Press `Ctrl+E` to export LVGL v9 C code, or a ready-to-build Arduino sketch (ESP32, ESP32-S3/C3/P4, Raspberry Pi Pico). Korean text is exported as a font that contains only the glyphs you used.
 - Download a build from [Releases](https://github.com/dong-higenis/HIGENIS-STUDIO/releases), or build it with Visual Studio 2022 and `build.bat` (see above).

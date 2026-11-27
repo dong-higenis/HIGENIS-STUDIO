@@ -232,6 +232,7 @@ void expectState(const std::string& arg) {
         if (got.empty()) got = "-";
     }
     else if (key == "var") { int v = 0; got = lvhost::varValue(name, v) ? std::to_string(v) : "-"; }
+    else if (key == "comps") { got.clear(); for (auto& c : g.doc.comps) got += (got.empty() ? "" : ",") + c.name + ":" + std::to_string(compUsers(g.doc, c.name)) + "/" + std::to_string(c.widgets.size()); if (got.empty()) got = "-"; }
     else if (key == "primary") { snprintf(b, sizeof b, "%06X", g.doc.primary & 0xFFFFFF); got = b; }
     else if (key == "styles") { got.clear(); for (auto& s : g.doc.styles) got += (got.empty() ? "" : ",") + s.name + ":" + std::to_string(styleUsers(g.doc, s.name)); if (got.empty()) got = "-"; }
     else if (key == "vars") { got.clear(); for (auto& v : g.doc.vars) got += (got.empty() ? "" : ",") + v.name; if (got.empty()) got = "-"; }
@@ -288,6 +289,8 @@ void expectState(const std::string& arg) {
     else if (key == "bind") got = w->bind.empty() ? "-" : w->bind;
     else if (key == "style") got = w->styleName.empty() ? "-" : w->styleName;
     else if (key == "diffs") got = std::to_string(styleDiffs(g.doc, *w));
+    else if (key == "comp") got = w->compName.empty() ? "-" : w->compName + "#" + std::to_string(w->compId);
+    else if (key == "compdiffs") { const int r = compRootOf(curScreen(), w->id); got = std::to_string(r ? compDiffs(g.doc, curScreen(), r) : -1); }
     else if (key == "parent") { const Widget* p = findWidget(curScreen(), w->parent); got = p ? p->name : "-"; }
     else if (key == "index") got = std::to_string(widgetIndex(curScreen(), w->id));
     else if (key == "pressedbg") { const StyleVal& v = w->style[ST_PRESSED][SP_BG_COLOR]; got = v.set ? (v.v == 0x0D47A1 ? "original" : "changed") : "unset"; }
@@ -423,6 +426,25 @@ void stepScript() {
         }
         else if (c == "lang") { g.lang = atoi(a.c_str()); g.needsBuild = true; }   // 미리 보는 언어
         else if (c == "opentr") g.openTr = true;
+        else if (c == "mkcomp" || c == "pushcomp" || c == "revertcomp" || c == "unlinkcomp") {   // mkcomp 위젯 이름 / pushcomp 위젯 …
+            char n[64] = "", k[64] = ""; sscanf(a.c_str(), "%63s %63s", n, k);
+            Screen& s = curScreen();
+            int id = 0;
+            for (auto& w : s.widgets) if (w.name == n) id = w.id;
+            if (id) {
+                if (c == "mkcomp") makeComponent(g.doc, s, id, k);
+                else if (const int r = compRootOf(s, id)) {
+                    if (c == "pushcomp") pushComponent(g.doc, s, r);
+                    if (c == "revertcomp") revertComponent(g.doc, s, r);
+                    if (c == "unlinkcomp") unlinkInstance(s, r);
+                }
+                commit(c + " " + n);
+            }
+        }
+        else if (c == "inscomp") {   // inscomp 컴포넌트 x y
+            char k[64] = ""; int x = 0, y = 0; sscanf(a.c_str(), "%63s %d %d", k, &x, &y);
+            if (const int id = insertComponent(g.doc, curScreen(), k, 0, x, y)) { setSelection({id}); commit(std::string("넣기 ") + k); }
+        }
         else if (c == "rmlang") { removeLang(g.doc, atoi(a.c_str())); if (g.lang >= (int)g.doc.langs.size()) g.lang = 0; commit("언어 삭제"); }
         else if (c == "setst") {     // setst 위젯 속성키 값 (기본 상태)
             char n[64] = "", k[32] = ""; int v = 0; sscanf(a.c_str(), "%63s %31s %d", n, k, &v);

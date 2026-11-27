@@ -1635,6 +1635,116 @@ static void styleRow(Widget& w, int st, int p) {
     ImGui::PopID();
 }
 
+// ── 동작과 변수 ──
+// 이 동작을 이 위젯에 할 수 있는가
+static bool actFits(int act, const Screen& s, int id) {
+    const Widget* o = findWidget(s, id);
+    if (!o) return false;
+    switch (act) {
+    case ACT_CHECK: case ACT_UNCHECK: case ACT_TOGGLE_CHECK: return o->type == WType::Switch || o->type == WType::Checkbox;
+    case ACT_SET_VALUE: case ACT_ADD_VALUE:
+        return o->type == WType::Slider || o->type == WType::Bar || o->type == WType::Arc || o->type == WType::Roller || o->type == WType::Dropdown;
+    default: return true;
+    }
+}
+static std::string uniqueVarName(const Document& d, std::string base) {
+    base = sanitizeIdent(base);
+    if (base.empty()) base = "value";
+    std::string n = base;
+    for (int i = 2; findVar(d, n); i++) n = base + "_" + std::to_string(i);
+    return n;
+}
+static std::string addVar(Document& d, const std::string& base) {
+    Var v;
+    v.name = uniqueVarName(d, base);
+    d.vars.push_back(v);
+    return v.name;
+}
+// 위젯의 지금 값으로 변수를 만든다: 이름은 위젯 이름에서 앞의 약어를 뗀 것
+static std::string addVarFor(Document& d, const Widget& w) {
+    std::string base = w.name;
+    const std::string ab = std::string(typeInfo(w.type).abbr) + "_";
+    if (base.compare(0, ab.size(), ab) == 0 && base.size() > ab.size()) base = base.substr(ab.size());
+    Var v;
+    v.name = uniqueVarName(d, base);
+    switch (w.type) {
+    case WType::Slider: case WType::Bar: case WType::Arc: v.init = w.value; v.minv = w.minv; v.maxv = w.maxv; break;
+    case WType::Roller: case WType::Dropdown: {
+        int n = 1;
+        for (char ch : w.text2) n += ch == '\n';
+        v.init = w.value; v.minv = 0; v.maxv = std::max(0, n - 1);
+        break;
+    }
+    case WType::Switch: case WType::Checkbox: v.init = w.checked ? 1 : 0; v.minv = 0; v.maxv = 1; break;
+    default: break;
+    }
+    d.vars.push_back(v);
+    return v.name;
+}
+static void drawVarsSection(float W) {
+    Document& d = g.doc;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    char b[64];
+    snprintf(b, sizeof b, "%d개", (int)d.vars.size());
+    sectionHeader("03", "변수", d.vars.empty() ? nullptr : b);
+    if (d.vars.empty()) noteText("위젯의 값과 묶어 두면 함께 바뀝니다. 버튼의 동작으로 값을 바꿀 수도 있습니다. 내보낸 코드에서는 lv_subject_t입니다.");
+    int remove = -1;
+    for (int i = 0; i < (int)d.vars.size(); i++) {
+        Var& v = d.vars[i];
+        ImGui::PushID(1000 + i);
+        int used = 0;
+        for (auto& s : d.screens)
+            for (auto& w : s.widgets) {
+                used += w.bind == v.name;
+                for (auto& e : w.events) used += actOnVar(e.act) && e.var == v.name;
+            }
+        static std::string before;
+        const float nw = W - px(26);
+        pushFont(F.mono, 14);
+        const int r = fieldText("##vname", &v.name, nw);
+        if (ImGui::IsItemActivated()) before = v.name;
+        ImGui::PopFont();
+        if (r == 2) {
+            std::string nn = identOrWarn(v.name);
+            v.name = before;
+            if (!nn.empty() && nn != before) {
+                nn = uniqueVarName(d, nn);
+                renameVarRefs(d, before, nn);
+                v.name = nn;
+                commit("변수 " + before + " → " + nn);
+            }
+        }
+        snprintf(b, sizeof b, used ? "%d곳에서 씀" : "아직 안 씀", used);
+        tooltip(b);
+        ImGui::SameLine(0, px(4));
+        ImVec2 xp = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##vdel", ImVec2(px(22), px(26)))) remove = i;
+        const bool dh = ImGui::IsItemHovered();
+        const ImVec2 c = xp + ImVec2(px(11), px(13));
+        const float kk = px(3.5f);
+        dl->AddLine(c - ImVec2(kk, kk), c + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
+        dl->AddLine(c + ImVec2(-kk, kk), c + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
+        if (dh) tooltip("변수 삭제");
+        const float third = (W - px(16)) / 3.f;
+        handleField(scrubInt("##vinit", "처음", &v.init, -1000000, 1000000, third), "변수 " + v.name + " 처음 값");
+        ImGui::SameLine(0, px(8));
+        handleField(scrubInt("##vmin", "최소", &v.minv, -1000000, 1000000, third), "변수 " + v.name + " 최소");
+        ImGui::SameLine(0, px(8));
+        handleField(scrubInt("##vmax", "최대", &v.maxv, -1000000, 1000000, third), "변수 " + v.name + " 최대");
+        gap(6);
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        const std::string n = d.vars[remove].name;
+        d.vars.erase(d.vars.begin() + remove);
+        commit("변수 " + n + " 삭제");
+    }
+    if (textLink("+ 변수 추가")) {
+        const std::string n = addVar(d, "value");
+        commit("변수 " + n + " 추가");
+    }
+}
+
 // 정렬 단추 줄: 하나만 고르면 부모 안쪽에, 여럿이면 서로에게 맞춘다
 static void alignBar(int first, int last, float W) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1885,6 +1995,28 @@ static void drawWidgetProps(Widget& w) {
         default: noteText("이 형식은 고유 속성이 없습니다."); break;
         }
         boolRow("숨김", &w.hidden);
+        if (bindable(w.type)) {
+            fieldLabel("변수", !w.bind.empty());
+            pushFont(F.ui, 15);
+            const bool ok = findVar(g.doc, w.bind) != nullptr;
+            if (comboField("##bind", w.bind.empty() ? "없음" : w.bind.c_str(), W)) {
+                if (ImGui::Selectable("없음", w.bind.empty())) { w.bind.clear(); commit(w.name + " 변수 풀기"); }
+                for (auto& v : g.doc.vars)
+                    if (ImGui::Selectable(v.name.c_str(), v.name == w.bind)) { w.bind = v.name; commit(w.name + " 변수 " + v.name); }
+                ImGui::Separator();
+                if (ImGui::Selectable("+ 새 변수로 묶기")) {
+                    w.bind = addVarFor(g.doc, w);
+                    commit(w.name + " 변수 " + w.bind);
+                }
+                endComboField();
+            }
+            ImGui::PopFont();
+            if (!w.bind.empty()) {
+                if (!ok) noteText("이 이름의 변수가 없습니다. 시트 속성의 변수에서 만드세요.");
+                else if (w.type == WType::Label) noteText("글자의 %d 자리에 변수 값이 들어갑니다. 예: 온도 %d°");
+                else noteText("값은 변수를 따르고, 움직이면 변수도 바뀝니다.");
+            }
+        }
         // 한글이 있으면 글꼴에 담긴다는 것을 알려 준다
         int extra = 0;
         for (const std::string* t : renderedTexts(w)) extra += fontgen::countExtra(*t);
@@ -1999,6 +2131,79 @@ static void drawWidgetProps(Widget& w) {
                 }
                 ImGui::PopFont();
             }
+            const float lw = W - px(24) - px(38);   // 이름표 오른쪽 칸 너비
+            auto rowLabel = [&](const char* t) {
+                ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(24), 0));
+                ImVec2 tp = ImGui::GetCursorScreenPos();
+                textAt(dl, F.ui, 14, tp + ImVec2(0, px(4)), col::ink3, t);
+                ImGui::SetCursorScreenPos(tp + ImVec2(px(38), 0));
+            };
+            if (!e.go.empty()) {   // 시트를 옮길 때의 전환 효과
+                rowLabel("전환");
+                const float cw = e.anim == TR_NONE ? lw : floorf(lw * 0.58f);
+                pushFont(F.ui, 15);
+                if (comboField("##anim", transKo(e.anim), cw)) {
+                    for (int a = 0; a < TR_COUNT; a++)
+                        if (ImGui::Selectable(transKo(a), a == e.anim)) { e.anim = a; commit(w.name + " 전환 " + transKo(a)); }
+                    endComboField();
+                }
+                ImGui::PopFont();
+                if (e.anim != TR_NONE) {
+                    ImGui::SameLine(0, px(8));
+                    handleField(scrubInt("##ams", "ms", &e.animMs, 0, 5000, lw - cw - px(8)), w.name + " 전환 시간");
+                }
+            }
+            {   // 코드 없이 하는 동작
+                rowLabel("동작");
+                pushFont(F.ui, 15);
+                if (comboField("##act", actKo(e.act), lw)) {
+                    for (int a = 0; a < ACT_COUNT; a++) {
+                        if (a == ACT_SHOW || a == ACT_VAR_SET) ImGui::Separator();
+                        if (ImGui::Selectable(actKo(a), a == e.act) && a != e.act) {
+                            e.act = a;
+                            if (actOnVar(a) && !findVar(g.doc, e.var) && !g.doc.vars.empty()) e.var = g.doc.vars[0].name;
+                            if (!actOnVar(a) && a != ACT_NONE && !actFits(a, s, e.target)) {
+                                e.target = 0;
+                                for (auto& o : s.widgets) if (actFits(a, s, o.id)) { e.target = o.id; break; }
+                            }
+                            if (a == ACT_ADD_VALUE || a == ACT_VAR_ADD) e.val = e.val ? e.val : 1;
+                            commit(w.name + " 동작 " + actKo(a));
+                        }
+                    }
+                    endComboField();
+                }
+                ImGui::PopFont();
+                if (e.act != ACT_NONE) {
+                    ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(62), 0));
+                    const bool uv = actUsesVal(e.act);
+                    const float tw = uv ? floorf(lw * 0.58f) : lw;
+                    const Widget* tg = actOnVar(e.act) ? nullptr : findWidget(s, e.target);
+                    const std::string pv = actOnVar(e.act) ? (findVar(g.doc, e.var) ? e.var : std::string("변수 고르기")) : (tg ? tg->name : std::string("위젯 고르기"));
+                    pushFont(F.ui, 15);
+                    if (comboField("##tgt", pv.c_str(), tw)) {
+                        if (actOnVar(e.act)) {
+                            for (auto& v : g.doc.vars)
+                                if (ImGui::Selectable(v.name.c_str(), v.name == e.var)) { e.var = v.name; commit(w.name + " 동작 대상 " + v.name); }
+                            if (!g.doc.vars.empty()) ImGui::Separator();
+                            if (ImGui::Selectable("+ 새 변수")) { e.var = addVar(g.doc, "value"); commit("변수 " + e.var + " 추가"); }
+                        } else {
+                            for (auto& o : s.widgets)
+                                if (actFits(e.act, s, o.id)) {
+                                    char it[96];
+                                    snprintf(it, sizeof it, "%02d  %s", widgetNumber(o.id), o.name.c_str());
+                                    if (ImGui::Selectable(it, o.id == e.target)) { e.target = o.id; commit(w.name + " 동작 대상 " + o.name); }
+                                }
+                        }
+                        endComboField();
+                    }
+                    ImGui::PopFont();
+                    if (uv) {
+                        ImGui::SameLine(0, px(8));
+                        const bool add = e.act == ACT_ADD_VALUE || e.act == ACT_VAR_ADD;
+                        handleField(scrubInt("##aval", add ? "+" : "=", &e.val, -100000, 100000, lw - tw - px(8)), w.name + " 동작 값");
+                    }
+                }
+            }
             gap(6);
             ImGui::PopID();
         }
@@ -2086,6 +2291,20 @@ static void drawSheetProps() {
         if (!s.next.empty()) {
             if (screenByName(d, s.next) < 0) noteText("이 이름의 시트가 없어 넘어가지 않습니다.");
             handleField(scrubInt("##snms", "뜬 뒤 ms", &s.nextMs, 100, 600000, W), "저절로 넘어가기 시간");
+            gap(4);
+            const float cw = s.nextAnim == TR_NONE ? W : floorf(W * 0.58f);
+            pushFont(F.ui, 15);
+            snprintf(b, sizeof b, "전환 %s", transKo(s.nextAnim));
+            if (comboField("##snanim", b, cw)) {
+                for (int a = 0; a < TR_COUNT; a++)
+                    if (ImGui::Selectable(transKo(a), a == s.nextAnim)) { s.nextAnim = a; commit(std::string("저절로 넘어가기 전환 ") + transKo(a)); }
+                endComboField();
+            }
+            ImGui::PopFont();
+            if (s.nextAnim != TR_NONE) {
+                ImGui::SameLine(0, px(8));
+                handleField(scrubInt("##snams", "ms", &s.nextAnimMs, 0, 5000, W - cw - px(8)), "저절로 넘어가기 전환 시간");
+            }
         }
     }
     {
@@ -2162,13 +2381,15 @@ static void drawSheetProps() {
     gap(14);
 
     // 03 글꼴: 내보낼 때 함께 담기는 글자
+    drawVarsSection(W);
+    gap(14);
     {
         const fontgen::Plan pl = fontgen::plan(d);
         int total = 0;
         for (auto& [size, cps] : pl.sizes) { total += pl.bytes(size); (void)cps; }
         for (auto& [k, cps] : pl.faces) total += fontgen::faceBytes(d, k.first, k.second, cps);
         if (total) snprintf(b, sizeof b, "%.1f KB", total / 1024.0);
-        sectionHeader("03", "글꼴", total ? b : nullptr);
+        sectionHeader("04", "글꼴", total ? b : nullptr);
         for (auto& [k, cps] : pl.faces) {
             const auto* f = fontface::find(d, k.first);
             if (!f) continue;
@@ -2199,7 +2420,7 @@ static void drawSheetProps() {
     }
     gap(14);
 
-    sectionHeader("04", "단축키");
+    sectionHeader("05", "단축키");
     {
         static const char* keys[][2] = {
             {"Alt", "선택한 위젯에서 거리 재기"}, {"Space + 끌기", "시트 옮기기"}, {"휠", "확대·축소"},

@@ -256,8 +256,9 @@ void drawSimRight(ImVec2 p, ImVec2 sz) {
         textAt(dl, F.ui, 14, ImVec2(x, rp.y + px(25)), col::ink2, ek);
         x += textW(F.ui, 14, ek) + px(8);
         const float room = rp.x + W - x;
-        if (!e.cb.empty() || !e.go.empty()) {
+        if (!e.cb.empty() || !e.go.empty() || !e.act.empty()) {
             std::string t = e.cb.empty() ? "" : "→ " + e.cb;
+            if (!e.act.empty()) t += (t.empty() ? "" : "  ") + e.act;
             textAt(dl, F.mono, 12, ImVec2(x, rp.y + px(25)), col::ink, ellipsize(F.mono, 12, t, e.go.empty() ? room : room * 0.6f).c_str());
             if (!e.go.empty()) {
                 if (!t.empty()) x += textW(F.mono, 12, ellipsize(F.mono, 12, t, room * 0.6f).c_str()) + px(8);

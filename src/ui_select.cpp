@@ -339,6 +339,7 @@ void pasteClip() {
         } else {
             w.parent = remap[src.parent];
         }
+        for (auto& e : w.events) if (remap.count(e.target)) e.target = remap[e.target];   // 함께 붙인 위젯을 가리키게
         for (int st = 0; st < ST_COUNT; st++) {
             StyleVal& v = w.style[st][SP_FACE];
             if (!v.set) continue;

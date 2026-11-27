@@ -17,6 +17,7 @@ LVGL 화면을 **도면 그리듯** 만들고, 그 자리에서 **눌러 보고*
 - **아두이노 스케치 내보내기**: 사용할 보드, 핀 번호, 드라이버 등을 설정하면 바로 컴파일 가능하도록 내보낼 수 있습니다.
 - **움직임, 그림, 글자 데코레이션**: 부팅 화면 같은 짧은 모션도 도면 안에서 만들 수 있습니다.
 - **여러 위젯 편집**: 영역으로 고르고 함께 옮기기, 정렬·간격·크기 맞추기, 복사·붙여넣기, 잠금, 자에서 끌어내는 안내선을 지원합니다.
+- **코드 없이 동작 만들기**: 변수를 위젯에 묶고, 버튼으로 값을 바꾸거나 위젯을 보이고 숨기며, 시트를 옮길 때 밀기·덮기·나타나기 전환 효과를 줍니다.
 
 ## 내려받기
 
@@ -82,8 +83,21 @@ LVGL 화면을 **도면 그리듯** 만들고, 그 자리에서 **눌러 보고*
 - 버튼, 스위치, 슬라이더, 아크, 드롭다운, 롤러, 스크롤이 장치와 똑같이 동작합니다. 입력창은 누른 뒤 키보드로 입력합니다.
 - 오른쪽 **기록**에 위젯 이름, 발생한 이벤트, 불린 콜백, 값이 남습니다.
 - **시트 이동**: 이벤트의 `이동`에서 넘어갈 시트를 고르면 시뮬레이터와 내보낸 코드 모두에서 해당 시트로 이동합니다. 콜백 없이 이동만 설정해도 됩니다.
-- 콜백 안의 동작은 사용자가 작성할 C 코드이므로, 시뮬레이터에서는 콜백이 불렸다는 사실만 기록합니다. 따라서 아크를 돌려도 온도 글자는 바뀌지 않습니다.
+- 콜백 안의 일은 사용자가 작성할 C 코드이므로, 시뮬레이터에서는 콜백이 불렸다는 사실만 기록합니다. 아크를 돌릴 때 온도 글자도 바뀌게 하려면 둘을 같은 **변수**에 묶으면 됩니다(아래 "동작과 변수").
 - 내보낼 글꼴에 없는 글자를 입력하면 장치와 마찬가지로 빈 네모로 표시되고, 그 사실을 알려 줍니다.
+
+</details>
+
+<details>
+<summary><b>동작과 변수</b> — 코드 없이 화면을 움직이기</summary>
+
+- **변수**: 시트 속성(아무것도 고르지 않은 상태)의 `변수`에서 이름, 처음 값, 최소·최대를 정합니다. 내보낸 코드에서는 `ui_vars.h`의 `lv_subject_t`(LVGL observer)가 됩니다.
+- **묶기**: 라벨·슬라이더·바·아크·롤러·드롭다운·스위치·체크박스의 `설정`에서 변수를 고르면 값이 서로 따라 바뀝니다. 라벨은 글자의 `%d` 자리에 값이 들어갑니다(예: `%d°`). `+ 새 변수로 묶기`는 위젯의 지금 값과 범위로 변수를 만듭니다.
+- 펌웨어에서는 `lv_subject_set_int(&subj_temp, 25);`처럼 변수만 바꾸면 묶인 위젯이 모두 따라옵니다.
+- **동작**: 이벤트마다 `동작`을 고릅니다. 보이기·숨기기(바꾸기), 켜기·끄기(바꾸기), 값 정하기·더하기, 변수 정하기·더하기·0과 1 바꾸기가 있습니다. 콜백 없이 동작만 설정해도 됩니다.
+- **전환 효과**: 이벤트의 `이동`이나 시트의 `저절로 넘어가기`에 나타나기, 밀기, 덮기(네 방향)와 시간을 정합니다.
+- 시뮬레이터에서 그대로 동작하고, 기록에 바뀐 값이 남습니다. 시뮬레이터에서 바뀐 값은 도면에 남지 않습니다.
+- 변수를 쓰면 내보낸 코드에 **LVGL 9.4 이상**이 필요합니다. 그보다 낮으면 컴파일할 때 그렇다고 알려 줍니다. 전환 효과와 위젯 동작은 9.1에서도 됩니다.
 
 </details>
 
@@ -282,6 +296,7 @@ LVGL은 해당 권리자의 상표이며, 이 프로젝트는 LVGL 프로젝트�
 
 - Start from one of nine bundled reference templates (thermostat, light tiles, coffee machine, and more).
 - Select several widgets (marquee or Shift+click), align and distribute them, copy and paste between sheets, lock widgets, and drag guides out of the rulers.
+- Build behavior without code: bind widgets to variables (exported as LVGL `lv_subject_t`, LVGL 9.4+), let events show/hide widgets or change values, and pick screen transition animations.
 - Press `F5` to try the screen in a built-in simulator. A log shows every event and the callback it fires.
 - Press `Ctrl+E` to export LVGL v9 C code, or a ready-to-build Arduino sketch (ESP32, ESP32-S3/C3/P4, Raspberry Pi Pico). Korean text is exported as a font that contains only the glyphs you used.
 - Download a build from [Releases](https://github.com/dong-higenis/HIGENIS-STUDIO/releases), or build it with Visual Studio 2022 and `build.bat` (see above).

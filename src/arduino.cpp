@@ -148,7 +148,7 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
     const bool mmc = sd && b.sdmmc;
     const std::string gen = " Higenis Studio가 만든 파일입니다. 다시 내보내면 덮어씁니다.";
     std::string ino = "/*\n * " + name + ".ino — 이 파일은 처음 한 번만 만들어집니다. 마음껏 고치세요.\n *\n"
-                      " * 라이브러리: lvgl 9.1 이상" + std::string(b.driver == 0 ? ", TFT_eSPI" : b.driver == 1 ? ", Adafruit ILI9341" : b.driver == 2 ? ", Adafruit ST7735 and ST7789" : "") + "\n" +
+                      " * 라이브러리: lvgl " + std::string(d.vars.empty() ? "9.1" : "9.4") + " 이상" + std::string(b.driver == 0 ? ", TFT_eSPI" : b.driver == 1 ? ", Adafruit ILI9341" : b.driver == 2 ? ", Adafruit ST7735 and ST7789" : "") + "\n" +
                       (dsi ? " * 보드: ESP32 보드 패키지 3.1 이상, 도구 > 보드 > ESP32P4 Dev Module, PSRAM: Enabled (README.txt 참고)\n" : "") + " * 도구 메뉴 추천(Partition Scheme 등)은 README.txt에 있습니다. 내보낼 때마다 다시 계산합니다.\n */\n"
                       "#include <lvgl.h>\n#include \"higenis_port.h\"\n#include \"ui.h\"\n\nvoid setup()\n{\n    Serial.begin(115200);\n    higenis_begin();   /* 화면, 터치" + std::string(sd ? ", SD 카드" : "") +
                       " */\n    ui_init();\n}\n\nvoid loop()\n{\n    higenis_loop();\n    /* 여기에 할 일을 적으세요. 오래 멈추면(delay) 화면도 멈춥니다 */\n}\n";
@@ -428,7 +428,7 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
     size += "   내보낼 때마다 그림·글꼴 크기로 다시 계산합니다. 실제 크기는 컴파일 끝에 IDE가 알려 줍니다.\r\n";
 
     std::string rd = "Higenis Studio 아두이노 스케치: " + name + "\r\n\r\n"
-        "1. 라이브러리 매니저에서 lvgl 9.1 이상을 설치하세요. 8.x에서는 컴파일되지 않습니다.\r\n" +
+        "1. 라이브러리 매니저에서 lvgl " + std::string(d.vars.empty() ? "9.1 이상을" : "9.4 이상을(변수를 씀)") + " 설치하세요. 8.x에서는 컴파일되지 않습니다.\r\n" +
         std::string(b.driver == 0 ? "2. TFT_eSPI를 설치하고 User_Setup.h에서 화면 칩과 핀을 정하세요.\r\n" : b.driver == 1 ? "2. Adafruit ILI9341을 설치하세요.\r\n" : b.driver == 2 ? "2. Adafruit ST7735 and ST7789를 설치하세요.\r\n"
                     : dsi ? "2. 보드 매니저의 esp32(Espressif) 3.1 이상이 필요합니다. 도구 메뉴를 이렇게 맞추세요.\r\n"
                             "   보드: ESP32P4 Dev Module / PSRAM: Enabled / Flash Size: 16MB / Partition Scheme: " + scheme + "\r\n"

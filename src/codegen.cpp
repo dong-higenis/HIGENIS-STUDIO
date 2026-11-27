@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <tuple>
 
 // 문자열 리터럴. LVGL 기호는 매크로로 쓴다: LV_SYMBOL_HOME " 집"
 // 주석에 넣는 글: 주석을 끊는 글자와 줄바꿈을 없애고 길이를 줄인다
@@ -318,6 +319,15 @@ static std::vector<std::string> screenIdents(const Document& d) {
     return out;
 }
 
+// 변수의 C 이름
+static std::string varIdent(const std::string& name) { return "subj_" + sanitizeIdent(name); }
+
+// 이동 함수 이름: 전환 효과가 없으면 go_to_시트, 있으면 go_to_시트_효과_ms
+static std::string goFn(const std::string& target, int anim, int ms) {
+    if (anim == TR_NONE) return "go_to_" + target;
+    return "go_to_" + target + "_" + transKey(anim) + "_" + std::to_string(ms);
+}
+
 std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
     const std::vector<std::string> idents = screenIdents(d);
     const fontgen::Plan plan = fontgen::plan(d);
@@ -381,25 +391,84 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
             for (auto& m : w.motions) if (motionApplies(m.kind, w.type)) sheetFx = usesFx = true;
         if (after) sheetFx = usesFx = true;
         c += "#include \"" + sn + ".h\"\n";
+        bool sheetVars = false;
+        for (auto& w : s.widgets) {
+            if (!w.bind.empty() && findVar(d, w.bind)) sheetVars = true;
+            for (auto& e : w.events) if (actOnVar(e.act) && findVar(d, e.var)) sheetVars = true;
+        }
+        if (sheetVars) c += "#include \"ui_vars.h\"\n";
         if (usesFont) c += "#include \"ui_font.h\"\n";
         if (sheetFx) c += "#include \"higenis_fx.h\"\n";
         c += "\n";
         std::set<int> targets;
+        std::set<std::tuple<int, int, int>> goes;   // 시트, 효과, ms
         for (auto& w : s.widgets)
             for (auto& e : w.events) {
                 const int t = e.go.empty() ? -1 : screenByName(d, e.go);
-                if (t >= 0 && t != (int)si) targets.insert(t);
+                if (t >= 0 && t != (int)si) { targets.insert(t); goes.insert({t, e.anim, e.anim == TR_NONE ? 0 : e.animMs}); }
             }
         for (int t : targets) c += "#include \"" + idents[t] + ".h\"\n";
         if (after && !targets.count(afterT)) c += "#include \"" + idents[afterT] + ".h\"\n";
         if (!targets.empty() || after) c += "\n";
         for (auto& w : s.widgets) c += "lv_obj_t * " + var(w.id) + ";\n";
-        for (int t : targets)
-            c += "\nstatic void go_to_" + idents[t] + "(lv_event_t * e)\n{\n    LV_UNUSED(e);\n    lv_screen_load_anim(" + idents[t] +
-                 "_create(), LV_SCR_LOAD_ANIM_NONE, 0, 0, true); /* 새로 만들고 지금 화면은 지운다 */\n}\n";
-        if (after)
-            c += "\nstatic void after_to_" + idents[afterT] + "(void)\n{\n    lv_screen_load_anim(" + idents[afterT] +
-                 "_create(), LV_SCR_LOAD_ANIM_NONE, 0, 0, true);\n}\n";
+        for (auto& [t, anim, ms] : goes) {
+            c += "\nstatic void " + goFn(idents[t], anim, ms) + "(lv_event_t * e)\n{\n    LV_UNUSED(e);\n    lv_screen_load_anim(" + idents[t] + "_create(), " +
+                 transLv(anim) + ", " + std::to_string(ms) + ", 0, true); /* 새로 만들고 지금 화면은 지운다";
+            c += anim == TR_NONE ? " */\n}\n" : std::string(" · ") + transKo(anim) + " */\n}\n";
+        }
+        if (after) {
+            const int ams = s.nextAnim == TR_NONE ? 0 : s.nextAnimMs;
+            c += "\nstatic void after_to_" + idents[afterT] + "(void)\n{\n    lv_screen_load_anim(" + idents[afterT] + "_create(), " + transLv(s.nextAnim) + ", " +
+                 std::to_string(ams) + ", 0, true);\n}\n";
+        }
+        // 코드 없이 하는 동작: 위젯을 바꾸는 것은 작은 콜백으로
+        auto actFn = [&](const Widget& w, int k) { return "act_" + var(w.id) + "_" + std::to_string(k + 1); };
+        for (auto& w : s.widgets)
+            for (int k = 0; k < (int)w.events.size(); k++) {
+                const EventBind& e = w.events[k];
+                if (e.act == ACT_NONE || actOnVar(e.act)) continue;
+                const Widget* tw = findWidget(s, e.target);
+                if (!tw) continue;
+                const std::string t = var(tw->id), n = std::to_string(e.val);
+                std::string body;
+                bool changed = false;
+                switch (e.act) {
+                case ACT_SHOW: body = "    lv_obj_remove_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n"; break;
+                case ACT_HIDE: body = "    lv_obj_add_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n"; break;
+                case ACT_TOGGLE_SHOW:   // LVGL 9.1부터 있는 함수만
+                    body = "    if (lv_obj_has_flag(" + t + ", LV_OBJ_FLAG_HIDDEN)) lv_obj_remove_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n    else lv_obj_add_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n";
+                    break;
+                case ACT_CHECK: body = "    lv_obj_add_state(" + t + ", LV_STATE_CHECKED);\n"; changed = true; break;
+                case ACT_UNCHECK: body = "    lv_obj_remove_state(" + t + ", LV_STATE_CHECKED);\n"; changed = true; break;
+                case ACT_TOGGLE_CHECK:
+                    body = "    if (lv_obj_has_state(" + t + ", LV_STATE_CHECKED)) lv_obj_remove_state(" + t + ", LV_STATE_CHECKED);\n    else lv_obj_add_state(" + t + ", LV_STATE_CHECKED);\n";
+                    changed = true;
+                    break;
+                case ACT_SET_VALUE: case ACT_ADD_VALUE: {
+                    const bool add = e.act == ACT_ADD_VALUE;
+                    switch (tw->type) {
+                    case WType::Slider: body = "    lv_slider_set_value(" + t + ", " + (add ? "lv_slider_get_value(" + t + ") + " + n : n) + ", LV_ANIM_ON);\n"; changed = true; break;
+                    case WType::Bar: body = "    lv_bar_set_value(" + t + ", " + (add ? "lv_bar_get_value(" + t + ") + " + n : n) + ", LV_ANIM_ON);\n"; break;
+                    case WType::Arc: body = "    lv_arc_set_value(" + t + ", " + (add ? "lv_arc_get_value(" + t + ") + " + n : n) + ");\n"; changed = true; break;
+                    case WType::Roller: case WType::Dropdown: {
+                        const std::string w2 = tw->type == WType::Roller ? "roller" : "dropdown";
+                        body = "    int32_t n = (int32_t)lv_" + w2 + "_get_option_count(" + t + ");\n";
+                        body += "    int32_t v = " + (add ? "(int32_t)lv_" + w2 + "_get_selected(" + t + ") + " + n : n) + ";\n";
+                        body += "    v = LV_CLAMP(0, v, n - 1);\n";
+                        body += tw->type == WType::Roller ? "    lv_roller_set_selected(" + t + ", (uint32_t)v, LV_ANIM_ON);\n" : "    lv_dropdown_set_selected(" + t + ", (uint32_t)v);\n";
+                        changed = true;
+                        break;
+                    }
+                    default: break;
+                    }
+                    break;
+                }
+                default: break;
+                }
+                if (body.empty()) continue;
+                if (changed) body += "    lv_obj_send_event(" + t + ", LV_EVENT_VALUE_CHANGED, NULL); /* 묶인 변수와 이벤트도 따라오게 */\n";
+                c += "\nstatic void " + actFn(w, k) + "(lv_event_t * e)\n{\n    LV_UNUSED(e); /* " + cmt(w.name) + " " + eventKo(e.code) + " → " + actKo(e.act) + " " + cmt(tw->name) + " */\n" + body + "}\n";
+            }
         c += "\nlv_obj_t * " + sn + "_create(void)\n{\n";
         if (usesFont) c += "    ui_font_init();\n\n";
         c += "    lv_obj_t * scr = lv_obj_create(NULL);\n";
@@ -545,14 +614,23 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
                     }
                 }
             }
-            for (auto& e : w.events) {
+            for (int k = 0; k < (int)w.events.size(); k++) {
+                const EventBind& e = w.events[k];
                 if (validIdent(e.cb)) {
                     callbacks.insert(e.cb);
                     c += "    lv_obj_add_event_cb(" + v + ", " + e.cb + ", " + eventLv(e.code) + ", NULL);\n";
                 }
+                if (actOnVar(e.act) && findVar(d, e.var)) {
+                    const std::string sv = "&" + varIdent(e.var);
+                    if (e.act == ACT_VAR_SET) c += "    lv_obj_add_subject_set_int_event(" + v + ", " + sv + ", " + eventLv(e.code) + ", " + std::to_string(e.val) + ");\n";
+                    if (e.act == ACT_VAR_ADD) c += "    lv_obj_add_subject_increment_event(" + v + ", " + sv + ", " + eventLv(e.code) + ", " + std::to_string(e.val) + ");\n";
+                    if (e.act == ACT_VAR_TOGGLE) c += "    lv_obj_add_subject_toggle_event(" + v + ", " + sv + ", " + eventLv(e.code) + ");\n";
+                } else if (e.act != ACT_NONE && findWidget(s, e.target)) {
+                    c += "    lv_obj_add_event_cb(" + v + ", " + actFn(w, k) + ", " + eventLv(e.code) + ", NULL);\n";
+                }
                 const int t = e.go.empty() ? -1 : screenByName(d, e.go);
                 if (t >= 0 && t != (int)si)
-                    c += "    lv_obj_add_event_cb(" + v + ", go_to_" + idents[t] + ", " + eventLv(e.code) + ", NULL);\n";
+                    c += "    lv_obj_add_event_cb(" + v + ", " + goFn(idents[t], e.anim, e.anim == TR_NONE ? 0 : e.animMs) + ", " + eventLv(e.code) + ", NULL);\n";
             }
             for (auto& m : w.motions) {
                 if (!motionApplies(m.kind, w.type)) continue;
@@ -563,6 +641,24 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
                 if (mi.usesDir) c += std::string(" ") + motionDirKo(m.kind, m.dir);
                 c += m.repeat ? " · 되풀이 */\n" : " */\n";
             }
+        }
+        {
+            std::string bc;
+            for (auto& w : s.widgets) {
+                if (w.bind.empty() || !findVar(d, w.bind)) continue;
+                const std::string v = var(w.id), sv = "&" + varIdent(w.bind);
+                switch (w.type) {
+                case WType::Label: bc += "    lv_label_bind_text(" + v + ", " + sv + ", " + cstr(bindFormat(w)) + ");\n"; break;
+                case WType::Slider: bc += "    lv_slider_bind_value(" + v + ", " + sv + ");\n"; break;
+                case WType::Bar: bc += "    lv_bar_bind_value(" + v + ", " + sv + ");\n"; break;
+                case WType::Arc: bc += "    lv_arc_bind_value(" + v + ", " + sv + ");\n"; break;
+                case WType::Roller: bc += "    lv_roller_bind_value(" + v + ", " + sv + ");\n"; break;
+                case WType::Dropdown: bc += "    lv_dropdown_bind_value(" + v + ", " + sv + ");\n"; break;
+                case WType::Switch: case WType::Checkbox: bc += "    lv_obj_bind_checked(" + v + ", " + sv + ");\n"; break;
+                default: break;
+                }
+            }
+            if (!bc.empty()) c += "\n    /* 변수에 묶기: 변수 값이 바뀌면 위젯도, 위젯을 움직이면 변수도 바뀐다 */\n" + bc;
         }
         if (after) {
             snprintf(b, sizeof b, "\n    higenis_after(scr, %d, after_to_%s); /* %.1f초 뒤 다음 시트로 */\n", s.nextMs, idents[afterT].c_str(), s.nextMs / 1000.0);
@@ -589,6 +685,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
     if (usesSd(d)) uh += " *\n * SD 카드: sd 폴더의 내용을 카드 맨 위에 복사한다. LVGL 파일 드라이브 'S'가 필요하다\n";
     uh += " */\n#ifndef UI_H\n#define UI_H\n\n#include \"lvgl.h\"\n";
     if (plan.any()) uh += "#include \"ui_font.h\"\n";
+    if (!d.vars.empty()) uh += "#include \"ui_vars.h\"\n";
     for (auto& n : idents) uh += "#include \"" + n + ".h\"\n";
     uh += "\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nvoid ui_init(void);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
@@ -598,8 +695,38 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
           "),\n                                               lv_palette_main(LV_PALETTE_RED), " +
           (d.dark ? "true" : "false") + ", LV_FONT_DEFAULT);\n";
     uc += "    lv_display_set_theme(disp, theme);\n";
+    if (!d.vars.empty()) uc += "    ui_vars_init(); /* 화면보다 먼저 */\n";
     if (!d.screens.empty()) uc += "    lv_screen_load(" + idents[0] + "_create());\n";
     uc += "}\n";
+    if (!d.vars.empty()) {
+        std::string vh, vc;
+        vh += "/**\n * ui_vars.h — Higenis Studio에서 내보냄 " + stamp + " · 도면 " + cmt(d.project) + "\n *\n";
+        vh += " * 변수(LVGL subject). 펌웨어에서 값을 바꾸면 묶인 위젯이 따라 바뀐다\n";
+        vh += " *   lv_subject_set_int(&" + varIdent(d.vars[0].name) + ", 25);\n";
+        vh += " *   int32_t v = lv_subject_get_int(&" + varIdent(d.vars[0].name) + ");\n";
+        vh += " * LVGL 9.4 이상, lv_conf.h: LV_USE_OBSERVER 1\n */\n";
+        vh += "#ifndef UI_VARS_H\n#define UI_VARS_H\n\n#include \"lvgl.h\"\n\n";
+        vh += "#if LVGL_VERSION_MAJOR < 9 || (LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR < 4)\n#error \"Higenis Studio: variables (lv_subject) need LVGL 9.4 or later\"\n#endif\n";
+        vh += "#if !LV_USE_OBSERVER\n#error \"Higenis Studio: variables need LV_USE_OBSERVER 1 in lv_conf.h\"\n#endif\n\n";
+        vh += "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n";
+        for (auto& v : d.vars) {
+            snprintf(b, sizeof b, " /* 처음 %d · %d..%d */\n", v.init, std::min(v.minv, v.maxv), std::max(v.minv, v.maxv));
+            vh += "extern lv_subject_t " + varIdent(v.name) + ";" + b;
+        }
+        vh += "\nvoid ui_vars_init(void);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
+        vc += "/* ui_vars.c — Higenis Studio에서 내보냄 " + stamp + " */\n#include \"ui_vars.h\"\n\n";
+        for (auto& v : d.vars) vc += "lv_subject_t " + varIdent(v.name) + ";\n";
+        vc += "\nvoid ui_vars_init(void)\n{\n";
+        for (auto& v : d.vars) {
+            const int lo = std::min(v.minv, v.maxv), hi = std::max(v.minv, v.maxv);
+            vc += "    lv_subject_init_int(&" + varIdent(v.name) + ", " + std::to_string(std::clamp(v.init, lo, hi)) + ");\n";
+            vc += "    lv_subject_set_min_value_int(&" + varIdent(v.name) + ", " + std::to_string(lo) + ");\n";
+            vc += "    lv_subject_set_max_value_int(&" + varIdent(v.name) + ", " + std::to_string(hi) + ");\n";
+        }
+        vc += "}\n";
+        files.push_back({"ui_vars.c", vc});
+        files.push_back({"ui_vars.h", vh});
+    }
     if (plan.any()) generateFont(d, plan, stamp, files);
     if (usesFx) {
         files.push_back({"higenis_fx.c", kHigenisFxC});

@@ -55,7 +55,28 @@ const char* eventKey(int e);
 const char* eventKo(int e);
 
 struct StyleVal { bool set = false; int v = 0; };
-struct EventBind { int code = EV_CLICKED; std::string cb, go; };   // go: 옮겨 갈 시트 이름(비면 없음)
+// 시트를 옮길 때의 전환 효과 (LV_SCREEN_LOAD_ANIM_*)
+enum TransKind { TR_NONE, TR_FADE, TR_MOVE_LEFT, TR_MOVE_RIGHT, TR_MOVE_TOP, TR_MOVE_BOTTOM,
+                 TR_OVER_LEFT, TR_OVER_RIGHT, TR_OVER_TOP, TR_OVER_BOTTOM, TR_COUNT };
+const char* transKo(int t);
+const char* transKey(int t);
+const char* transLv(int t);
+// 코드 없이 하는 동작: 같은 시트의 위젯이나 변수를 바꾼다
+enum ActKind { ACT_NONE, ACT_SHOW, ACT_HIDE, ACT_TOGGLE_SHOW, ACT_CHECK, ACT_UNCHECK, ACT_TOGGLE_CHECK, ACT_SET_VALUE, ACT_ADD_VALUE,
+               ACT_VAR_SET, ACT_VAR_ADD, ACT_VAR_TOGGLE, ACT_COUNT };
+const char* actKo(int a);
+const char* actKey(int a);
+bool actOnVar(int a);        // 대상이 변수인가(아니면 위젯)
+bool actUsesVal(int a);      // 값 칸이 있는가
+struct EventBind {
+    int code = EV_CLICKED;
+    std::string cb, go;               // go: 옮겨 갈 시트 이름(비면 없음)
+    int anim = TR_NONE, animMs = 300; // go의 전환 효과
+    int act = ACT_NONE;
+    int target = 0;                   // 동작 대상 위젯 id(같은 시트)
+    std::string var;                  // 동작 대상 변수
+    int val = 0;
+};
 
 // 그림을 장치에 넣기 전에 미리 손보는 것(실행 중 부담 없음)
 struct ImageFx {
@@ -118,6 +139,7 @@ struct Widget {
     StyleVal style[ST_COUNT][SP_COUNT];
     std::vector<EventBind> events;
     std::vector<Motion> motions;
+    std::string bind;                 // 값을 묶은 변수 이름(비면 없음)
 };
 
 struct Screen {
@@ -126,10 +148,14 @@ struct Screen {
     int bg = 0xFFFFFF;
     std::string next;                 // 저절로 넘어갈 시트(비면 없음)
     int nextMs = 0;                   // 뜬 뒤 몇 ms에
+    int nextAnim = TR_NONE, nextAnimMs = 300;
     std::vector<Widget> widgets;      // 전위 순서(부모 → 하위 트리), 같은 부모 안에서는 z 순서
 };
 
 struct FontAsset;                     // fontface.h
+
+// 변수: 내보낸 코드에서는 lv_subject_t. 위젯에 묶으면 값이 함께 바뀐다
+struct Var { std::string name; int init = 0, minv = 0, maxv = 100; };
 
 // 도면에 담은 그림. 원본 파일을 그대로 품는다
 struct ImageAsset {
@@ -167,6 +193,7 @@ struct Document {
     Board board;
     std::vector<Screen> screens;
     int nextId = 1;
+    std::vector<Var> vars;
     std::vector<int> guidesV, guidesH;   // 자에서 끌어낸 안내선(장치 px): 세로선의 x, 가로선의 y
 };
 
@@ -186,7 +213,11 @@ std::string sanitizeIdent(const std::string& s);
 int  addWidget(Document& d, Screen& s, WType t, int parent, int x, int y, int w, int h);
 void deleteWidget(Screen& s, int id);
 int  duplicateWidget(Document& d, Screen& s, int id);
-void renameSheetRefs(Document& d, const std::string& from, const std::string& to);   // 시트 이름이 바뀌면 이동 대상도
+void renameSheetRefs(Document& d, const std::string& from, const std::string& to);
+const Var* findVar(const Document& d, const std::string& name);
+void renameVarRefs(Document& d, const std::string& from, const std::string& to);
+bool bindable(WType t);              // 변수에 묶을 수 있는 형식
+std::string bindFormat(const Widget& w);   // 라벨: 값을 넣을 틀("%d" 하나)   // 시트 이름이 바뀌면 이동 대상도
 int  sheetMotionEnd(const Screen& s);   // 시트의 움직임이 모두 끝나는 때(ms)
 int  screenByName(const Document& d, const std::string& name);
 void moveZ(Screen& s, int id, int dir);                    // -2 맨 뒤, -1 뒤로, +1 앞으로, +2 맨 앞
@@ -284,8 +315,13 @@ struct SimEvent {
     double t = 0;                    // 시운전 시계(초)
     int screen = 0, widget = 0, code = 0, count = 1;
     std::string name, cb, go, value;
+    std::string act;                 // 코드 없이 한 동작
 };
 void simStart(const Document& d, int screen);
+bool varValue(const std::string& name, int& out);   // 지금 변수 값(미리보기·시운전)
+std::string objText(int id);                        // 지금 화면의 위젯: 라벨 글자
+int objValue(int id);                               // 지금 화면의 위젯: 값(슬라이더·아크·바·롤러·목록·켬)
+bool objHidden(int id);
 void simStop();
 bool simActive();
 void simShow(int screen);            // 시트를 처음 상태로 띄운다

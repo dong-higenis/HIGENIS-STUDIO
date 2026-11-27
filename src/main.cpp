@@ -231,6 +231,8 @@ void expectState(const std::string& arg) {
         for (auto& sw : curScreen().widgets) if (isSelected(sw.id)) got += (got.empty() ? "" : ",") + sw.name;
         if (got.empty()) got = "-";
     }
+    else if (key == "var") { int v = 0; got = lvhost::varValue(name, v) ? std::to_string(v) : "-"; }
+    else if (key == "vars") { got.clear(); for (auto& v : g.doc.vars) got += (got.empty() ? "" : ",") + v.name; if (got.empty()) got = "-"; }
     else if (key == "guides") {
         got = "v";
         for (int v : g.doc.guidesV) got += " " + std::to_string(v);
@@ -278,6 +280,10 @@ void expectState(const std::string& arg) {
     else if (key == "align") got = std::to_string(w->align);
     else if (key == "hidden") got = w->hidden ? "1" : "0";
     else if (key == "locked") got = w->locked ? "1" : "0";
+    else if (key == "objtext") got = lvhost::objText(w->id);
+    else if (key == "objvalue") got = std::to_string(lvhost::objValue(w->id));
+    else if (key == "objhidden") got = lvhost::objHidden(w->id) ? "1" : "0";
+    else if (key == "bind") got = w->bind.empty() ? "-" : w->bind;
     else if (key == "parent") { const Widget* p = findWidget(curScreen(), w->parent); got = p ? p->name : "-"; }
     else if (key == "index") got = std::to_string(widgetIndex(curScreen(), w->id));
     else if (key == "pressedbg") { const StyleVal& v = w->style[ST_PRESSED][SP_BG_COLOR]; got = v.set ? (v.v == 0x0D47A1 ? "original" : "changed") : "unset"; }
@@ -355,6 +361,37 @@ void stepScript() {
             SendMessageW(g_hwnd, WM_LBUTTONUP, 0, lp);
         }
         else if (c == "standard") startStandard(atoi(a.c_str()));
+        else if (c == "addvar") {   // addvar 이름 처음 최소 최대
+            char n[64] = ""; Var v; sscanf(a.c_str(), "%63s %d %d %d", n, &v.init, &v.minv, &v.maxv); v.name = n;
+            g.doc.vars.push_back(v); commit("변수 " + v.name + " 추가");
+        }
+        else if (c == "bind") {     // bind 위젯 변수
+            char n[64] = "", v[64] = ""; sscanf(a.c_str(), "%63s %63s", n, v);
+            for (auto& w : curScreen().widgets) if (w.name == n) { w.bind = v; commit(w.name + " 변수 " + v); }
+        }
+        else if (c == "settext") {  // settext 위젯 글자
+            size_t q = a.find(' ');
+            for (auto& w : curScreen().widgets) if (w.name == a.substr(0, q)) { w.text = a.substr(q + 1); commit(w.name + " 글자"); }
+        }
+        else if (c == "addevent") { // addevent 위젯 사건 동작 대상 값  (대상: 위젯 이름이나 변수 이름, 없으면 -)
+            char n[64] = "", ev[32] = "", ac[32] = "", tg[64] = ""; int val = 0;
+            sscanf(a.c_str(), "%63s %31s %31s %63s %d", n, ev, ac, tg, &val);
+            for (auto& w : curScreen().widgets) if (w.name == n) {
+                EventBind e;
+                for (int i = 0; i < EV_COUNT; i++) if (!strcmp(ev, eventKey(i))) e.code = i;
+                for (int i = 0; i < ACT_COUNT; i++) if (!strcmp(ac, actKey(i))) e.act = i;
+                if (actOnVar(e.act)) e.var = tg;
+                else for (auto& o : curScreen().widgets) if (o.name == tg) e.target = o.id;
+                e.val = val;
+                w.events.push_back(e);
+                commit(w.name + " 동작");
+            }
+        }
+        else if (c == "setanim") {  // setanim 위젯 효과 ms  (첫 이벤트)
+            char n[64] = "", k[32] = ""; int ms = 300; sscanf(a.c_str(), "%63s %31s %d", n, k, &ms);
+            for (auto& w : curScreen().widgets) if (w.name == n && !w.events.empty())
+                for (int i = 0; i < TR_COUNT; i++) if (!strcmp(k, transKey(i))) { w.events[0].anim = i; w.events[0].animMs = ms; commit("전환"); }
+        }
         else if (c == "align") alignSelection(atoi(a.c_str()));   // 정렬·간격·크기 맞추기(AlignOp 번호)
         else if (c == "addstandard") addStandardSheet(atoi(a.c_str()));
         else if (c == "openstd") g.openStd = true;

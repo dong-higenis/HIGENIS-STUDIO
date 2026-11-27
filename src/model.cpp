@@ -200,6 +200,39 @@ static const char* kEvKey[] = {"clicked", "pressed", "released", "long_pressed",
                                "focused", "defocused"};
 static const char* kEvKo[] = {"클릭", "누름", "뗌", "길게 누름", "값 변경", "포커스", "포커스 해제"};
 const char* eventLv(int e) { return kEvLv[e]; }
+static const char* kTrKo[TR_COUNT] = {"없음", "나타나기", "밀기 ←", "밀기 →", "밀기 ↑", "밀기 ↓", "덮기 ←", "덮기 →", "덮기 ↑", "덮기 ↓"};
+static const char* kTrKey[TR_COUNT] = {"none", "fade", "move_left", "move_right", "move_top", "move_bottom", "over_left", "over_right", "over_top", "over_bottom"};
+static const char* kTrLv[TR_COUNT] = {"LV_SCREEN_LOAD_ANIM_NONE", "LV_SCREEN_LOAD_ANIM_FADE_IN", "LV_SCREEN_LOAD_ANIM_MOVE_LEFT", "LV_SCREEN_LOAD_ANIM_MOVE_RIGHT",
+                                      "LV_SCREEN_LOAD_ANIM_MOVE_TOP", "LV_SCREEN_LOAD_ANIM_MOVE_BOTTOM", "LV_SCREEN_LOAD_ANIM_OVER_LEFT", "LV_SCREEN_LOAD_ANIM_OVER_RIGHT",
+                                      "LV_SCREEN_LOAD_ANIM_OVER_TOP", "LV_SCREEN_LOAD_ANIM_OVER_BOTTOM"};
+const char* transKo(int t) { return kTrKo[std::clamp(t, 0, TR_COUNT - 1)]; }
+const char* transKey(int t) { return kTrKey[std::clamp(t, 0, TR_COUNT - 1)]; }
+const char* transLv(int t) { return kTrLv[std::clamp(t, 0, TR_COUNT - 1)]; }
+static const char* kActKo[ACT_COUNT] = {"없음", "보이기", "숨기기", "보이기·숨기기 바꾸기", "켜기", "끄기", "켜기·끄기 바꾸기", "값 정하기", "값 더하기",
+                                        "변수 정하기", "변수 더하기", "변수 0·1 바꾸기"};
+static const char* kActKey[ACT_COUNT] = {"none", "show", "hide", "toggle_show", "check", "uncheck", "toggle_check", "set_value", "add_value",
+                                         "var_set", "var_add", "var_toggle"};
+const char* actKo(int a) { return kActKo[std::clamp(a, 0, ACT_COUNT - 1)]; }
+const char* actKey(int a) { return kActKey[std::clamp(a, 0, ACT_COUNT - 1)]; }
+bool actOnVar(int a) { return a == ACT_VAR_SET || a == ACT_VAR_ADD || a == ACT_VAR_TOGGLE; }
+bool actUsesVal(int a) { return a == ACT_SET_VALUE || a == ACT_ADD_VALUE || a == ACT_VAR_SET || a == ACT_VAR_ADD; }
+bool bindable(WType t) {
+    return t == WType::Label || t == WType::Slider || t == WType::Bar || t == WType::Arc || t == WType::Roller || t == WType::Dropdown ||
+           t == WType::Switch || t == WType::Checkbox;
+}
+// 라벨 글자에 %d가 하나 있으면 그 자리에 값을, 없으면 값만. %는 %%로 지킨다
+std::string bindFormat(const Widget& w) {
+    const std::string& t = w.text;
+    const size_t at = t.find("%d");
+    if (at == std::string::npos) return "%d";
+    std::string o;
+    for (size_t i = 0; i < t.size(); i++) {
+        if (i == at) { o += "%d"; i++; continue; }
+        if (t[i] == '%') o += "%%";
+        else o += t[i];
+    }
+    return o;
+}
 const char* eventKey(int e) { return kEvKey[e]; }
 const char* eventKo(int e) { return kEvKo[e]; }
 
@@ -212,7 +245,10 @@ const char* alignLv(int a) { return kAlignLv[a]; }
 const char* alignKo(int a) { return kAlignKo[a]; }
 std::vector<const std::string*> renderedTexts(const Widget& w) {
     switch (w.type) {
-    case WType::Label: case WType::Button: case WType::Checkbox: return {&w.text};
+    case WType::Label:
+        if (!w.bind.empty()) { static const std::string digits = "-0123456789"; return {&w.text, &digits}; }   // 묶인 값이 숫자로 나온다
+        return {&w.text};
+    case WType::Button: case WType::Checkbox: return {&w.text};
     case WType::Dropdown: case WType::Roller: return {&w.text2};
     case WType::Textarea: return {&w.text, &w.text2};
     default: return {};   // 이미지의 글자는 C 이름이라 화면에 나오지 않는다
@@ -354,6 +390,7 @@ int duplicateWidget(Document& d, Screen& s, int id) {
     for (auto& w : copy) {
         w.id = remap[w.id];
         if (remap.count(w.parent)) w.parent = remap[w.parent];
+        for (auto& e : w.events) if (remap.count(e.target)) e.target = remap[e.target];   // 함께 복제된 위젯을 가리키게
         w.name = uniqueName(s, w.name);
         s.widgets.push_back(w);  // 이름 충돌 검사를 위해 임시로 뒤에 추가
     }
@@ -576,6 +613,12 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const std::map<in
         else if (names.count(w.name))
             out.push_back({w.id, true, "이름 중복"});
         names.insert(w.name);
+        if (!w.bind.empty() && !findVar(d, w.bind)) out.push_back({w.id, true, "없는 변수 " + w.bind + "에 묶임"});
+        for (auto& e : w.events) {
+            if (e.act == ACT_NONE) continue;
+            if (actOnVar(e.act) ? !findVar(d, e.var) : !findWidget(s, e.target))
+                out.push_back({w.id, true, std::string("이벤트 동작 ") + actKo(e.act) + ": 대상이 없음"});
+        }
 
         const Rect* r = rectOf(w.id);
         const Rect* p = rectOf(w.parent);
@@ -628,7 +671,7 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const std::map<in
                     missing += (missing.empty() ? "" : " ") + fontgen::encode(cp);
         if (!missing.empty()) out.push_back({w.id, true, "글꼴에 없는 글자: " + missing});
         for (auto& e : w.events) {
-            if (!validIdent(e.cb) && !(e.cb.empty() && !e.go.empty()))
+            if (!validIdent(e.cb) && !(e.cb.empty() && (!e.go.empty() || e.act != ACT_NONE)))   // 이동이나 동작만 하는 이벤트는 콜백이 없어도 된다
                 out.push_back({w.id, true, std::string("이벤트 ") + eventKo(e.code) + ": 콜백 이름이 비었거나 잘못됨"});
             if (!e.go.empty() && screenByName(d, e.go) < 0)
                 out.push_back({w.id, true, std::string("이벤트 ") + eventKo(e.code) + ": 없는 시트 " + e.go});
@@ -737,12 +780,14 @@ std::string serializeDocument(const Document& d, bool withData) {
         }
     }
     snprintf(b, sizeof b, "nextid\t%d\n", d.nextId); o += b;
+    for (auto& v : d.vars) { snprintf(b, sizeof b, "\t%d\t%d\t%d\n", v.init, v.minv, v.maxv); o += "var\t" + esc(v.name) + b; }
     for (int v : d.guidesV) o += "guide\tv\t" + std::to_string(v) + "\n";
     for (int v : d.guidesH) o += "guide\th\t" + std::to_string(v) + "\n";
     for (auto& s : d.screens) {
         snprintf(b, sizeof b, "\t%d\t%06X", s.bgSet ? 1 : 0, s.bg);
         o += "screen\t" + esc(s.name) + b;
         if (!s.next.empty()) o += "\t" + esc(s.next) + "\t" + std::to_string(s.nextMs);   // 저절로 넘어가기
+        if (!s.next.empty() && (s.nextAnim != TR_NONE || s.nextAnimMs != 300)) o += std::string("\t") + transKey(s.nextAnim) + "\t" + std::to_string(s.nextAnimMs);
         o += "\n";
         for (auto& w : s.widgets) {
             o += "w\t" + std::to_string(w.id) + "\t" + std::to_string(w.parent) + "\t" + typeInfo(w.type).key + "\t" +
@@ -767,7 +812,17 @@ std::string serializeDocument(const Document& d, bool withData) {
                     }
             }
             if (w.locked) o += "lock\t1\n";
-            for (auto& e : w.events) o += std::string("e\t") + eventKey(e.code) + "\t" + esc(e.cb) + (e.go.empty() ? "" : "\t" + esc(e.go)) + "\n";
+            for (auto& e : w.events) {
+                o += std::string("e\t") + eventKey(e.code) + "\t" + esc(e.cb);
+                const bool more = e.anim != TR_NONE || e.animMs != 300 || e.act != ACT_NONE;
+                if (!e.go.empty() || more) o += "\t" + esc(e.go);
+                if (more) {
+                    snprintf(b, sizeof b, "\t%s\t%d\t%s\t%d\t", transKey(e.anim), e.animMs, actKey(e.act), e.target);
+                    o += b + esc(e.var) + "\t" + std::to_string(e.val);
+                }
+                o += "\n";
+            }
+            if (!w.bind.empty()) o += "bind\t" + esc(w.bind) + "\n";
             for (auto& m : w.motions) {
                 snprintf(b, sizeof b, "m\t%s\t%d\t%d\t%s\t%d\t%d\t%d\n", motionInfo(m.kind).key, m.delay, m.dur, motionEaseKey(m.ease), m.dir, m.amount, m.repeat ? 1 : 0);
                 o += b;
@@ -780,6 +835,18 @@ std::string serializeDocument(const Document& d, bool withData) {
 int screenByName(const Document& d, const std::string& name) {
     for (size_t i = 0; i < d.screens.size(); i++) if (d.screens[i].name == name) return (int)i;
     return -1;
+}
+const Var* findVar(const Document& d, const std::string& name) {
+    for (auto& v : d.vars) if (v.name == name) return &v;
+    return nullptr;
+}
+void renameVarRefs(Document& d, const std::string& from, const std::string& to) {
+    if (from.empty() || from == to) return;
+    for (auto& s : d.screens)
+        for (auto& w : s.widgets) {
+            if (w.bind == from) w.bind = to;
+            for (auto& e : w.events) if (e.var == from) e.var = to;
+        }
 }
 void renameSheetRefs(Document& d, const std::string& from, const std::string& to) {
     if (from.empty() || from == to || screenByName(d, from) >= 0) return;   // 같은 이름의 시트가 남아 있으면 그대로
@@ -852,12 +919,15 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
             if (f->id > 0 && !fontface::find(d, f->id)) { d.fonts.push_back(f); cf = f; } else cf.reset();
         } else if (k == "fg" && cf && F.size() >= 4) fontface::unpackLine(*cf, F[1], F[2], F[3]);
         else if (k == "nextid") d.nextId = I(1);
+        else if (k == "var" && F.size() >= 2) { Var v; v.name = S(1); v.init = I(2); v.minv = I(3); v.maxv = I(4); d.vars.push_back(v); }
         else if (k == "guide" && F.size() >= 3) (S(1) == "v" ? d.guidesV : d.guidesH).push_back(I(2));
         else if (k == "screen") {
             d.screens.push_back({});
             cs = &d.screens.back();
             cs->name = S(1); cs->bgSet = I(2) != 0; cs->bg = H(3);
             cs->next = S(4); cs->nextMs = std::clamp(I(5), 0, 600000);
+            for (int t = 0; t < TR_COUNT; t++) if (F.size() > 6 && F[6] == transKey(t)) cs->nextAnim = t;
+            if (F.size() > 7) cs->nextAnimMs = std::clamp(I(7), 0, 10000);
             cw = nullptr;
         } else if (k == "w" && cs && F.size() >= 19) {
             Widget w;
@@ -895,7 +965,17 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
         } else if (k == "e" && cw && F.size() >= 3) {
             int c = -1;
             for (int i = 0; i < EV_COUNT; i++) if (F[1] == eventKey(i)) c = i;
-            if (c >= 0) cw->events.push_back({c, S(2), S(3)});
+            if (c >= 0) {
+                EventBind e;
+                e.code = c; e.cb = S(2); e.go = S(3);
+                for (int t = 0; t < TR_COUNT; t++) if (F.size() > 4 && F[4] == transKey(t)) e.anim = t;
+                if (F.size() > 5) e.animMs = std::clamp(I(5), 0, 10000);
+                for (int a = 0; a < ACT_COUNT; a++) if (F.size() > 6 && F[6] == actKey(a)) e.act = a;
+                e.target = I(7); e.var = S(8); e.val = I(9);
+                cw->events.push_back(e);
+            }
+        } else if (k == "bind" && cw) {
+            cw->bind = S(1);
         } else if (k == "m" && cw && F.size() >= 8) {   // 움직임
             int kind = -1, ease = ME_OUT;
             for (int i = 0; i < MO_COUNT; i++) if (F[1] == motionInfo(i).key) kind = i;

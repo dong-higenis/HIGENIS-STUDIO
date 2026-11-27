@@ -1,0 +1,163 @@
+# 코드 없이 동작 만들기: 변수와 묶기, 이벤트 동작, 시트 전환 효과
+wait 5
+
+# 변수 temp를 아크와 라벨에 묶으면 미리보기부터 변수 값이 보인다
+addvar temp 22 10 30
+bind arc_temp temp
+settext lbl_temp %d°
+bind lbl_temp temp
+wait 4
+expect vars temp
+expect bind:lbl_temp temp
+expect var:temp 22
+expect objvalue:arc_temp 22
+expect objtext:lbl_temp 22°
+expect errors 0
+
+# 버튼으로 변수 더하고 빼기, 스위치로 슬라이더 보이기·숨기기
+addevent btn_start clicked var_add temp 1
+addevent lbl_mode clicked var_add temp -1
+addevent sw_eco value_changed toggle_show sl_fan 0
+# 없는 대상은 검사가 알려 준다
+addevent lbl_eco clicked show nothing 0
+wait 4
+expect errors 1
+keydown ctrl
+keydown z
+keyup z
+keyup ctrl
+wait 4
+expect errors 0
+
+keydown f5
+keyup f5
+wait 10
+expect sim 1
+expect var:temp 22
+dev 406 232
+wait 2
+down 0
+wait 3
+up 0
+wait 4
+dev 406 232
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+expect var:temp 24
+expect objvalue:arc_temp 24
+expect objtext:lbl_temp 24°
+expect simlast btn_start/clicked///
+dev 220 73
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+expect var:temp 23
+expect objtext:lbl_temp 23°
+
+# 최대값에서 멈춘다
+dev 406 232
+down 0
+wait 2
+up 0
+wait 3
+dev 406 232
+down 0
+wait 2
+up 0
+wait 3
+dev 406 232
+down 0
+wait 2
+up 0
+wait 3
+dev 406 232
+down 0
+wait 2
+up 0
+wait 3
+dev 406 232
+down 0
+wait 2
+up 0
+wait 3
+dev 406 232
+down 0
+wait 2
+up 0
+wait 3
+dev 406 232
+down 0
+wait 2
+up 0
+wait 3
+dev 406 232
+down 0
+wait 2
+up 0
+wait 6
+expect var:temp 30
+expect objvalue:arc_temp 30
+
+# 아크를 돌리면 변수와 라벨이 따라온다(묶기는 양쪽으로)
+dev 95 70
+wait 2
+down 0
+wait 3
+dev 40 150
+wait 3
+up 0
+wait 6
+expect objtext:lbl_temp 21°
+expect var:temp 21
+
+expect objhidden:sl_fan 0
+dev 400 108
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+expect objhidden:sl_fan 1
+dev 400 108
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+expect objhidden:sl_fan 0
+keydown esc
+keyup esc
+wait 6
+expect sim 0
+# 시운전에서 바뀐 값은 도면에 남지 않는다
+expect var:temp 22
+
+# 시트를 옮길 때 전환 효과
+setanim btn_schedule move_left 300
+wait 3
+save @tmp_flow.hg
+load @tmp_flow.hg
+wait 4
+expect var:temp 22
+expect bind:arc_temp temp
+keydown f5
+keyup f5
+wait 10
+dev 266 232
+wait 2
+down 0
+wait 3
+up 0
+wait 4
+wait 30
+expect simsheet settings
+expect var:temp 22
+keydown esc
+keyup esc
+wait 6
+quit

@@ -567,8 +567,20 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
             }
             if (w.autoSize) c += "    lv_obj_set_size(" + v + ", LV_SIZE_CONTENT, LV_SIZE_CONTENT);\n";
             else c += "    lv_obj_set_size(" + v + ", " + std::to_string(w.w) + ", " + std::to_string(w.h) + ");\n";
-            if (w.align == 0) c += "    lv_obj_set_pos(" + v + ", " + std::to_string(w.x) + ", " + std::to_string(w.y) + ");\n";
+            if (flexParentOf(s, w)) {   // 배치가 자리를 정한다
+                if (w.x2.grow) c += "    lv_obj_set_flex_grow(" + v + ", " + std::to_string(w.x2.grow) + ");\n";
+            } else if (w.align == 0) c += "    lv_obj_set_pos(" + v + ", " + std::to_string(w.x) + ", " + std::to_string(w.y) + ");\n";
             else c += "    lv_obj_align(" + v + ", " + alignLv(w.align) + ", " + std::to_string(w.x) + ", " + std::to_string(w.y) + ");\n";
+            if (w.type == WType::Container && w.x2.flex) {
+                static const char* flow[] = {"ROW", "ROW", "COLUMN", "ROW_WRAP", "COLUMN_WRAP"};
+                static const char* mainA[] = {"START", "CENTER", "END", "SPACE_BETWEEN", "SPACE_EVENLY", "SPACE_AROUND"};
+                static const char* crossA[] = {"START", "CENTER", "END"};
+                const std::string cr = std::string("LV_FLEX_ALIGN_") + crossA[std::clamp(w.x2.flexCross, 0, 2)];
+                c += std::string("    lv_obj_set_flex_flow(") + v + ", LV_FLEX_FLOW_" + flow[std::clamp(w.x2.flex, 0, 4)] + ");\n";
+                c += "    lv_obj_set_flex_align(" + v + ", LV_FLEX_ALIGN_" + mainA[std::clamp(w.x2.flexMain, 0, 5)] + ", " + cr + ", " + cr + ");\n";
+                c += "    lv_obj_set_style_pad_row(" + v + ", " + std::to_string(w.x2.flexGap) + ", 0);\n";
+                c += "    lv_obj_set_style_pad_column(" + v + ", " + std::to_string(w.x2.flexGap) + ", 0);\n";
+            }
             if (w.hidden) c += "    lv_obj_add_flag(" + v + ", LV_OBJ_FLAG_HIDDEN);\n";
             if (wantsClick(w)) c += "    lv_obj_add_flag(" + v + ", LV_OBJ_FLAG_CLICKABLE);\n";
             if (w.type == WType::Image) c += "    lv_obj_set_style_border_post(" + v + ", true, 0); /* 테두리를 그림 위에 */\n";

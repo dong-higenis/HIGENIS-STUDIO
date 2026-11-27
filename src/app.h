@@ -90,6 +90,10 @@ struct ImageFx {
 struct Extra {
     int longMode = 0;                 // 라벨: 0 줄바꿈, 1 점줄임, 2 흐르기, 3 자르기
     int fx = 0, fxSize = 2, fxDx = 1, fxDy = 2, fxColor = 0x000000, fxOpa = 220;   // 글자 꾸밈
+    int flex = 0;                     // 컨테이너 배치: 0 없음, 1 가로, 2 세로, 3 가로 줄바꿈, 4 세로 줄바꿈
+    int flexMain = 0, flexCross = 0;  // 주축: 처음 가운데 끝 사이 고르게 둘레 / 교차축: 처음 가운데 끝
+    int flexGap = 8;                  // 위젯 사이 간격
+    int grow = 0;                     // 배치 안에서 남는 자리를 나눠 갖는 몫
     ImageFx img;
 };
 struct ExtraField { const char* key; int& (*get)(Extra&); int minv, maxv; };
@@ -233,7 +237,9 @@ void renameStyleRefs(Document& d, const std::string& from, const std::string& to
 const NamedColor* paletteOf(const Document& d, int rgb);        // 이 색에 붙인 이름
 std::vector<int*> colorSlots(Document& d, int rgb);              // 이 색을 쓰는 모든 자리(팔레트 색을 바꾸면 함께)
 void renameVarRefs(Document& d, const std::string& from, const std::string& to);
-bool bindable(WType t);              // 변수에 묶을 수 있는 형식
+bool bindable(WType t);
+const Widget* flexParentOf(const Screen& s, const Widget& w);   // 배치가 자리를 정하는 위젯이면 그 부모
+bool flexRow(int flex);                 // 주축이 가로인가              // 변수에 묶을 수 있는 형식
 std::string bindFormat(const Widget& w);   // 라벨: 값을 넣을 틀("%d" 하나)   // 시트 이름이 바뀌면 이동 대상도
 int  sheetMotionEnd(const Screen& s);   // 시트의 움직임이 모두 끝나는 때(ms)
 int  screenByName(const Document& d, const std::string& name);

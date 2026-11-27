@@ -82,7 +82,8 @@ bool styleShown(int p, WType t) {
 const ExtraField kExtraFields[] = {
     XF("long", longMode, 0, 3), XF("fx", fx, 0, 3), XF("fx_size", fxSize, 1, 12), XF("fx_dx", fxDx, -20, 20), XF("fx_dy", fxDy, -20, 20), XF("fx_color", fxColor, 0, 0xFFFFFF), XF("fx_opa", fxOpa, 0, 255),
     XF("focus_x", img.focusX, 0, 100), XF("focus_y", img.focusY, 0, 100), XF("blur", img.blur, 0, 40), XF("bright", img.bright, -100, 100), XF("sat", img.sat, -100, 100),
-    XF("shade", img.shade, 0, 100), XF("shade_dir", img.shadeDir, 0, 2), XF("crisp", img.crisp, 0, 1), XF("cut", img.cut, 0, 100)};
+    XF("shade", img.shade, 0, 100), XF("shade_dir", img.shadeDir, 0, 2), XF("crisp", img.crisp, 0, 1), XF("cut", img.cut, 0, 100),
+    XF("flex", flex, 0, 4), XF("flex_main", flexMain, 0, 5), XF("flex_cross", flexCross, 0, 2), XF("flex_gap", flexGap, 0, 400), XF("grow", grow, 0, 20)};
 #undef XF
 const int kExtraFieldCount = (int)(sizeof kExtraFields / sizeof kExtraFields[0]);
 
@@ -216,6 +217,11 @@ const char* actKo(int a) { return kActKo[std::clamp(a, 0, ACT_COUNT - 1)]; }
 const char* actKey(int a) { return kActKey[std::clamp(a, 0, ACT_COUNT - 1)]; }
 bool actOnVar(int a) { return a == ACT_VAR_SET || a == ACT_VAR_ADD || a == ACT_VAR_TOGGLE; }
 bool actUsesVal(int a) { return a == ACT_SET_VALUE || a == ACT_ADD_VALUE || a == ACT_VAR_SET || a == ACT_VAR_ADD; }
+const Widget* flexParentOf(const Screen& s, const Widget& w) {
+    const Widget* p = w.parent ? findWidget(s, w.parent) : nullptr;
+    return p && p->type == WType::Container && p->x2.flex ? p : nullptr;
+}
+bool flexRow(int flex) { return flex == 1 || flex == 3; }
 bool bindable(WType t) {
     return t == WType::Label || t == WType::Slider || t == WType::Bar || t == WType::Arc || t == WType::Roller || t == WType::Dropdown ||
            t == WType::Switch || t == WType::Checkbox;

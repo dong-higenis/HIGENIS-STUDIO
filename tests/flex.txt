@@ -1,0 +1,60 @@
+# Flex 배치: 컨테이너 안 위젯을 순서대로 놓고, 끌면 순서가 바뀐다
+wait 5
+screen 1
+wait 3
+add container row1 - 10 200 400 60
+add button b1 row1 0 0 60 30
+add button b2 row1 0 0 60 30
+add button b3 row1 0 0 60 30
+setx row1 flex 1
+setx row1 flex_gap 10
+wait 4
+# 안쪽 여백(16)과 테두리(2) 다음부터 간격 10으로
+expect abs:b1 28,218,60,30
+expect abs:b2 98,218,60,30
+expect abs:b3 168,218,60,30
+
+# 가운데 정렬: 남는 364-200을 반씩
+setx row1 flex_main 1
+wait 4
+expect abs:b1 110,218,60,30
+
+# 끌면 자리 대신 순서가 바뀐다 (b3의 가운데보다 뒤에 놓기)
+dev 140 232
+wait 2
+down 0
+wait 1
+dev 200 232
+wait 1
+dev 300 232
+wait 2
+expect drag 1
+up 0
+wait 4
+expect note b1 순서 변경
+expect abs:b2 110,218,60,30
+expect abs:b1 250,218,60,30
+expect xy:b1 0,0
+
+# 늘리기: 남는 자리를 차지한다
+setx row1 flex_main 0
+setx b2 grow 1
+wait 4
+expect abs:b2 28,218,224,30
+expect abs:b1 332,218,60,30
+
+# 세로로
+setx row1 flex 2
+setx row1 flex_main 0
+setx b2 grow 0
+wait 4
+expect abs:b2 28,218,60,30
+expect abs:b3 28,258,60,30
+
+save @tmp_flex.hg
+load @tmp_flex.hg
+screen 1
+wait 4
+expect x.flex:row1 2
+expect abs:b3 28,258,60,30
+quit

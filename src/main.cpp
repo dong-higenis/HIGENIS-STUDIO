@@ -397,6 +397,19 @@ void stepScript() {
                 for (int i = 0; i < TR_COUNT; i++) if (!strcmp(k, transKey(i))) { w.events[0].anim = i; w.events[0].animMs = ms; commit("전환"); }
         }
         else if (c == "align") alignSelection(atoi(a.c_str()));   // 정렬·간격·크기 맞추기(AlignOp 번호)
+        else if (c == "add") {       // add 형식키 이름 부모(-: 시트) x y w h
+            char tk[32] = "", n[64] = "", pn[64] = ""; int x = 0, y = 0, ww = 100, hh = 40;
+            sscanf(a.c_str(), "%31s %63s %63s %d %d %d %d", tk, n, pn, &x, &y, &ww, &hh);
+            const int t = typeFromKey(tk);
+            int parent = 0;
+            for (auto& o : curScreen().widgets) if (o.name == pn) parent = o.id;
+            if (t >= 0) {
+                const int id = addWidget(g.doc, curScreen(), (WType)t, parent, x, y, ww, hh);
+                Widget* nw = findWidget(curScreen(), id);
+                nw->name = n; nw->autoSize = false;
+                commit(nw->name + " 추가");
+            }
+        }
         else if (c == "setst") {     // setst 위젯 속성키 값 (기본 상태)
             char n[64] = "", k[32] = ""; int v = 0; sscanf(a.c_str(), "%63s %31s %d", n, k, &v);
             for (auto& w : curScreen().widgets) if (w.name == n)

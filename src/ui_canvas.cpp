@@ -735,6 +735,32 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
             g.drag = Drag::None;
             g.org = ImFloor(g.org + ImVec2(0.5f, 0.5f));
         }
+    } else if (g.drag == Drag::Move && selW && g.multi0.empty() && flexParentOf(s, *selW)) {
+        // 배치 안의 위젯: 자리는 LVGL이 정하므로 끌면 순서를 바꾼다
+        const Widget* fp = flexParentOf(s, *selW);
+        const bool row = flexRow(fp->x2.flex);
+        if (!g.moved && ImLengthSqr(m - g.mouse0) > px(3) * px(3)) g.moved = true;
+        g.flexTarget = 0;
+        if (g.moved) {
+            float best = 1e9f;
+            for (const Widget& o : s.widgets) {
+                if (o.parent != selW->parent || o.id == selW->id) continue;
+                const Rect* r = rectOf(o.id);
+                if (!r) continue;
+                const float cx = (r->x1 + r->x2 + 1) * 0.5f, cy = (r->y1 + r->y2 + 1) * 0.5f;
+                const float d2 = (md.x - cx) * (md.x - cx) + (md.y - cy) * (md.y - cy);
+                if (d2 < best) { best = d2; g.flexTarget = o.id; g.flexMode = (row ? md.x > cx : md.y > cy) ? 1 : 0; }
+            }
+            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+        }
+        if (!ImGui::IsMouseDown(0)) {
+            if (g.moved && g.flexTarget) {
+                const std::string n = selW->name;
+                if (moveSubtree(s, selW->id, g.flexTarget, g.flexMode)) commit(n + " 순서 변경");
+            }
+            g.flexTarget = 0;
+            g.drag = Drag::None;
+        }
     } else if (g.drag == Drag::Move && selW) {
         ImVec2 dd = (m - g.mouse0) / Z;
         if (!g.moved && ImLengthSqr(m - g.mouse0) > px(3) * px(3)) g.moved = true;
@@ -1232,6 +1258,24 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
                 if (x < ta.x) dashLine(dl, ImVec2(x - px(6), ey), ImVec2(ta.x, ey), col::red, px(3), px(3));
                 if (x > tb.x) dashLine(dl, ImVec2(tb.x, ey), ImVec2(x + px(6), ey), col::red, px(3), px(3));
                 if (down) dimV(dl, sb.y, ta.y, x, x, t, c, 1.f); else dimV(dl, tb.y, sa.y, x, x, t, c, 1.f);
+            }
+        }
+    }
+
+    // 배치 안에서 끌 때: 끼울 자리를 빨간 선으로
+    if (g.drag == Drag::Move && g.flexTarget && selW) {
+        const Widget* fp = flexParentOf(s, *selW);
+        const Rect* r = rectOf(g.flexTarget);
+        if (fp && r) {
+            ImVec2 a, b;
+            scrRect(*r, a, b);
+            const float k = px(3);
+            if (flexRow(fp->x2.flex)) {
+                const float x = g.flexMode ? b.x + k : a.x - k;
+                dl->AddLine(ImVec2(x, a.y - k), ImVec2(x, b.y + k), col::red, 2.f);
+            } else {
+                const float y = g.flexMode ? b.y + k : a.y - k;
+                dl->AddLine(ImVec2(a.x - k, y), ImVec2(b.x + k, y), col::red, 2.f);
             }
         }
     }

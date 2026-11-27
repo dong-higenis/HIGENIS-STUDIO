@@ -2208,9 +2208,36 @@ static void drawWidgetProps(Widget& w) {
         case WType::Image:
             drawImageProps(w, W);
             break;
+        case WType::Container: {
+            static const char* flows[] = {"없음 · 자유 배치", "가로로", "세로로", "가로로 · 줄바꿈", "세로로 · 줄바꿈"};
+            static const char* mains[] = {"처음", "가운데", "끝", "사이 같게", "고르게", "둘레 같게"};
+            static const char* crosses[] = {"처음", "가운데", "끝"};
+            auto pick = [&](const char* label, const char* id, const char* const* items, int n, int* v) {
+                fieldLabel(label, *v != 0);
+                pushFont(F.ui, 15);
+                if (comboField(id, items[std::clamp(*v, 0, n - 1)], W)) {
+                    for (int i = 0; i < n; i++)
+                        if (ImGui::Selectable(items[i], i == *v) && i != *v) { *v = i; commit(w.name + " " + label + " " + items[i]); }
+                    endComboField();
+                }
+                ImGui::PopFont();
+            };
+            pick("배치", "##flex", flows, 5, &w.x2.flex);
+            if (w.x2.flex) {
+                pick(flexRow(w.x2.flex) ? "가로 정렬" : "세로 정렬", "##fmain", mains, 6, &w.x2.flexMain);
+                pick(flexRow(w.x2.flex) ? "세로 정렬" : "가로 정렬", "##fcross", crosses, 3, &w.x2.flexCross);
+                handleField(scrubInt("##fgap", "간격", &w.x2.flexGap, 0, 400, W), w.name + " 배치 간격");
+                noteText("안의 위젯은 순서대로 놓입니다. 도면이나 부품표에서 끌면 순서가 바뀝니다.");
+            }
+            break;
+        }
         default: noteText("이 형식은 고유 속성이 없습니다."); break;
         }
         boolRow("숨김", &w.hidden);
+        if (flexParentOf(s, w)) {   // 배치 안: 남는 자리를 나눠 갖기
+            handleField(scrubInt("##grow", "늘리기", &w.x2.grow, 0, 20, W), w.name + " 늘리기");
+            if (!w.x2.grow) noteText("늘리기를 1 이상으로 하면 남는 자리를 그 몫만큼 차지합니다.");
+        }
         if (bindable(w.type)) {
             fieldLabel("변수", !w.bind.empty());
             pushFont(F.ui, 15);

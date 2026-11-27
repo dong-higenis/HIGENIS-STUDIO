@@ -342,7 +342,18 @@ lv_obj_t* createObj(const Widget& w, lv_obj_t* par) {
 void applyCommon(const Screen& scr, const Widget& w, lv_obj_t* o) {
     if (w.autoSize) lv_obj_set_size(o, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     else lv_obj_set_size(o, w.w, w.h);
-    lv_obj_align(o, kAlign[w.align], w.x, w.y);
+    lv_obj_align(o, kAlign[w.align], w.x, w.y);   // 배치 안에서는 LVGL이 자리를 정한다
+    if (w.type == WType::Container && w.x2.flex) {
+        static const lv_flex_flow_t flow[] = {LV_FLEX_FLOW_ROW, LV_FLEX_FLOW_ROW, LV_FLEX_FLOW_COLUMN, LV_FLEX_FLOW_ROW_WRAP, LV_FLEX_FLOW_COLUMN_WRAP};
+        static const lv_flex_align_t mainA[] = {LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_SPACE_AROUND};
+        static const lv_flex_align_t crossA[] = {LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END};
+        lv_obj_set_flex_flow(o, flow[std::clamp(w.x2.flex, 0, 4)]);
+        const lv_flex_align_t cr = crossA[std::clamp(w.x2.flexCross, 0, 2)];
+        lv_obj_set_flex_align(o, mainA[std::clamp(w.x2.flexMain, 0, 5)], cr, cr);
+        lv_obj_set_style_pad_row(o, w.x2.flexGap, 0);
+        lv_obj_set_style_pad_column(o, w.x2.flexGap, 0);
+    }
+    if (w.x2.grow && flexParentOf(scr, w)) lv_obj_set_flex_grow(o, (uint8_t)w.x2.grow);
     if (w.hidden) lv_obj_set_hidden(o, true);
     if (wantsClick(w)) lv_obj_set_clickable(o, true);
     if (w.type == WType::Image) lv_obj_set_style_border_post(o, true, 0);   // 액자: 테두리를 그림 위에

@@ -165,7 +165,7 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
                      "void higenis_begin(void);   /* LVGL, 화면, 터치" + std::string(sd ? ", SD 카드" : "") + " 준비 */\nvoid higenis_loop(void);    /* loop()에서 계속 부른다 */\n" +
                      (sd ? "bool higenis_sd_ok(void);   /* SD 카드를 찾았는가 */\n" : "") +
                      (dsi ? "void higenis_backlight(uint8_t level);   /* 화면 밝기 0(꺼짐) ~ 255 */\n" : "") +
-                     (gt ? "\n/* 여러 손가락: LVGL 부품은 첫 손가락으로 움직이고, 나머지는 여기서 읽는다 (화면 좌표) */\n#define HIGENIS_TOUCH_MAX 5\nint  higenis_touch_count(void);\nbool higenis_touch_point(int i, int32_t * x, int32_t * y);\n" : "") +
+                     (gt ? "\n/* 여러 손가락: LVGL 위젯은 첫 손가락으로 움직이고, 나머지는 여기서 읽는다 (화면 좌표) */\n#define HIGENIS_TOUCH_MAX 5\nint  higenis_touch_count(void);\nbool higenis_touch_point(int i, int32_t * x, int32_t * y);\n" : "") +
                      "\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
     const int nw = (b.rotation & 1) ? d.resH : d.resW, nh = (b.rotation & 1) ? d.resW : d.resH;
@@ -435,14 +435,14 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
                             "   Chip Variant: 시리얼 모니터의 시작 메시지가 'chip revision: v1.x'면 Before v3.00, v3.x면 v3.00 or newer\r\n"
                             "   추가 라이브러리는 필요 없습니다(화면·터치 드라이버가 higenis_port.cpp에 들어 있습니다).\r\n"
                     : "2. higenis_port.cpp의 flush_cb와 screen_begin을 채우세요(다시 내보내면 덮어쓰므로 따로 보관하세요).\r\n") +
-        (gt ? "   터치: 여러 손가락은 higenis_touch_count()와 higenis_touch_point()로 읽습니다. LVGL 부품은 첫 손가락으로 움직입니다.\r\n" : "") +
+        (gt ? "   터치: 여러 손가락은 higenis_touch_count()와 higenis_touch_point()로 읽습니다. LVGL 위젯은 첫 손가락으로 움직입니다.\r\n" : "") +
         (dsi ? "   밝기: higenis_backlight(0~255).\r\n" : "") +
         "3. ESP32: 스케치 폴더의 build_opt.h가 LVGL 설정을 대신합니다. 다른 보드: lv_conf.h를 libraries 폴더에 복사하세요.\r\n"
         "   설정이 바뀌면 처음부터 다시 컴파일해야 합니다(IDE를 껐다 켜면 됩니다).\r\n" +
         size +
         (sd ? "5. sd 폴더 안의 것을 SD 카드(FAT32) 맨 위에 그대로 복사하세요.\r\n" : std::string()) +
         "\r\n다시 내보내도 " + name + ".ino는 덮어쓰지 않습니다. 나머지 파일은 새로 씁니다.\r\n"
-        "시트나 그림이 바뀌어 더는 쓰지 않는 Higenis Studio 파일(.c .h .cpp)은 휴지통으로 옮깁니다. 직접 만든 파일은 건드리지 않습니다.\r\n";
+        "화면이나 그림이 바뀌어 더는 쓰지 않는 Higenis Studio 파일(.c .h .cpp)은 휴지통으로 옮깁니다. 직접 만든 파일은 건드리지 않습니다.\r\n";
 
     std::vector<GenFile> out;
     out.push_back({name + ".ino", ino, false, true});

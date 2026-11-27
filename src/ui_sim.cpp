@@ -141,14 +141,14 @@ void drawSimTop(ImVec2 p, ImVec2 sz) {
     }
     dl->AddLine(ImVec2(x, p.y + px(12)), ImVec2(x, p.y + sz.y - px(12)), col::hair2);
     x += px(20);
-    textAt(dl, F.head, 17, ImVec2(x, cy - px(13)), col::ink, "시운전", 4.f);
-    x += textW(F.head, 17, "시운전", 4.f) + px(18);
+    textAt(dl, F.head, 17, ImVec2(x, cy - px(13)), col::ink, "시뮬레이터", 4.f);
+    x += textW(F.head, 17, "시뮬레이터", 4.f) + px(18);
     textAt(dl, F.med, 16, ImVec2(x, cy - px(10)), col::ink2, g.doc.project.c_str());
 
     float rx = p.x + sz.x - px(18);
     ImGui::SetCursorScreenPos(ImVec2(rx - px(150), p.y + px(8)));
     if (lineButton("도면으로 돌아가기", ImVec2(px(150), sz.y - px(16)), 0, nullptr)) exitSim();
-    tooltip("시운전 끝내기", "Esc");
+    tooltip("시뮬레이터 끝내기", "Esc");
     rx -= px(150) + px(14);
     drawScaleBox(rx, cy);
     hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::ink);
@@ -164,7 +164,7 @@ void drawSimLeft(ImVec2 p, ImVec2 sz) {
     char b[96];
 
     snprintf(b, sizeof b, "%d장", (int)g.doc.screens.size());
-    sectionHeader("01", "시트", b);
+    sectionHeader("01", "화면", b);
     for (int i = 0; i < (int)g.doc.screens.size(); i++) {
         ImGui::PushID(i);
         const ImVec2 rp = ImGui::GetCursorScreenPos();
@@ -177,11 +177,11 @@ void drawSimLeft(ImVec2 p, ImVec2 sz) {
         textAt(dl, on ? F.med : F.ui, 15, rp + ImVec2(px(26), px(5)), on ? col::red : col::ink, ellipsize(F.ui, 15, g.doc.screens[i].name, W - px(60)).c_str());
         if (on) textAt(dl, F.ui, 14, ImVec2(rp.x + W - textW(F.ui, 14, "지금"), rp.y + px(6)), col::red, "지금");
         hline(dl, rp.x, rp.x + W, rp.y + h - 1, on ? col::red : col::hair);
-        tooltip("이 시트를 처음 상태로 띄우기");
+        tooltip("이 화면을 처음 상태로 띄우기");
         ImGui::PopID();
     }
     gap(8);
-    if (lineButton("이 시트 처음부터", ImVec2(W, px(32)), 0, "Ctrl R")) jump(lvhost::simScreen());
+    if (lineButton("이 화면 처음부터", ImVec2(W, px(32)), 0, "Ctrl R")) jump(lvhost::simScreen());
     gap(22);
 
     sectionHeader("02", "보기");
@@ -199,9 +199,9 @@ void drawSimLeft(ImVec2 p, ImVec2 sz) {
     row("장치 픽셀", "##px", &g.pixelView, "장치에 찍힐 픽셀을 그대로 키워 보기");
     gap(18);
 
-    sectionHeader("03", "손에 익히기");
-    const char* keys[][2] = {{"누르기", "버튼·스위치·목록"}, {"끌기", "슬라이더·스크롤"}, {"키보드", "입력창을 누른 뒤"}, {"휠", "척도 바꾸기"},
-                             {"Space+끌기", "시트 옮기기"}, {"Ctrl+Tab", "다음 시트"}, {"Esc", "도면으로"}};
+    sectionHeader("03", "단축키");
+    const char* keys[][2] = {{"누르기", "버튼·스위치·목록"}, {"끌기", "슬라이더·스크롤"}, {"키보드", "입력창을 누른 뒤"}, {"휠", "확대·축소"},
+                             {"Space+끌기", "화면 옮기기"}, {"Ctrl+Tab", "다음 화면"}, {"Esc", "도면으로"}};
     for (auto& k : keys) {
         const ImVec2 rp = ImGui::GetCursorScreenPos();
         textAt(dl, F.mono, 12, rp + ImVec2(0, px(5)), col::ink, k[0]);
@@ -261,7 +261,7 @@ void drawSimRight(ImVec2 p, ImVec2 sz) {
             textAt(dl, F.mono, 12, ImVec2(x, rp.y + px(25)), col::ink, ellipsize(F.mono, 12, t, e.go.empty() ? room : room * 0.6f).c_str());
             if (!e.go.empty()) {
                 if (!t.empty()) x += textW(F.mono, 12, ellipsize(F.mono, 12, t, room * 0.6f).c_str()) + px(8);
-                t = "시트 " + e.go;
+                t = "화면 " + e.go;
                 textAt(dl, F.med, 14, ImVec2(x, rp.y + px(25)), col::blueInk, ellipsize(F.med, 14, t, rp.x + W - x).c_str());
             }
         } else textAt(dl, F.ui, 14, ImVec2(x, rp.y + px(25)), col::ink3, "연결한 콜백 없음");
@@ -287,7 +287,7 @@ void drawSimStatus(ImVec2 p, ImVec2 sz) {
     x += px(132);
     dl->AddLine(ImVec2(x, p.y + px(6)), ImVec2(x, p.y + sz.y - px(6)), col::hair2);
     x += px(12);
-    snprintf(b, sizeof b, "SHT %02d %s", lvhost::simScreen() + 1, g.doc.screens[lvhost::simScreen()].name.c_str());
+    snprintf(b, sizeof b, "화면 %02d %s", lvhost::simScreen() + 1, g.doc.screens[lvhost::simScreen()].name.c_str());
     textAt(dl, F.ui, 14, ImVec2(x, ty), col::ink2, b);
     const char* hint = lvhost::simWantsText() ? "키보드로 입력하세요 · Esc 도면으로" : "눌러 보세요 · 도면은 바뀌지 않습니다 · Esc 도면으로";
     textAt(dl, F.ui, 14, ImVec2(p.x + sz.x - px(20) - textW(F.ui, 14, hint), ty), col::ink3, hint);

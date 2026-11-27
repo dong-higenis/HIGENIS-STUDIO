@@ -131,7 +131,7 @@ wait 3
 
 text 되돌림
 wait 2
-move 1194 24
+move 1162 24
 wait 2
 down 0
 wait 1

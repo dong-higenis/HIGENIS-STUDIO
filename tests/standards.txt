@@ -153,7 +153,7 @@ expect screens 2
 expect sheet thermostat_2
 expect widgets 16
 expect errors 0
-expect note 표준도 시트 온도 조절기
+expect note 템플릿 화면 온도 조절기
 keydown ctrl
 keydown z
 keyup z

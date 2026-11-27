@@ -45,7 +45,7 @@ int traceSheet() {
     return g.screen > 0 ? g.screen - 1 : 1;
 }
 void toggleTrace() {
-    if (!g.trace && traceSheet() < 0) { showToast("비쳐 볼 다른 시트가 없습니다"); return; }
+    if (!g.trace && traceSheet() < 0) { showToast("겹쳐 볼 다른 화면이 없습니다"); return; }
     g.trace = !g.trace;
     g.traceKey.clear();
     g.needsBuild = true;
@@ -120,7 +120,7 @@ void flushLive() {
             Screen& s = g.doc.screens[g.sheetEdit];
             std::string n = identOrWarn(s.name);
             s.name = n.empty() ? g.nameBefore : n;
-            if (s.name != g.nameBefore) { renameSheetRefs(g.doc, g.nameBefore, s.name); g.live = true; g.liveNote = "시트 이름 " + s.name; g.liveSel = 0; }
+            if (s.name != g.nameBefore) { renameSheetRefs(g.doc, g.nameBefore, s.name); g.live = true; g.liveNote = "화면 이름 " + s.name; g.liveSel = 0; }
         }
         g.sheetEdit = -1;
     }
@@ -244,8 +244,8 @@ int standardCount() { return (int)standards().size(); }
 static void openStandardNow(int i) {
     if (i < 0 || i >= standardCount()) return;
     Document d = standards()[i].doc;
-    resetTo(d, L"", ("표준도 " + d.project).c_str());
-    showToast("표준도로 시작 · " + d.project);
+    resetTo(d, L"", ("템플릿 " + d.project).c_str());
+    showToast("템플릿으로 시작 · " + d.project);
 }
 void startStandard(int i) { g.pendingStd = i; requestAction(4); }
 // 지금 도면에 시트로 더한다 (해상도가 같을 때만)
@@ -290,7 +290,7 @@ bool addStandardSheet(int i) {
     g.prevScreen = g.screen;
     g.screen++;
     g.sel = 0;
-    commit("표준도 시트 " + t.project);
+    commit("템플릿 화면 " + t.project);
     return true;
 }
 
@@ -519,7 +519,7 @@ void drawScaleBox(float& rx, float cy) {
         textAt(dl, F.mono, 12, a + ImVec2(px(8), px(4)), hv ? col::ink : col::ink2, kScaleTxt[g.scaleIdx]);
         ImVec2 t(a.x + w - px(11), a.y + h * 0.5f);
         dl->AddTriangleFilled(t + ImVec2(-px(3), -px(1.5f)), t + ImVec2(px(3), -px(1.5f)), t + ImVec2(0, px(2.5f)), hv ? col::ink : col::ink3);
-        tooltip("척도 · 휠로도 바꿉니다");
+        tooltip("배율 · 휠로도 바꿉니다");
         ImGui::SetNextWindowPos(ImVec2(a.x, a.y + h + px(6)));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(14), px(10)));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(12), px(7)));
@@ -573,7 +573,7 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         ImGui::Dummy(ImVec2(px(220), 0));
         pushFont(F.ui, 15);
         if (ImGui::MenuItem("새 도면", "Ctrl+N")) requestAction(2);
-        if (ImGui::MenuItem("표준도에서 시작…", "Ctrl+Shift+N")) g.openStd = true;
+        if (ImGui::MenuItem("템플릿에서 시작…", "Ctrl+Shift+N")) g.openStd = true;
         if (ImGui::MenuItem("열기…", "Ctrl+O")) requestAction(3);
         ImGui::Separator();
         if (ImGui::MenuItem("저장", "Ctrl+S")) saveCurrent(false);
@@ -628,7 +628,7 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
                     const std::string old = d.screens[i].name;
                     d.screens[i].name = nn;
                     renameSheetRefs(d, old, nn);
-                    commit("시트 이름 " + nn);
+                    commit("화면 이름 " + nn);
                 }
                 renameSheet = -1;
             }
@@ -669,14 +669,14 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
             g.prevScreen = g.screen;
             g.screen = (int)d.screens.size() - 1;
             g.sel = 0;
-            commit(d.screens.back().name + " 시트 추가");
+            commit(d.screens.back().name + " 화면 추가");
         }
         bool hv = ImGui::IsItemHovered();
         if (hv) { dl->AddRectFilled(a, a + ImVec2(s, s), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
         ImVec2 c = a + ImVec2(s, s) * 0.5f;
         dl->AddLine(c - ImVec2(px(5), 0), c + ImVec2(px(5), 0), hv ? col::ink : col::ink2, 1.3f);
         dl->AddLine(c - ImVec2(0, px(5)), c + ImVec2(0, px(5)), hv ? col::ink : col::ink2, 1.3f);
-        tooltip("시트 추가");
+        tooltip("화면 추가");
     }
     if (dupSheet >= 0) {
         Screen cp = d.screens[dupSheet];
@@ -690,14 +690,14 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         d.screens.insert(d.screens.begin() + dupSheet + 1, cp);
         g.screen = dupSheet + 1;
         g.sel = 0;
-        commit(cp.name + " 시트 복제");
+        commit(cp.name + " 화면 복제");
     }
     if (removeSheet >= 0) {
         std::string n = d.screens[removeSheet].name;
         d.screens.erase(d.screens.begin() + removeSheet);
         g.screen = std::min(g.screen, (int)d.screens.size() - 1);
         g.sel = 0;
-        commit(n + " 시트 삭제");
+        commit(n + " 화면 삭제");
     }
 
     // 오른쪽: 되돌리기 / 다시 / 내보내기
@@ -706,10 +706,10 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
     if (lineButton("내보내기", ImVec2(px(132), sz.y - px(16)), 1, "Ctrl E")) openExportDialog();
     tooltip("LVGL C 코드로 내보내기");
     rx -= px(132) + px(8);
-    ImGui::SetCursorScreenPos(ImVec2(rx - px(104), p.y + px(8)));
-    if (lineButton("시운전", ImVec2(px(104), sz.y - px(16)), 0, "F5")) simToggle();
+    ImGui::SetCursorScreenPos(ImVec2(rx - px(136), p.y + px(8)));
+    if (lineButton("시뮬레이터", ImVec2(px(136), sz.y - px(16)), 0, "F5")) simToggle();
     tooltip("실제로 눌러 보기");
-    rx -= px(104) + px(14);
+    rx -= px(136) + px(14);
     for (int k = 0; k < 2; k++) {
         bool isRedo = k == 0;
         float s = sz.y - px(16);
@@ -838,7 +838,7 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     Screen& s = curScreen();
 
-    sectionHeader("01", "템플릿", g.armed >= 0 ? "그리기 도구 · Esc" : "끌어 놓기");
+    sectionHeader("01", "위젯", g.armed >= 0 ? "그리기 도구 · Esc" : "끌어 놓기");
     {
         ImVec2 pp = ImGui::GetCursorScreenPos();
         float W = ImGui::GetContentRegionAvail().x;
@@ -853,10 +853,10 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
         // 템플릿 자의 인쇄 문구
         {   // 남는 칸에 각인
             ImVec2 e = pp + ImVec2(pad + 2 * cw, pad + (rows - 1) * cellH);
-            float w1 = textW(F.mono, 11, "LVGL v9"), w2 = textW(F.ui, 14, "템플릿 자");
+            float w1 = textW(F.mono, 11, "LVGL v9"), w2 = textW(F.ui, 14, "위젯 세트");
             dl->AddCircle(e + ImVec2(cw * 0.5f, px(13)), px(4), col::hair2, 16);
             textAt(dl, F.mono, 11, e + ImVec2((cw - w1) * 0.5f, px(23)), col::ink3, "LVGL v9");
-            textAt(dl, F.ui, 14, e + ImVec2((cw - w2) * 0.5f, px(38)), col::ink3, "템플릿 자");
+            textAt(dl, F.ui, 14, e + ImVec2((cw - w2) * 0.5f, px(38)), col::ink3, "위젯 세트");
         }
         for (int k = 0; k * px(4) < W - px(12); k++) {   // 자 눈금
             float x = pp.x + px(6) + k * px(4), tl = k % 10 == 0 ? px(7) : k % 5 == 0 ? px(5) : px(3);
@@ -884,7 +884,7 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
             textAt(dl, F.ui, 14, a + ImVec2((cw - lw) * 0.5f, px(40)), armed ? col::red : hv ? col::ink : col::ink2, ti.ko);
             if (hv && g.drag == Drag::None) {
                 char tip[128];
-                snprintf(tip, sizeof tip, "%s · 끌어서 놓거나, 누른 뒤 시트에 그리기", ti.creator);
+                snprintf(tip, sizeof tip, "%s · 끌어서 놓거나, 누른 뒤 화면에 그리기", ti.creator);
                 tooltip(tip);
             }
         }
@@ -894,7 +894,7 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
 
     char cnt[32];
     snprintf(cnt, sizeof cnt, "%d개", (int)s.widgets.size());
-    sectionHeader("02", "부품표", cnt);
+    sectionHeader("02", "위젯 트리", cnt);
     ImGui::BeginChild("##bom", ImVec2(0, 0), 0, 0);
     {
         ImDrawList* bl = ImGui::GetWindowDrawList();
@@ -905,7 +905,7 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
         if (s.widgets.empty()) {
             pushFont(F.ui, 14);
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col::ink3));
-            ImGui::TextWrapped("아직 부품이 없습니다. 위 템플릿에서 부품을 시트로 끌어 놓으세요.");
+            ImGui::TextWrapped("아직 위젯이 없습니다. 위 위젯 목록에서 화면으로 끌어 놓으세요.");
             ImGui::PopStyleColor();
             ImGui::PopFont();
         }
@@ -1204,7 +1204,7 @@ static void drawMotions(Widget& w, float W) {
     }
     if (!w.motions.empty()) {
         gap(4);
-        noteText("도면에는 움직임 없이 놓인 모습이 그려집니다. 시트의 움직임 표에서 눈금을 끌면 그 순간을, 시운전(F5)에서는 움직이는 모습을 봅니다(Ctrl+R 처음부터).");
+        noteText("도면에는 움직임 없이 놓인 모습이 그려집니다. 화면의 움직임 표에서 눈금을 끌면 그 순간을, 시뮬레이터(F5)에서는 움직이는 모습을 봅니다(Ctrl+R 처음부터).");
     }
 }
 
@@ -1275,7 +1275,7 @@ static void drawMotionChart(Screen& s, float W) {
             }
         }
     }
-    if (rows.empty()) textAt(dl, F.ui, 13, ImVec2(p.x, y0 + px(3)), col::ink3, "움직이는 부품 없음");
+    if (rows.empty()) textAt(dl, F.ui, 13, ImVec2(p.x, y0 + px(3)), col::ink3, "움직이는 위젯 없음");
     if (next) {   // 다음 시트로 넘어가는 때
         const float x = floorf(X(s.nextMs)) + 0.5f;
         vline(dl, x, y0 - px(3), y1 + px(4), col::ink);
@@ -1406,7 +1406,7 @@ static void drawImageProps(Widget& w, float W) {
         textAt(dl, F.ui, 14, ip + ImVec2(0, px(3)), col::ink2, ellipsize(F.ui, 14, b, W - px(100)).c_str());
         ImGui::SetCursorScreenPos(ip + ImVec2(W - textW(F.med, 14, "그림 크기대로"), px(3)));
         if (textLink("그림 크기대로")) { sizeToImage(w, *a, 1.0); commit(w.name + " 그림 크기대로"); }
-        tooltip("부품을 그림의 실제 크기로(화면보다 크면 화면에 맞춰)");
+        tooltip("위젯을 그림의 실제 크기로(화면보다 크면 화면에 맞춰)");
         ImGui::SetCursorScreenPos(ip + ImVec2(0, px(28)));
         if (g.doc.images.size() > 1) {
             fieldLabel("그림 고르기");
@@ -1719,7 +1719,7 @@ static void drawWidgetProps(Widget& w) {
     gap(14);
 
     // 02 사양
-    sectionHeader("02", "사양", ti.key);
+    sectionHeader("02", "설정", ti.key);
     {
         auto textRow = [&](const char* label, std::string* v, const char* note, bool focus, bool sym = false) {
             fieldLabel(label);
@@ -1930,9 +1930,9 @@ static void drawSheetProps() {
     char b[160];
     {
         ImVec2 hp = ImGui::GetCursorScreenPos();
-        snprintf(b, sizeof b, "SHT %02d", g.screen + 1);
+        snprintf(b, sizeof b, "화면 %02d", g.screen + 1);
         textAt(dl, F.mono, 12, hp + ImVec2(0, px(4)), col::red, b);
-        textAt(dl, F.mono, 11, hp + ImVec2(textW(F.mono, 12, b) + px(10), px(5)), col::ink2, "시트 · lv_obj_create(NULL)");
+        textAt(dl, F.mono, 11, hp + ImVec2(textW(F.mono, 12, b) + px(10), px(5)), col::ink2, "lv_obj_create(NULL)");
         gap(26);
         static std::string before;
         pushFont(F.med, 24);
@@ -1943,7 +1943,7 @@ static void drawSheetProps() {
         if (r == 2) {
             std::string nn = identOrWarn(s.name);
             s.name = nn.empty() ? before : nn;
-            if (s.name != before) { renameSheetRefs(g.doc, before, s.name); commit("시트 이름 " + s.name); }
+            if (s.name != before) { renameSheetRefs(g.doc, before, s.name); commit("화면 이름 " + s.name); }
         }
     }
     gap(10);
@@ -1953,20 +1953,20 @@ static void drawSheetProps() {
         float h = px(64);
         if (g.now - g.flashSheetT < 0.6) dl->AddRect(p - ImVec2(px(4), px(4)), p + ImVec2(W + px(4), h + px(4)), alpha(col::red, 1.f - (float)((g.now - g.flashSheetT) / 0.6)), 0, 1.4f);
         dashRect(dl, p, p + ImVec2(W, h), col::hair2, px(4), px(3));
-        textAt(dl, F.med, 15, p + ImVec2(px(12), px(10)), col::ink, "선택된 부품 없음");
-        textAt(dl, F.ui, 14, p + ImVec2(px(12), px(32)), col::ink2, "시트나 부품표에서 부품을 누르세요.");
+        textAt(dl, F.med, 15, p + ImVec2(px(12), px(10)), col::ink, "선택된 위젯 없음");
+        textAt(dl, F.ui, 14, p + ImVec2(px(12), px(32)), col::ink2, "화면이나 위젯 트리에서 위젯을 누르세요.");
         ImGui::Dummy(ImVec2(W, h));
     }
     gap(16);
 
-    sectionHeader("01", "시트");
+    sectionHeader("01", "화면");
     fieldLabel("배경색", s.bgSet);
     {
         int v = s.bgSet ? s.bg : lvhost::styleValue(0, SP_BG_COLOR);
         int r = colorField("##sbg", &v, s.bgSet, lvhost::styleValue(0, SP_BG_COLOR), ImGui::GetContentRegionAvail().x);
         if (r == 1 || r == 2) { s.bgSet = true; s.bg = v; }
         if (r == 3) s.bgSet = false;
-        handleField(r == 3 ? 2 : r, "시트 배경색");
+        handleField(r == 3 ? 2 : r, "화면 배경색");
     }
     if (d.screens.size() > 1 || !s.next.empty()) {   // 시간이 되면 다음 시트로(소개 화면 등)
         gap(6);
@@ -1987,7 +1987,7 @@ static void drawSheetProps() {
         }
         ImGui::PopFont();
         if (!s.next.empty()) {
-            if (screenByName(d, s.next) < 0) noteText("이 이름의 시트가 없어 넘어가지 않습니다.");
+            if (screenByName(d, s.next) < 0) noteText("이 이름의 화면이 없어 넘어가지 않습니다.");
             handleField(scrubInt("##snms", "뜬 뒤 ms", &s.nextMs, 100, 600000, W), "저절로 넘어가기 시간");
         }
     }
@@ -2102,12 +2102,12 @@ static void drawSheetProps() {
     }
     gap(14);
 
-    sectionHeader("04", "손에 익히기");
+    sectionHeader("04", "단축키");
     {
         static const char* keys[][2] = {
-            {"Alt", "선택한 부품에서 거리 재기"}, {"Space + 끌기", "시트 옮기기"}, {"휠", "척도 바꾸기"},
+            {"Alt", "선택한 위젯에서 거리 재기"}, {"Space + 끌기", "화면 옮기기"}, {"휠", "확대·축소"},
             {"Shift + 끌기", "한 축으로만"}, {"Ctrl + 끌기", "스냅 끄기"}, {"G", "격자 스냅"},
-            {"N", "부품 번호 모두 보기"}, {"T", "다른 시트 비쳐 보기"}, {"P", "장치 픽셀 그대로 보기"}, {"F5", "시운전"}, {"Ctrl+Shift+N", "표준도에서 시작"}, {"Tab", "다음 부품"}, {"0", "화면에 맞추기"}, {"Ctrl + E", "내보내기"}};
+            {"N", "위젯 번호 모두 보기"}, {"T", "어니언 스킨"}, {"P", "장치 픽셀 그대로 보기"}, {"F5", "시뮬레이터"}, {"Ctrl+Shift+N", "템플릿에서 시작"}, {"Tab", "다음 위젯"}, {"0", "화면에 맞추기"}, {"Ctrl + E", "내보내기"}};
         for (auto& k : keys) {
             ImVec2 p = ImGui::GetCursorScreenPos();
             textAt(dl, F.mono, 12, p + ImVec2(0, px(3)), col::ink, k[0]);
@@ -2176,7 +2176,7 @@ void drawStatus(ImVec2 p, ImVec2 sz) {
         snprintf(b, sizeof b, "%s  ·  %d × %d", w->name.c_str(), ww, hh);
         textAt(dl, F.ui, 14, ImVec2(x, ty), col::ink, b);
     } else {
-        snprintf(b, sizeof b, "SHT %02d %s  ·  부품 %d개", g.screen + 1, curScreen().name.c_str(), (int)curScreen().widgets.size());
+        snprintf(b, sizeof b, "화면 %02d %s  ·  위젯 %d개", g.screen + 1, curScreen().name.c_str(), (int)curScreen().widgets.size());
         textAt(dl, F.ui, 14, ImVec2(x, ty), col::ink2, b);
     }
 
@@ -2202,11 +2202,11 @@ void drawStatus(ImVec2 p, ImVec2 sz) {
         snprintf(b, sizeof b, "격자 %d", g.grid);
         float w = textW(F.ui, 14, "번호") + px(22);
         ImGui::SetCursorScreenPos(ImVec2(rx - w, p.y + px(3)));
-        if (statusToggle("##bal", "번호", g.balloons, "부품 번호를 모두 보기", "N")) g.balloons = !g.balloons;
+        if (statusToggle("##bal", "번호", g.balloons, "위젯 번호를 모두 보기", "N")) g.balloons = !g.balloons;
         rx -= w + px(4);
         w = textW(F.ui, 14, "어니언 스킨") + px(22);
         ImGui::SetCursorScreenPos(ImVec2(rx - w, p.y + px(3)));
-        if (statusToggle("##trace", "어니언 스킨", g.trace, "다른 시트를 밑그림으로 겹쳐 보기", "T")) toggleTrace();
+        if (statusToggle("##trace", "어니언 스킨", g.trace, "다른 화면을 밑그림으로 겹쳐 보기", "T")) toggleTrace();
         rx -= w + px(4);
         w = textW(F.ui, 14, "픽셀") + px(22);
         ImGui::SetCursorScreenPos(ImVec2(rx - w, p.y + px(3)));
@@ -2222,9 +2222,9 @@ void drawStatus(ImVec2 p, ImVec2 sz) {
     if (g.drag == Drag::Move) hint = "Shift 한 축으로 · Ctrl 스냅 끄기";
     else if (g.drag == Drag::Resize) hint = "Shift 비율 유지 · Ctrl 스냅 끄기";
     else if (g.drag == Drag::Create || g.armed >= 0) hint = "끌어서 크기 정하기 · 누르면 기본 크기 · Shift 도구 유지 · Esc 취소";
-    else if (g.drag == Drag::Template) hint = "시트에 놓으면 추가 · 컨테이너 위에 놓으면 안으로";
+    else if (g.drag == Drag::Template) hint = "화면에 놓으면 추가 · 컨테이너 위에 놓으면 안으로";
     else if (g.sel) hint = "Alt 거리 재기 · 방향키 1px · Shift+방향키 10px · Del 삭제";
-    else hint = "부품을 누르거나 템플릿을 끌어 놓으세요 · Space+끌기 이동 · 휠 척도";
+    else hint = "위젯을 누르거나 위젯 목록에서 끌어 놓으세요 · Space+끌기 이동 · 휠 확대·축소";
     float hw = textW(F.ui, 14, hint);
     if (x + textW(F.ui, 14, "                                        ") < rx - hw)
         textAt(dl, F.ui, 14, ImVec2(rx - hw, ty), col::ink3, hint);
@@ -2403,7 +2403,7 @@ static bool drawBoard() {
         pins("SDA", &bd.tsda, "SCL", &bd.tscl);
         pins("RST", &bd.trst, "INT", &bd.tint);
         if (bd.driver != 4) flag("X·Y 바꿈", &bd.tswap);
-        noteText("다섯 손가락까지 읽습니다. 부품은 첫 손가락으로 움직이고, 나머지는 higenis_touch_point()로 읽습니다.");
+        noteText("다섯 손가락까지 읽습니다. 위젯은 첫 손가락으로 움직이고, 나머지는 higenis_touch_point()로 읽습니다.");
     }
     if (bd.touch == 1) {
         pins("CS", &bd.tcs, "IRQ", &bd.tirq);
@@ -2535,7 +2535,7 @@ static void drawAbout(ImGuiViewport* vp) {
         textAt(dl, F.med, 15, ImVec2(L, y), col::ink, "함께 쓴 것");
         y += px(28);
         static const char* rows[][2] = {
-            {"LVGL 9.6", "MIT · 미리보기와 시운전의 화면"},
+            {"LVGL 9.6", "MIT · 미리보기와 시뮬레이터의 화면"},
             {"Dear ImGui 1.93", "MIT · 편집기 화면"},
             {"stb_truetype · stb_image_write", "MIT 또는 퍼블릭 도메인"},
             {"IBM Plex Sans KR", "SIL OFL 1.1"},
@@ -2555,7 +2555,7 @@ static void drawAbout(ImGuiViewport* vp) {
         pushFont(F.ui, 14);
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col::ink2));
         ImGui::TextWrapped("LVGL은 해당 권리자의 상표이며, 이 제품은 LVGL 프로젝트와 관계가 없습니다. "
-                           "표준도는 공개 프로젝트의 화면 배치만 참고했습니다(각 표준도에 출처). "
+                           "템플릿은 공개 프로젝트의 화면 배치만 참고했습니다(각 템플릿에 출처). "
                            "라이선스 전문은 assets\\THIRD_PARTY_NOTICES.txt와 assets\\fonts에 있습니다.");
         ImGui::PopStyleColor();
         ImGui::PopFont();
@@ -2765,7 +2765,7 @@ static void drawStandards(ImGuiViewport* vp) {
     const int tw = (int)(cw - px(56)), th = (int)(matH - px(40));
     if (g.openStd) {
         g.openStd = false;
-        if (standardCount() == 0) showToast("표준도 폴더가 비어 있습니다");
+        if (standardCount() == 0) showToast("템플릿 폴더가 비어 있습니다");
         else {
             if (builtW != tw) { buildStandardThumbs(tw, th); builtW = tw; }
             g.stdSel = ImClamp(g.stdSel, 0, standardCount() - 1);
@@ -2786,7 +2786,7 @@ static void drawStandards(ImGuiViewport* vp) {
         dl->AddRect(ImFloor(wp + ImVec2(px(10), px(10))), ImFloor(wp + ws - ImVec2(px(10), px(10))), col::ink);
         char b[160];
         const float L = wp.x + padX, T = wp.y + px(26), R = wp.x + ws.x - padX;
-        textAt(dl, F.head, 26, ImVec2(L, T - px(8)), col::ink, "표준도", 7.f);
+        textAt(dl, F.head, 26, ImVec2(L, T - px(8)), col::ink, "템플릿", 7.f);
         snprintf(b, sizeof b, "기준 도면에서 시작합니다  ·  %d장", n);
         textAt(dl, F.ui, 15, ImVec2(L + px(124), T + px(5)), col::ink2, b);
         {
@@ -2847,7 +2847,7 @@ static void drawStandards(ImGuiViewport* vp) {
             textAt(gl, F.med, 15, a + ImVec2(px(26), matH + px(6)), on ? col::red : col::ink, ellipsize(F.med, 15, d.project, cw - px(120)).c_str());
             int parts = 0;
             for (auto& sc : d.screens) parts += (int)sc.widgets.size();
-            snprintf(b, sizeof b, "%s부품 %d", d.round ? "원형 · " : "", parts);
+            snprintf(b, sizeof b, "%s위젯 %d", d.round ? "원형 · " : "", parts);
             textAt(gl, F.ui, 14, a + ImVec2(cw - textW(F.ui, 14, b), matH + px(8)), col::ink2, b);
         }
         if (hov != hoverIdx) { hoverIdx = hov; hoverT = g.now; }
@@ -2864,14 +2864,14 @@ static void drawStandards(ImGuiViewport* vp) {
         const bool same = d.resW == g.doc.resW && d.resH == g.doc.resH;
         ImGui::SetCursorScreenPos(ImVec2(R - px(150), by + px(6)));
         if (lineButton("이 도면으로 시작", ImVec2(px(150), px(34)), 1)) start = true;
-        ImGui::SetCursorScreenPos(ImVec2(R - px(150) - px(10) - px(130), by + px(6)));
-        if (lineButton("시트로 더하기", ImVec2(px(130), px(34)), same ? 0 : 2)) add = true;
+        ImGui::SetCursorScreenPos(ImVec2(R - px(150) - px(10) - px(150), by + px(6)));
+        if (lineButton("새 화면으로 추가", ImVec2(px(150), px(34)), same ? 0 : 2)) add = true;
         if (!same) {
             snprintf(b, sizeof b, "지금 도면은 %d × %d라서 더할 수 없습니다", g.doc.resW, g.doc.resH);
             tooltip(b);
         }
         if (add && same) { ImGui::CloseCurrentPopup(); addStandardSheet(g.stdSel); }
-        else if (add) { snprintf(b, sizeof b, "해상도가 달라 시트로 더할 수 없습니다 · 지금 %d × %d", g.doc.resW, g.doc.resH); showToast(b); }
+        else if (add) { snprintf(b, sizeof b, "해상도가 달라 화면으로 더할 수 없습니다 · 지금 %d × %d", g.doc.resW, g.doc.resH); showToast(b); }
         if (start) { ImGui::CloseCurrentPopup(); startStandard(g.stdSel); }
         ImGui::EndPopup();
     }

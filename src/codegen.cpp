@@ -344,7 +344,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
         std::string h, c;
         char b[512];
         snprintf(b, sizeof b, "%02d", (int)si + 1);
-        const std::string where = " * 도면 " + cmt(d.project) + " · 시트 " + b + " " + cmt(s.name) + " · REV " + rev;
+        const std::string where = " * 도면 " + cmt(d.project) + " · 화면 " + b + " " + cmt(s.name) + " · REV " + rev;
         h += "/**\n * " + sn + ".h — Higenis Studio에서 내보냄 " + stamp + "\n" + where + "\n */\n";
         h += "#ifndef UI_" + upper(sn) + "_H\n#define UI_" + upper(sn) + "_H\n\n#include \"lvgl.h\"\n\n";
         h += "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n";
@@ -565,7 +565,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
             }
         }
         if (after) {
-            snprintf(b, sizeof b, "\n    higenis_after(scr, %d, after_to_%s); /* %.1f초 뒤 다음 시트로 */\n", s.nextMs, idents[afterT].c_str(), s.nextMs / 1000.0);
+            snprintf(b, sizeof b, "\n    higenis_after(scr, %d, after_to_%s); /* %.1f초 뒤 다음 화면으로 */\n", s.nextMs, idents[afterT].c_str(), s.nextMs / 1000.0);
             c += b;
         }
         c += "\n    return scr;\n}\n";

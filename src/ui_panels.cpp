@@ -59,7 +59,7 @@ static void buildTrace() {
     if (g.traceKey == key) return;
     g.traceKey = key;
     lvhost::setView(0);
-    lvhost::build(g.doc, ts, 0, ST_DEFAULT);
+    lvhost::build(viewDoc(), ts, 0, ST_DEFAULT);
     lvhost::takeFrame();
     const int n = lvhost::width() * lvhost::height();
     std::vector<uint32_t> out(n);
@@ -81,12 +81,24 @@ static void buildTrace() {
     platformUploadCanvas(out.data(), lvhost::width(), lvhost::height(), wantPrescale(), 1);
 }
 
+// 고른 언어로 바꾼 사본. lvhost가 그리는 동안 이 도면을 계속 보므로 여기 둔다
+static Document g_viewDoc;
+const Document& viewDoc() {
+    if (g.lang <= 0 || g.lang >= (int)g.doc.langs.size()) { g.lang = 0; return g.doc; }
+    g_viewDoc = translatedDoc(g.doc, g.lang);
+    return g_viewDoc;
+}
+std::string* langText(Widget& w, std::string* base) {
+    if (g.lang <= 0 || g.lang >= (int)g.doc.langs.size() || base != trSource(w)) return base;
+    if ((int)w.tr.size() < (int)g.doc.langs.size() - 1) w.tr.resize(g.doc.langs.size() - 1);
+    return &w.tr[g.lang - 1];
+}
 void rebuildNow() {
     buildTrace();
     if (g.sel && !findWidget(curScreen(), g.sel)) g.sel = 0;
     lvhost::setView(wantView());
     lvhost::setMotionTime(g.motionT);
-    lvhost::build(g.doc, g.screen, g.sel, g.editState);
+    lvhost::build(viewDoc(), g.screen, g.sel, g.editState);
     g.issues = runLint(g.doc, curScreen(), lvhost::coords());
     if (lvhost::takeFrame()) uploadCanvas();
     g.needsBuild = false;
@@ -1878,6 +1890,162 @@ static void drawPaletteSection(float W) {
         else showToast("이름 없는 색이 없습니다");
     }
 }
+static void setLang(int i) {
+    if (i == g.lang) return;
+    flushLive();
+    g.lang = i;
+    g.needsBuild = true;
+    g.traceKey.clear();
+}
+static void drawLangSection(float W) {
+    Document& d = g.doc;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    char b[96];
+    sectionHeader("06", "언어", d.langs.size() > 1 ? (std::to_string(d.langs.size()) + "개").c_str() : nullptr);
+    if (d.langs.size() < 2) {
+        noteText("언어를 더하면 위젯 글자마다 번역을 적을 수 있고, 내보낸 코드에서 ui_set_language()로 바꿉니다.");
+        if (textLink("+ 언어 추가")) {
+            d.langs = {"ko", "en"};
+            commit("언어 ko, en");
+        }
+        return;
+    }
+    int remove = -1;
+    for (int i = 0; i < (int)d.langs.size(); i++) {
+        ImGui::PushID(4000 + i);
+        const ImVec2 rp = ImGui::GetCursorScreenPos();
+        // 보기: 이 언어로 미리 보기
+        if (ImGui::InvisibleButton("##view", ImVec2(px(22), px(26)))) setLang(i);
+        const bool vh = ImGui::IsItemHovered();
+        const ImVec2 c = rp + ImVec2(px(9), px(13));
+        dl->AddCircle(c, px(5.5f), vh ? col::ink : col::ink2, 16, 1.2f);
+        if (i == g.lang) dl->AddCircleFilled(c, px(3), col::red);
+        tooltip(i == g.lang ? "이 언어로 보는 중" : "이 언어로 미리 보기");
+        ImGui::SameLine(0, px(4));
+        static std::string before;
+        pushFont(F.mono, 14);
+        const int r = fieldText("##lname", &d.langs[i], W - px(26) - px(26) - px(70));
+        if (ImGui::IsItemActivated()) before = d.langs[i];
+        ImGui::PopFont();
+        if (r == 2) {
+            std::string nn = sanitizeIdent(d.langs[i]);
+            for (char& ch : nn) ch = (char)tolower((unsigned char)ch);
+            d.langs[i] = before;
+            bool taken = false;
+            for (auto& l : d.langs) taken = taken || l == nn;
+            if (!nn.empty() && !taken) { d.langs[i] = nn; commit("언어 " + before + " → " + nn); }
+        }
+        ImGui::SameLine(0, px(4));
+        const ImVec2 np = ImGui::GetCursorScreenPos();
+        if (i == 0) textAt(dl, F.ui, 13, np + ImVec2(px(2), px(5)), col::ink3, "위젯 글자");
+        else {
+            int have = 0, need = 0;
+            for (auto& s : d.screens)
+                for (auto& w : s.widgets)
+                    if (const std::string* src = trSource(w))
+                        if (!src->empty()) { need++; have += i - 1 < (int)w.tr.size() && !w.tr[i - 1].empty(); }
+            snprintf(b, sizeof b, "%d/%d", have, need);
+            textAt(dl, F.mono, 12, np + ImVec2(px(2), px(6)), have < need ? col::red : col::ink3, b);
+        }
+        ImGui::Dummy(ImVec2(px(70), px(26)));
+        if (i > 0) {
+            ImGui::SameLine(0, 0);
+            const ImVec2 xp = ImGui::GetCursorScreenPos();
+            if (ImGui::InvisibleButton("##ldel", ImVec2(px(22), px(26)))) remove = i;
+            const bool dh = ImGui::IsItemHovered();
+            const ImVec2 cc = xp + ImVec2(px(11), px(13));
+            const float kk = px(3.5f);
+            dl->AddLine(cc - ImVec2(kk, kk), cc + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
+            dl->AddLine(cc + ImVec2(-kk, kk), cc + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
+            if (dh) tooltip("언어 삭제 · 그 번역도 지웁니다");
+        }
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        const std::string n = d.langs[remove];
+        removeLang(d, remove);
+        if (g.lang >= (int)d.langs.size() || g.lang == remove) setLang(0);
+        commit("언어 " + n + " 삭제");
+        return;
+    }
+    if (textLink("번역 표 열기")) g.openTr = true;
+    ImGui::SameLine(0, px(16));
+    if (textLink("+ 언어 추가")) {
+        std::string n = "lang";
+        for (int k = 2;; k++) {
+            bool taken = false;
+            for (auto& l : d.langs) taken = taken || l == n;
+            if (!taken) break;
+            n = "lang" + std::to_string(k);
+        }
+        d.langs.push_back(n);
+        commit("언어 " + n + " 추가");
+    }
+}
+// 번역 표: 모든 시트의 글자를 언어별로 한눈에
+static void drawTranslations(ImGuiViewport* vp) {
+    if (g.openTr) { g.openTr = false; if (g.doc.langs.size() > 1) ImGui::OpenPopup("##tr"); }
+    const ImVec2 es(std::min(px(980), vp->Size.x - px(80)), std::min(px(680), vp->Size.y - px(60)));
+    ImGui::SetNextWindowPos(vp->Pos + vp->Size * 0.5f, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(es);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(24), px(18)));
+    if (ImGui::BeginPopupModal("##tr", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
+        Document& d = g.doc;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        pushFont(F.ui, 15);
+        sectionHeader("", "번역 표", "비운 칸은 첫 언어 글자를 씁니다");
+        const float W = ImGui::GetContentRegionAvail().x;
+        const float nameW = px(190);
+        const int L = (int)d.langs.size();
+        const float colW = floorf((W - nameW - px(8) * L) / L);
+        {
+            const ImVec2 hp = ImGui::GetCursorScreenPos();
+            textAt(dl, F.ui, 13, hp, col::ink3, "시트 · 위젯");
+            for (int i = 0; i < L; i++) textAt(dl, F.mono, 13, hp + ImVec2(nameW + (colW + px(8)) * i, 0), i == g.lang ? col::red : col::ink2, d.langs[i].c_str());
+            ImGui::Dummy(ImVec2(W, px(20)));
+        }
+        ImGui::BeginChild("##trrows", ImVec2(0, ImGui::GetContentRegionAvail().y - px(48)), 0, 0);
+        dl = ImGui::GetWindowDrawList();   // 스크롤 영역 안에서 잘리게
+        char b[128];
+        for (int si = 0; si < (int)d.screens.size(); si++)
+            for (auto& w : d.screens[si].widgets) {
+                std::string* src = trSource(w);
+                if (!src) continue;
+                ImGui::PushID(si * 100000 + w.id);
+                const bool multi = w.type == WType::Dropdown || w.type == WType::Roller || src->find('\n') != std::string::npos;
+                const float h = multi ? px(58) : px(28);
+                const ImVec2 rp = ImGui::GetCursorScreenPos();
+                snprintf(b, sizeof b, "%02d %s", si + 1, d.screens[si].name.c_str());
+                textAt(dl, F.mono, 11, rp + ImVec2(0, px(1)), col::ink3, b);
+                textAt(dl, F.ui, 14, rp + ImVec2(0, px(13)), col::ink, ellipsize(F.ui, 14, w.name, nameW - px(8)).c_str());
+                if ((int)w.tr.size() < L - 1) w.tr.resize(L - 1);
+                for (int i = 0; i < L; i++) {
+                    ImGui::SetCursorScreenPos(rp + ImVec2(nameW + (colW + px(8)) * i, 0));
+                    ImGui::PushID(i);
+                    std::string* t = i == 0 ? src : &w.tr[i - 1];
+                    const std::string note = w.name + " " + d.langs[i] + " 글자";
+                    if (multi) handleField(fieldMultiline("##t", t, colW, h - px(4)), note);
+                    else handleField(fieldText("##t", t, colW, i == 0 ? nullptr : src->c_str()), note);
+                    ImGui::PopID();
+                }
+                ImGui::SetCursorScreenPos(rp + ImVec2(0, h + px(4)));
+                hline(dl, rp.x, rp.x + W, rp.y + h + px(1), col::hair);
+                ImGui::Dummy(ImVec2(W, px(2)));
+                ImGui::PopID();
+            }
+        ImGui::EndChild();
+        dl = ImGui::GetWindowDrawList();
+        gap(8);
+        if (lineButton("닫기", ImVec2(px(120), px(34)), 0, "Esc") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            flushLive();
+            g.needsBuild = true;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::PopFont();
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar();
+}
 static void drawVarsSection(float W) {
     Document& d = g.doc;
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -2171,12 +2339,12 @@ static void drawWidgetProps(Widget& w) {
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - textW(F.med, 14, "기호"));
             if (symbolPick("##pick", &w.text)) commit(w.name + " 기호");
             if (g.focusName == w.id) { ImGui::SetKeyboardFocusHere(); g.focusName = 0; }
-            handleField(fieldMultiline("##text", &w.text, W, px(54)), w.name + " 글자");
+            handleField(fieldMultiline("##text", langText(w, &w.text), W, px(54)), w.name + " 글자");
             drawTextFx(w, W);
             break;
         }
-        case WType::Button: textRow("글자", &w.text, "글자", true, true); break;
-        case WType::Checkbox: textRow("글자", &w.text, "글자", true); boolRow("체크", &w.checked); break;
+        case WType::Button: textRow("글자", langText(w, &w.text), "글자", true, true); break;
+        case WType::Checkbox: textRow("글자", langText(w, &w.text), "글자", true); boolRow("체크", &w.checked); break;
         case WType::Switch: boolRow("켜짐", &w.checked); break;
         case WType::Slider: case WType::Bar: case WType::Arc:
             numRow("값", &w.value, w.minv, w.maxv);
@@ -2188,12 +2356,12 @@ static void drawWidgetProps(Widget& w) {
             fieldLabel("선택지");
             textAt(dl, F.ui, 14, ImGui::GetCursorScreenPos() + ImVec2(0, px(5)), col::ink3, "한 줄에 하나씩");
             ImGui::NewLine();
-            handleField(fieldMultiline("##opts", &w.text2, W, px(78)), w.name + " 선택지");
+            handleField(fieldMultiline("##opts", langText(w, &w.text2), W, px(78)), w.name + " 선택지");
             if (w.type == WType::Roller) numRow("선택", &w.value, 0, 99);
             break;
         }
         case WType::Textarea:
-            textRow("자리표시", &w.text2, "자리표시", false);
+            textRow("자리표시", langText(w, &w.text2), "자리표시", false);
             textRow("글자", &w.text, "글자", true);
             boolRow("한 줄", &w.checked);
             break;
@@ -2232,6 +2400,10 @@ static void drawWidgetProps(Widget& w) {
             break;
         }
         default: noteText("이 형식은 고유 속성이 없습니다."); break;
+        }
+        if (g.lang > 0 && trSource(w)) {
+            snprintf(b, sizeof b, "%s 번역을 고치는 중입니다. 비워 두면 %s 글자를 씁니다.", g.doc.langs[g.lang].c_str(), g.doc.langs[0].c_str());
+            noteText(b);
         }
         boolRow("숨김", &w.hidden);
         if (flexParentOf(s, w)) {   // 배치 안: 남는 자리를 나눠 갖기
@@ -2634,13 +2806,15 @@ static void drawSheetProps() {
     gap(14);
     drawPaletteSection(W);
     gap(14);
+    drawLangSection(W);
+    gap(14);
     {
         const fontgen::Plan pl = fontgen::plan(d);
         int total = 0;
         for (auto& [size, cps] : pl.sizes) { total += pl.bytes(size); (void)cps; }
         for (auto& [k, cps] : pl.faces) total += fontgen::faceBytes(d, k.first, k.second, cps);
         if (total) snprintf(b, sizeof b, "%.1f KB", total / 1024.0);
-        sectionHeader("06", "글꼴", total ? b : nullptr);
+        sectionHeader("07", "글꼴", total ? b : nullptr);
         for (auto& [k, cps] : pl.faces) {
             const auto* f = fontface::find(d, k.first);
             if (!f) continue;
@@ -2671,7 +2845,7 @@ static void drawSheetProps() {
     }
     gap(14);
 
-    sectionHeader("07", "단축키");
+    sectionHeader("08", "단축키");
     {
         static const char* keys[][2] = {
             {"Alt", "선택한 위젯에서 거리 재기"}, {"Space + 끌기", "시트 옮기기"}, {"휠", "확대·축소"},
@@ -3675,6 +3849,7 @@ void drawModals() {
     drawStandards(vp);
     drawFontPicker(vp);
     drawAbout(vp);
+    drawTranslations(vp);
 
     // 저장 확인
     if (g.pending && !ImGui::IsPopupOpen("##confirm")) ImGui::OpenPopup("##confirm");

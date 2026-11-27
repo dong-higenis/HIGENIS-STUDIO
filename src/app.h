@@ -145,6 +145,7 @@ struct Widget {
     std::vector<Motion> motions;
     std::string bind;                 // 값을 묶은 변수 이름(비면 없음)
     std::string styleName;            // 연결한 공유 스타일(비면 없음). 값은 style에 그대로 들어 있다
+    std::vector<std::string> tr;      // 번역: langs[1..]의 글자(비면 첫 언어 글자를 쓴다)
 };
 
 struct Screen {
@@ -205,6 +206,7 @@ struct Document {
     std::vector<Var> vars;
     std::vector<SharedStyle> styles;
     std::vector<NamedColor> colors;
+    std::vector<std::string> langs;   // 언어(첫째가 위젯 글자의 언어). 둘 이상이면 번역
     std::vector<int> guidesV, guidesH;   // 자에서 끌어낸 안내선(장치 px): 세로선의 x, 가로선의 y
 };
 
@@ -238,7 +240,11 @@ const NamedColor* paletteOf(const Document& d, int rgb);        // 이 색에 �
 std::vector<int*> colorSlots(Document& d, int rgb);              // 이 색을 쓰는 모든 자리(팔레트 색을 바꾸면 함께)
 void renameVarRefs(Document& d, const std::string& from, const std::string& to);
 bool bindable(WType t);
-const Widget* flexParentOf(const Screen& s, const Widget& w);   // 배치가 자리를 정하는 위젯이면 그 부모
+const Widget* flexParentOf(const Screen& s, const Widget& w);
+std::string* trSource(Widget& w);                   // 번역할 글자(라벨·버튼·체크박스 글자, 목록 선택지, 입력창 자리표시). 없으면 nullptr
+const std::string* trSource(const Widget& w);
+Document translatedDoc(const Document& d, int lang); // 그 언어로 글자를 바꾼 사본(미리보기·시뮬레이터용)
+void removeLang(Document& d, int lang);   // 배치가 자리를 정하는 위젯이면 그 부모
 bool flexRow(int flex);                 // 주축이 가로인가              // 변수에 묶을 수 있는 형식
 std::string bindFormat(const Widget& w);   // 라벨: 값을 넣을 틀("%d" 하나)   // 시트 이름이 바뀌면 이동 대상도
 int  sheetMotionEnd(const Screen& s);   // 시트의 움직임이 모두 끝나는 때(ms)

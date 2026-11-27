@@ -1,0 +1,43 @@
+# 다국어: 언어별 글자, 미리보기 언어, 글꼴, 저장
+wait 5
+addlang en
+settr lbl_title 1 Living room
+settr btn_start 1 Start
+settr dd_mode 1 Auto\nCool
+wait 4
+expect objtext:lbl_title 거실
+# 번역이 빈 위젯은 권고로 알려 준다
+expect advice 7
+
+lang 1
+wait 4
+expect objtext:lbl_title Living room
+# 번역이 없는 라벨은 첫 언어 글자를 쓴다
+expect objtext:lbl_mode 운전 모드
+
+# 시뮬레이터도 고른 언어로
+keydown f5
+keyup f5
+wait 10
+expect objtext:lbl_title Living room
+keydown esc
+keyup esc
+wait 6
+
+lang 0
+wait 4
+expect objtext:lbl_title 거실
+
+save @tmp_lang.hg
+load @tmp_lang.hg
+wait 4
+lang 1
+wait 4
+expect objtext:lbl_title Living room
+
+# 언어를 지우면 번역도 사라진다
+rmlang 1
+wait 4
+expect objtext:lbl_title 거실
+expect advice 1
+quit

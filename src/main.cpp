@@ -410,6 +410,20 @@ void stepScript() {
                 commit(nw->name + " 추가");
             }
         }
+        else if (c == "addlang") {   // addlang 이름 (처음이면 ko도 함께)
+            if (g.doc.langs.empty()) g.doc.langs.push_back("ko");
+            g.doc.langs.push_back(a); commit("언어 " + a);
+        }
+        else if (c == "settr") {     // settr 위젯 언어번호 글자
+            char n[64] = ""; int li = 0, used = 0; sscanf(a.c_str(), "%63s %d %n", n, &li, &used);
+            for (auto& w : curScreen().widgets) if (w.name == n && li >= 1) {
+                if ((int)w.tr.size() < li) w.tr.resize(li);
+                w.tr[li - 1] = a.substr(used); commit(w.name + " 번역");
+            }
+        }
+        else if (c == "lang") { g.lang = atoi(a.c_str()); g.needsBuild = true; }   // 미리 보는 언어
+        else if (c == "opentr") g.openTr = true;
+        else if (c == "rmlang") { removeLang(g.doc, atoi(a.c_str())); if (g.lang >= (int)g.doc.langs.size()) g.lang = 0; commit("언어 삭제"); }
         else if (c == "setst") {     // setst 위젯 속성키 값 (기본 상태)
             char n[64] = "", k[32] = ""; int v = 0; sscanf(a.c_str(), "%63s %31s %d", n, k, &v);
             for (auto& w : curScreen().widgets) if (w.name == n)

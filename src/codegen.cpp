@@ -340,6 +340,8 @@ static std::string colorName(const NamedColor& c) { return "UI_COLOR_" + upper(s
 
 std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
     struct DocScope { DocScope(const Document* x) { g_cgDoc = x; } ~DocScope() { g_cgDoc = nullptr; } } docScope(&d);
+    const bool langs = d.langs.size() > 1;
+    std::vector<std::pair<std::string, std::vector<std::string>>> texts;   // 번역 표: 글자 번호 → 언어별 글자
     const std::vector<std::string> idents = screenIdents(d);
     const fontgen::Plan plan = fontgen::plan(d);
     std::vector<GenFile> files;
@@ -362,6 +364,22 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
             return sn + "_" + (n.empty() ? "w" + std::to_string(id) : n);
         };
 
+        // 번역: 글자를 표에서 꺼낸다. 표에는 언어별 글자를 모아 둔다
+        auto trRef = [&](const Widget& w, const std::string& literal) -> std::string {
+            if (!langs || !trSource(w)) return literal;
+            const std::string id = "UI_TXT_" + upper(var(w.id));
+            std::vector<std::string> row;
+            for (size_t li = 0; li < d.langs.size(); li++) {
+                Widget tw = w;
+                if (li > 0 && li - 1 < w.tr.size() && !w.tr[li - 1].empty()) *trSource(tw) = w.tr[li - 1];
+                const bool fmt = w.type == WType::Label && !w.bind.empty() && findVar(d, w.bind);   // 묶인 라벨은 틀(%d) 그대로
+                row.push_back(fmt ? bindFormat(tw) : *trSource(tw));
+            }
+            bool have = false;
+            for (auto& e : texts) have = have || e.first == id;
+            if (!have) texts.push_back({id, row});
+            return "ui_tr(" + id + ")";
+        };
         std::string h, c;
         char b[512];
         snprintf(b, sizeof b, "%02d", (int)si + 1);
@@ -403,6 +421,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
         if (after) sheetFx = usesFx = true;
         c += "#include \"" + sn + ".h\"\n";
         if (!d.colors.empty()) c += "#include \"ui_colors.h\"\n";
+        if (langs) c += "#include \"ui_lang.h\"\n";
         bool sheetVars = false;
         for (auto& w : s.widgets) {
             if (!w.bind.empty() && findVar(d, w.bind)) sheetVars = true;
@@ -483,6 +502,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
             }
         c += "\nlv_obj_t * " + sn + "_create(void)\n{\n";
         if (usesFont) c += "    ui_font_init();\n\n";
+        if (langs) c += "    ui_lang_screen(" + sn + "_create); /* 언어를 바꾸면 이 화면을 다시 만든다 */\n";
         c += "    lv_obj_t * scr = lv_obj_create(NULL);\n";
         if (plan.base[si]) c += "    lv_obj_set_style_text_font(scr, &ui_font_14, 0);\n";
         if (s.bgSet) c += "    lv_obj_set_style_bg_color(scr, lv_color_hex(" + col(s.bg) + "), 0);\n";
@@ -497,7 +517,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
             c += "    " + v + " = " + ti.creator + "(" + var(w.parent) + ");\n";
             switch (w.type) {
             case WType::Label: {
-                c += "    lv_label_set_text(" + v + ", " + cstr(w.text) + ");\n";
+                c += "    lv_label_set_text(" + v + ", " + trRef(w, cstr(w.text)) + ");\n";
                 static const char* lm[] = {"WRAP", "DOT", "SCROLL_CIRCULAR", "CLIP"};
                 if (w.x2.longMode) c += "    lv_label_set_long_mode(" + v + ", LV_LABEL_LONG_" + lm[w.x2.longMode & 3] + ");\n";
                 if (w.x2.fx && w.x2.longMode != 2) {
@@ -509,13 +529,13 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
             }
             case WType::Button:
                 c += "    {\n        lv_obj_t * label = lv_label_create(" + v + ");\n";
-                c += "        lv_label_set_text(label, " + cstr(w.text) + ");\n        lv_obj_center(label);\n    }\n";
+                c += "        lv_label_set_text(label, " + trRef(w, cstr(w.text)) + ");\n        lv_obj_center(label);\n    }\n";
                 break;
             case WType::Switch:
                 if (w.checked) c += "    lv_obj_add_state(" + v + ", LV_STATE_CHECKED);\n";
                 break;
             case WType::Checkbox:
-                c += "    lv_checkbox_set_text(" + v + ", " + cstr(w.text) + ");\n";
+                c += "    lv_checkbox_set_text(" + v + ", " + trRef(w, cstr(w.text)) + ");\n";
                 if (w.checked) c += "    lv_obj_add_state(" + v + ", LV_STATE_CHECKED);\n";
                 break;
             case WType::Slider:
@@ -534,14 +554,14 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
                     c += "    lv_obj_remove_flag(" + v + ", LV_OBJ_FLAG_CLICKABLE);\n";
                 }
                 break;
-            case WType::Dropdown: c += "    lv_dropdown_set_options(" + v + ", " + cstr(w.text2) + ");\n"; break;
+            case WType::Dropdown: c += "    lv_dropdown_set_options(" + v + ", " + trRef(w, cstr(w.text2)) + ");\n"; break;
             case WType::Roller:
-                c += "    lv_roller_set_options(" + v + ", " + cstr(w.text2) + ", LV_ROLLER_MODE_NORMAL);\n";
+                c += "    lv_roller_set_options(" + v + ", " + trRef(w, cstr(w.text2)) + ", LV_ROLLER_MODE_NORMAL);\n";
                 if (w.value > 0) c += "    lv_roller_set_selected(" + v + ", " + std::to_string(w.value) + ", LV_ANIM_OFF);\n";
                 break;
             case WType::Textarea:
                 if (w.checked) c += "    lv_textarea_set_one_line(" + v + ", true);\n";
-                if (!w.text2.empty()) c += "    lv_textarea_set_placeholder_text(" + v + ", " + cstr(w.text2) + ");\n";
+                if (!w.text2.empty()) c += "    lv_textarea_set_placeholder_text(" + v + ", " + trRef(w, cstr(w.text2)) + ");\n";
                 if (!w.text.empty()) c += "    lv_textarea_set_text(" + v + ", " + cstr(w.text) + ");\n";
                 break;
             case WType::Led:
@@ -672,7 +692,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
                 if (w.bind.empty() || !findVar(d, w.bind)) continue;
                 const std::string v = var(w.id), sv = "&" + varIdent(w.bind);
                 switch (w.type) {
-                case WType::Label: bc += "    lv_label_bind_text(" + v + ", " + sv + ", " + cstr(bindFormat(w)) + ");\n"; break;
+                case WType::Label: bc += "    lv_label_bind_text(" + v + ", " + sv + ", " + trRef(w, cstr(bindFormat(w))) + ");\n"; break;
                 case WType::Slider: bc += "    lv_slider_bind_value(" + v + ", " + sv + ");\n"; break;
                 case WType::Bar: bc += "    lv_bar_bind_value(" + v + ", " + sv + ");\n"; break;
                 case WType::Arc: bc += "    lv_arc_bind_value(" + v + ", " + sv + ");\n"; break;
@@ -711,6 +731,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
     if (plan.any()) uh += "#include \"ui_font.h\"\n";
     if (!d.vars.empty()) uh += "#include \"ui_vars.h\"\n";
     if (!d.colors.empty()) uh += "#include \"ui_colors.h\"\n";
+    if (langs) uh += "#include \"ui_lang.h\"\n";
     for (auto& n : idents) uh += "#include \"" + n + ".h\"\n";
     uh += "\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nvoid ui_init(void);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
@@ -723,6 +744,34 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
     if (!d.vars.empty()) uc += "    ui_vars_init(); /* 화면보다 먼저 */\n";
     if (!d.screens.empty()) uc += "    lv_screen_load(" + idents[0] + "_create());\n";
     uc += "}\n";
+    if (langs) {
+        std::string lh = "/**\n * ui_lang.h — Higenis Studio에서 내보냄 " + stamp + " · 도면 " + cmt(d.project) + "\n *\n";
+        lh += " * 번역: ui_set_language(UI_LANG_" + upper(sanitizeIdent(d.langs[1])) + ");  지금 화면을 그 언어로 다시 만든다(변수 값은 그대로)\n */\n";
+        lh += "#ifndef UI_LANG_H\n#define UI_LANG_H\n\n#include \"lvgl.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\ntypedef enum {\n";
+        for (auto& l : d.langs) lh += "    UI_LANG_" + upper(sanitizeIdent(l)) + ",\n";
+        lh += "    UI_LANG_COUNT\n} ui_lang_t;\n\ntypedef enum {\n";
+        for (auto& e : texts) lh += "    " + e.first + ",\n";
+        lh += "    UI_TXT_COUNT\n} ui_txt_t;\n\n";
+        lh += "void ui_set_language(ui_lang_t lang);\nui_lang_t ui_get_language(void);\nconst char * ui_tr(ui_txt_t id);\n";
+        lh += "void ui_lang_screen(lv_obj_t * (*create)(void)); /* 화면 만드는 함수가 부른다 */\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
+        std::string lc = "/* ui_lang.c — Higenis Studio에서 내보냄 " + stamp + " */\n#include \"ui_lang.h\"\n\n";
+        lc += "static ui_lang_t cur = UI_LANG_" + upper(sanitizeIdent(d.langs[0])) + ";\nstatic lv_obj_t * (*cur_create)(void) = NULL;\n\n";
+        lc += "static const char * const texts[UI_LANG_COUNT][UI_TXT_COUNT > 0 ? UI_TXT_COUNT : 1] = {\n";
+        for (size_t li = 0; li < d.langs.size(); li++) {
+            lc += "    { /* " + cmt(d.langs[li]) + " */\n";
+            for (auto& e : texts) lc += "        " + cstr(e.second[li]) + ",\n";
+            if (texts.empty()) lc += "        \"\",\n";
+            lc += "    },\n";
+        }
+        lc += "};\n\n";
+        lc += "const char * ui_tr(ui_txt_t id)\n{\n    return (unsigned)id < UI_TXT_COUNT ? texts[cur][id] : \"\";\n}\n\n";
+        lc += "ui_lang_t ui_get_language(void)\n{\n    return cur;\n}\n\n";
+        lc += "void ui_lang_screen(lv_obj_t * (*create)(void))\n{\n    cur_create = create;\n}\n\n";
+        lc += "void ui_set_language(ui_lang_t lang)\n{\n    if ((unsigned)lang >= UI_LANG_COUNT || lang == cur) return;\n    cur = lang;\n";
+        lc += "    if (cur_create) lv_screen_load_anim(cur_create(), LV_SCREEN_LOAD_ANIM_NONE, 0, 0, true);\n}\n";
+        files.push_back({"ui_lang.c", lc});
+        files.push_back({"ui_lang.h", lh});
+    }
     if (!d.colors.empty()) {
         std::string ch = "/**\n * ui_colors.h — Higenis Studio에서 내보냄 " + stamp + " · 도면 " + cmt(d.project) + "\n *\n * 팔레트: lv_color_hex(UI_COLOR_이름)\n */\n";
         ch += "#ifndef UI_COLORS_H\n#define UI_COLORS_H\n\n";

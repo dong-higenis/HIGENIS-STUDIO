@@ -222,6 +222,34 @@ const Widget* flexParentOf(const Screen& s, const Widget& w) {
     return p && p->type == WType::Container && p->x2.flex ? p : nullptr;
 }
 bool flexRow(int flex) { return flex == 1 || flex == 3; }
+std::string* trSource(Widget& w) {
+    switch (w.type) {
+    case WType::Label: case WType::Button: case WType::Checkbox: return &w.text;
+    case WType::Dropdown: case WType::Roller: case WType::Textarea: return &w.text2;
+    default: return nullptr;
+    }
+}
+const std::string* trSource(const Widget& w) { return trSource(const_cast<Widget&>(w)); }
+Document translatedDoc(const Document& d, int lang) {
+    Document o = d;
+    if (lang <= 0 || lang >= (int)d.langs.size()) return o;
+    for (auto& s : o.screens)
+        for (auto& w : s.widgets)
+            if (std::string* t = trSource(w))
+                if (lang - 1 < (int)w.tr.size() && !w.tr[lang - 1].empty()) *t = w.tr[lang - 1];
+    return o;
+}
+void removeLang(Document& d, int lang) {
+    if (lang <= 0 || lang >= (int)d.langs.size()) return;
+    d.langs.erase(d.langs.begin() + lang);
+    for (auto& s : d.screens)
+        for (auto& w : s.widgets)
+            if (lang - 1 < (int)w.tr.size()) w.tr.erase(w.tr.begin() + (lang - 1));
+    if (d.langs.size() < 2) {   // 언어가 하나면 번역이 없는 것과 같다
+        d.langs.clear();
+        for (auto& s : d.screens) for (auto& w : s.widgets) w.tr.clear();
+    }
+}
 bool bindable(WType t) {
     return t == WType::Label || t == WType::Slider || t == WType::Bar || t == WType::Arc || t == WType::Roller || t == WType::Dropdown ||
            t == WType::Switch || t == WType::Checkbox;
@@ -249,7 +277,13 @@ static const char* kAlignKo[] = {"왼쪽 위", "가운데 위", "오른쪽 위",
                                  "오른쪽 가운데", "왼쪽 아래", "가운데 아래", "오른쪽 아래"};
 const char* alignLv(int a) { return kAlignLv[a]; }
 const char* alignKo(int a) { return kAlignKo[a]; }
+static std::vector<const std::string*> renderedBase(const Widget& w);
 std::vector<const std::string*> renderedTexts(const Widget& w) {
+    std::vector<const std::string*> o = renderedBase(w);
+    if (trSource(w)) for (auto& t : w.tr) if (!t.empty()) o.push_back(&t);   // 번역도 글꼴에 담는다
+    return o;
+}
+static std::vector<const std::string*> renderedBase(const Widget& w) {
     switch (w.type) {
     case WType::Label:
         if (!w.bind.empty()) { static const std::string digits = "-0123456789"; return {&w.text, &digits}; }   // 묶인 값이 숫자로 나온다
@@ -619,6 +653,11 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const std::map<in
         else if (names.count(w.name))
             out.push_back({w.id, true, "이름 중복"});
         names.insert(w.name);
+        if (d.langs.size() > 1)
+            if (const std::string* src = trSource(w))
+                if (!src->empty())
+                    for (size_t i = 1; i < d.langs.size(); i++)
+                        if (i - 1 >= w.tr.size() || w.tr[i - 1].empty()) { out.push_back({w.id, false, "번역 없음: " + d.langs[i]}); break; }
         if (!w.bind.empty() && !findVar(d, w.bind)) out.push_back({w.id, true, "없는 변수 " + w.bind + "에 묶임"});
         for (auto& e : w.events) {
             if (e.act == ACT_NONE) continue;
@@ -788,6 +827,7 @@ std::string serializeDocument(const Document& d, bool withData) {
     snprintf(b, sizeof b, "nextid\t%d\n", d.nextId); o += b;
     for (auto& v : d.vars) { snprintf(b, sizeof b, "\t%d\t%d\t%d\n", v.init, v.minv, v.maxv); o += "var\t" + esc(v.name) + b; }
     for (auto& c : d.colors) { snprintf(b, sizeof b, "\t%06X\n", c.rgb & 0xFFFFFF); o += "color\t" + esc(c.name) + b; }
+    if (!d.langs.empty()) { o += "langs"; for (auto& l : d.langs) o += "\t" + esc(l); o += "\n"; }
     for (auto& s : d.styles) {
         o += "style\t" + esc(s.name) + "\n";
         for (int st = 0; st < ST_COUNT; st++)
@@ -840,6 +880,8 @@ std::string serializeDocument(const Document& d, bool withData) {
             }
             if (!w.bind.empty()) o += "bind\t" + esc(w.bind) + "\n";
             if (!w.styleName.empty()) o += "use\t" + esc(w.styleName) + "\n";
+            for (size_t i = 0; i < w.tr.size(); i++)
+                if (!w.tr[i].empty()) o += "tr\t" + std::to_string(i + 1) + "\t" + esc(w.tr[i]) + "\n";
             for (auto& m : w.motions) {
                 snprintf(b, sizeof b, "m\t%s\t%d\t%d\t%s\t%d\t%d\t%d\n", motionInfo(m.kind).key, m.delay, m.dur, motionEaseKey(m.ease), m.dir, m.amount, m.repeat ? 1 : 0);
                 o += b;
@@ -1020,6 +1062,7 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
             if (f->id > 0 && !fontface::find(d, f->id)) { d.fonts.push_back(f); cf = f; } else cf.reset();
         } else if (k == "fg" && cf && F.size() >= 4) fontface::unpackLine(*cf, F[1], F[2], F[3]);
         else if (k == "nextid") d.nextId = I(1);
+        else if (k == "langs") { d.langs.clear(); for (size_t i = 1; i < F.size(); i++) d.langs.push_back(S(i)); }
         else if (k == "color" && F.size() >= 3) { NamedColor c; c.name = S(1); c.rgb = H(2); d.colors.push_back(c); }
         else if (k == "style" && F.size() >= 2) { d.styles.push_back({}); d.styles.back().name = S(1); }
         else if (k == "ss" && !d.styles.empty() && F.size() >= 4) {
@@ -1087,6 +1130,9 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
             cw->bind = S(1);
         } else if (k == "use" && cw) {
             cw->styleName = S(1);
+        } else if (k == "tr" && cw && F.size() >= 3) {
+            const int i = I(1);
+            if (i >= 1 && i < 64) { if ((int)cw->tr.size() < i) cw->tr.resize(i); cw->tr[i - 1] = S(2); }
         } else if (k == "m" && cw && F.size() >= 8) {   // 움직임
             int kind = -1, ease = ME_OUT;
             for (int i = 0; i < MO_COUNT; i++) if (F[1] == motionInfo(i).key) kind = i;

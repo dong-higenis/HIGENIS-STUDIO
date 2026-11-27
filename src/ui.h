@@ -90,6 +90,8 @@ struct App {
     std::vector<GenFile> gen;
     int genTab = 0;
     bool openAbout = false;      // 프로그램 정보
+    bool openTr = false;         // 번역 표
+    int lang = 0;                // 미리 보는 언어(doc.langs 번호)
     bool openFonts = false;      // PC 글꼴 고르기 창
     int fontFor = 0, fontState = 0;
     bool fontsPending = false;   // 견본을 아직 그리는 중
@@ -167,6 +169,8 @@ bool saveCurrent(bool saveAs);
 void openExportDialog();
 void dropFile(const std::wstring& path, ImVec2 screen);   // 창에 놓은 파일
 void showToast(const std::string& t);
+const Document& viewDoc();      // 미리보기·시뮬레이터가 쓰는 도면(고른 언어로 바꾼 것)
+std::string* langText(Widget& w, std::string* base);   // 고른 언어로 고칠 글자
 void deleteSelected();
 void duplicateSelected();
 // 여러 위젯 선택 (ui_select.cpp)

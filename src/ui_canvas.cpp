@@ -373,7 +373,7 @@ void drawTitleBlock(ImDrawList* dl, ImVec2 p, float W, bool mini) {
     float y1 = p.y + rh1, y2 = y1 + rh2;
     float cA = p.x + W * 0.62f;
     cell(p, ImVec2(cA, y1), "도면", g.doc.project.c_str(), F.med, 17, 0, "도면 설정 열기");
-    cell(ImVec2(cA, p.y), ImVec2(q.x, y1), "화면", sht, F.mono, 14, 0, "도면 설정 열기");
+    cell(ImVec2(cA, p.y), ImVec2(q.x, y1), "시트", sht, F.mono, 14, 0, "도면 설정 열기");
     float c2a = p.x + W * 0.36f, c2b = p.x + W * 0.68f;
     cell(ImVec2(p.x, y1), ImVec2(c2a, y2), "해상도", res, F.mono, 13, 0, "도면 설정 열기");
     cell(ImVec2(c2a, y1), ImVec2(c2b, y2), "색", g.doc.depth == 16 ? "RGB565" : "XRGB8888", F.mono, 13, 0, "도면 설정 열기");
@@ -807,14 +807,14 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
         hline(dl, A.x - o, A.x - o - px(7), cy, col::ink3);
         hline(dl, B.x + o, B.x + o + px(7), cy, col::ink3);
         char lab[96];
-        snprintf(lab, sizeof lab, "화면 %02d", g.screen + 1);
+        snprintf(lab, sizeof lab, "SHT %02d", g.screen + 1);
         float ty = A.y - px(27);
         textAt(dl, F.mono, 12, ImVec2(A.x + px(10), ty + px(2)), col::red, lab);
         float nx = A.x + px(10) + textW(F.mono, 12, lab) + px(10);
         textAt(dl, F.med, 15, ImVec2(nx, ty - px(1)), col::ink, s.name.c_str(), 0.4f);
         if (g.trace && !g.sim && traceSheet() >= 0) {
             nx += textW(F.med, 15, s.name.c_str(), 0.4f) + px(16);
-            snprintf(lab, sizeof lab, "어니언 스킨 화면 %02d", traceSheet() + 1);
+            snprintf(lab, sizeof lab, "어니언 스킨 SHT %02d", traceSheet() + 1);
             textAt(dl, F.mono, 12, ImVec2(nx, ty + px(2)), col::blueInk, lab);
             textAt(dl, F.ui, 15, ImVec2(nx + textW(F.mono, 12, lab) + px(8), ty - px(1)), col::blueInk, g.doc.screens[traceSheet()].name.c_str());
         }
@@ -832,7 +832,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
         const uint32_t bg = s.bgSet ? s.bg : g.doc.dark ? 0x15171A : 0xF5F5F5;
         const bool darkBg = ((bg >> 16 & 255) * 3 + (bg >> 8 & 255) * 6 + (bg & 255)) < 1280;
         const ImU32 tc = darkBg ? IM_COL32(236, 230, 218, 255) : col::ink2, rc = darkBg ? IM_COL32(255, 138, 122, 255) : col::red;
-        const char* t1 = "빈 화면";
+        const char* t1 = "빈 시트";
         const char* t2 = "왼쪽 위젯 목록에서 위젯을 끌어 놓으세요";
         textAt(dl, F.head, 24, ImVec2(c.x - textW(F.head, 24, t1, 6.f) * 0.5f, c.y - px(34)), tc, t1, 6.f);
         textAt(dl, F.ui, 15, ImVec2(c.x - textW(F.ui, 15, t2) * 0.5f, c.y + px(10)), tc, t2);

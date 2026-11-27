@@ -1681,6 +1681,203 @@ static std::string addVarFor(Document& d, const Widget& w) {
     d.vars.push_back(v);
     return v.name;
 }
+static std::string uniqueStyleName(const Document& d, std::string base) {
+    base = sanitizeIdent(base);
+    if (base.empty()) base = "style";
+    std::string n = base;
+    for (int i = 2; findStyle(d, n); i++) n = base + "_" + std::to_string(i);
+    return n;
+}
+static std::string uniqueColorName(const Document& d, std::string base) {
+    base = sanitizeIdent(base);
+    if (base.empty()) base = "color";
+    std::string n = base;
+    auto taken = [&](const std::string& x) { for (auto& c : d.colors) if (c.name == x) return true; return false; };
+    for (int i = 2; taken(n); i++) n = base + "_" + std::to_string(i);
+    return n;
+}
+// 위젯 스타일 머리 오른쪽: 연결한 공유 스타일과 메뉴
+static void drawSharedStyleLink(Widget& w, ImVec2 hp, float hw) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 back = ImGui::GetCursorScreenPos();
+    const int diffs = styleDiffs(g.doc, w);
+    char b[128];
+    if (diffs < 0) snprintf(b, sizeof b, "공유 스타일 없음");
+    else if (diffs == 0) snprintf(b, sizeof b, "스타일 %s", w.styleName.c_str());
+    else snprintf(b, sizeof b, "스타일 %s · 고침 %d", w.styleName.c_str(), diffs);
+    const float aw = textW(F.ui, 14, b) + px(14);
+    const ImVec2 a(hp.x + hw - aw, hp.y + px(3));
+    ImGui::SetCursorScreenPos(a);
+    if (ImGui::InvisibleButton("##sstyle", ImVec2(aw, px(22)))) ImGui::OpenPopup("##sstylepop");
+    const bool hv = ImGui::IsItemHovered();
+    if (hv) { dl->AddRectFilled(a, a + ImVec2(aw, px(22)), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
+    const ImU32 c = diffs > 0 ? col::red : diffs == 0 ? col::ink : col::ink3;
+    textAt(dl, F.ui, 14, a + ImVec2(0, px(3)), hv ? col::ink : c, b);
+    const ImVec2 t(a.x + aw - px(5), a.y + px(12));
+    dl->AddTriangleFilled(t + ImVec2(-px(3), -px(1.5f)), t + ImVec2(px(3), -px(1.5f)), t + ImVec2(0, px(2.5f)), hv ? col::ink : col::ink3);
+    tooltip("공유 스타일: 여러 위젯이 같은 모양을 씁니다");
+    ImGui::SetNextWindowPos(ImVec2(a.x + aw, a.y + px(24)), ImGuiCond_Always, ImVec2(1.f, 0.f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(14), px(10)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(12), px(7)));
+    if (ImGui::BeginPopup("##sstylepop")) {
+        ImGui::Dummy(ImVec2(px(230), 0));
+        pushFont(F.ui, 15);
+        for (auto& st : g.doc.styles) {
+            snprintf(b, sizeof b, "%d곳", styleUsers(g.doc, st.name));
+            if (ImGui::MenuItem(st.name.c_str(), b, st.name == w.styleName)) { linkStyle(g.doc, w, st.name); commit(w.name + " 스타일 " + st.name); }
+        }
+        if (!g.doc.styles.empty()) ImGui::Separator();
+        if (ImGui::MenuItem("지금 모양으로 새 스타일")) {
+            SharedStyle s;
+            s.name = uniqueStyleName(g.doc, std::string(typeInfo(w.type).abbr) + "_style");
+            for (int st = 0; st < ST_COUNT; st++) for (int p = 0; p < SP_COUNT; p++) s.v[st][p] = w.style[st][p];
+            g.doc.styles.push_back(s);
+            w.styleName = s.name;
+            commit("스타일 " + s.name + " 만들기");
+        }
+        if (diffs > 0) {
+            snprintf(b, sizeof b, "%d곳", styleUsers(g.doc, w.styleName));
+            if (ImGui::MenuItem("고친 것을 스타일에 반영", b)) {
+                const int n = pushStyle(g.doc, w);
+                commit(w.name + " → 스타일 " + w.styleName);
+                showToast("스타일 " + w.styleName + " · 다른 위젯 " + std::to_string(n) + "개에 반영");
+            }
+            if (ImGui::MenuItem("스타일대로 되돌리기")) { revertToStyle(g.doc, w); commit(w.name + " 스타일대로"); }
+        }
+        if (diffs >= 0 && ImGui::MenuItem("연결 끊기")) { w.styleName.clear(); commit(w.name + " 스타일 끊기"); }
+        ImGui::PopFont();
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar(2);
+    ImGui::SetCursorScreenPos(back);
+}
+static void drawStylesSection(float W) {
+    Document& d = g.doc;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    char b[64];
+    snprintf(b, sizeof b, "%d개", (int)d.styles.size());
+    sectionHeader("04", "공유 스타일", d.styles.empty() ? nullptr : b);
+    if (d.styles.empty()) noteText("위젯의 스타일 머리에서 '지금 모양으로 새 스타일'을 고르면 여기에 생깁니다. 스타일을 고쳐 반영하면 같은 스타일 위젯이 함께 바뀝니다.");
+    int remove = -1;
+    for (int i = 0; i < (int)d.styles.size(); i++) {
+        SharedStyle& s = d.styles[i];
+        ImGui::PushID(2000 + i);
+        static std::string before;
+        snprintf(b, sizeof b, "%d곳", styleUsers(d, s.name));
+        const float uw = textW(F.ui, 14, b) + px(10);
+        pushFont(F.mono, 14);
+        const int r = fieldText("##sname", &s.name, W - uw - px(26));
+        if (ImGui::IsItemActivated()) before = s.name;
+        ImGui::PopFont();
+        if (r == 2) {
+            std::string nn = identOrWarn(s.name);
+            s.name = before;
+            if (!nn.empty() && nn != before) {
+                nn = uniqueStyleName(d, nn);
+                renameStyleRefs(d, before, nn);
+                s.name = nn;
+                commit("스타일 " + before + " → " + nn);
+            }
+        }
+        ImGui::SameLine(0, px(4));
+        const ImVec2 up = ImGui::GetCursorScreenPos();
+        textAt(dl, F.ui, 14, up + ImVec2(px(4), px(4)), col::ink3, b);
+        ImGui::Dummy(ImVec2(uw, px(26)));
+        ImGui::SameLine(0, 0);
+        const ImVec2 xp = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##sdel", ImVec2(px(22), px(26)))) remove = i;
+        const bool dh = ImGui::IsItemHovered();
+        const ImVec2 c = xp + ImVec2(px(11), px(13));
+        const float kk = px(3.5f);
+        dl->AddLine(c - ImVec2(kk, kk), c + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
+        dl->AddLine(c + ImVec2(-kk, kk), c + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
+        if (dh) tooltip("스타일 삭제 · 위젯 모양은 그대로");
+        gap(4);
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        const std::string n = d.styles[remove].name;
+        renameStyleRefs(d, n, "");
+        d.styles.erase(d.styles.begin() + remove);
+        commit("스타일 " + n + " 삭제");
+    }
+}
+static void drawPaletteSection(float W) {
+    Document& d = g.doc;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    char b[64];
+    snprintf(b, sizeof b, "%d색", (int)d.colors.size());
+    sectionHeader("05", "색", d.colors.empty() ? nullptr : b);
+    if (d.colors.empty()) noteText("색에 이름을 붙이면 색 고르기 창에 나오고, 내보낸 코드에서는 UI_COLOR_이름이 됩니다. 여기서 색을 바꾸면 그 색을 쓰는 곳이 모두 바뀝니다.");
+    static std::vector<int*> slots;
+    static int slotsFor = -1;
+    int remove = -1;
+    for (int i = 0; i < (int)d.colors.size(); i++) {
+        NamedColor& c = d.colors[i];
+        ImGui::PushID(3000 + i);
+        const float cw = floorf((W - px(30)) * 0.42f);
+        const int old = c.rgb;
+        const int r = colorField("##pc", &c.rgb, true, c.rgb, cw, false);
+        if (c.rgb != old) {   // 이 색을 쓰던 곳을 처음 잡은 자리 그대로 따라 바꾼다
+            if (slotsFor != i) { slots = colorSlots(d, old); slotsFor = i; }
+            for (int* s : slots) *s = c.rgb;
+        }
+        if (r == 1 || r == 2) handleField(r, "색 " + c.name);
+        if (r == 2) slotsFor = -1;
+        ImGui::SameLine(0, px(8));
+        static std::string before;
+        pushFont(F.mono, 14);
+        const int rn = fieldText("##cname", &c.name, W - cw - px(8) - px(26));
+        if (ImGui::IsItemActivated()) before = c.name;
+        ImGui::PopFont();
+        if (rn == 2) {
+            std::string nn = identOrWarn(c.name);
+            c.name = before;
+            if (!nn.empty() && nn != before) { c.name = uniqueColorName(d, nn); commit("색 " + before + " → " + c.name); }
+        }
+        ImGui::SameLine(0, 0);
+        const ImVec2 xp = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##cdel", ImVec2(px(22), px(26)))) remove = i;
+        const bool dh = ImGui::IsItemHovered();
+        const ImVec2 cc = xp + ImVec2(px(11), px(13));
+        const float kk = px(3.5f);
+        dl->AddLine(cc - ImVec2(kk, kk), cc + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
+        dl->AddLine(cc + ImVec2(-kk, kk), cc + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
+        if (dh) tooltip("팔레트에서 빼기 · 쓰던 색은 그대로");
+        gap(2);
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        const std::string n = d.colors[remove].name;
+        d.colors.erase(d.colors.begin() + remove);
+        slotsFor = -1;
+        commit("색 " + n + " 빼기");
+    }
+    if (textLink("+ 색 추가")) {
+        NamedColor c;
+        c.rgb = paletteOf(d, d.primary) ? 0x000000 : d.primary;
+        c.name = uniqueColorName(d, paletteOf(d, d.primary) ? "color" : "primary");
+        d.colors.push_back(c);
+        commit("색 " + c.name + " 추가");
+    }
+    ImGui::SameLine(0, px(16));
+    if (textLink("쓴 색 모두 넣기")) {   // 도면에 쓴 색 가운데 이름 없는 것
+        std::vector<int> used;
+        auto addUsed = [&](int v) { v &= 0xFFFFFF; if (!paletteOf(d, v) && std::find(used.begin(), used.end(), v) == used.end()) used.push_back(v); };
+        for (auto& sc : d.screens) {
+            if (sc.bgSet) addUsed(sc.bg);
+            for (auto& w : sc.widgets) {
+                if (w.type == WType::Led) addUsed(w.color);
+                for (int st = 0; st < ST_COUNT; st++)
+                    for (int p = 0; p < SP_COUNT; p++)
+                        if (stylePropInfo(p).color && w.style[st][p].set) addUsed(w.style[st][p].v);
+            }
+        }
+        for (int v : used) d.colors.push_back({uniqueColorName(d, "color"), v});
+        if (!used.empty()) commit("쓴 색 " + std::to_string(used.size()) + "개 팔레트에");
+        else showToast("이름 없는 색이 없습니다");
+    }
+}
 static void drawVarsSection(float W) {
     Document& d = g.doc;
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1810,6 +2007,25 @@ static void drawMultiProps() {
             tooltip("이 위젯만 고르기");
             if (click) { setSelection({id}); break; }
         }
+    }
+    if (!g.doc.styles.empty()) {
+        gap(10);
+        fieldLabel("공유 스타일");
+        pushFont(F.ui, 15);
+        if (comboField("##mstyle", "한꺼번에 연결…", W)) {
+            for (auto& st : g.doc.styles)
+                if (ImGui::Selectable(st.name.c_str())) {
+                    for (int id : ids) if (Widget* w = findWidget(curScreen(), id)) linkStyle(g.doc, *w, st.name);
+                    commit("위젯 " + std::to_string(ids.size()) + "개 스타일 " + st.name);
+                }
+            ImGui::Separator();
+            if (ImGui::Selectable("연결 끊기")) {
+                for (int id : ids) if (Widget* w = findWidget(curScreen(), id)) w->styleName.clear();
+                commit("위젯 " + std::to_string(ids.size()) + "개 스타일 끊기");
+            }
+            endComboField();
+        }
+        ImGui::PopFont();
     }
     gap(14);
     const float half = (W - px(8)) * 0.5f;
@@ -2029,8 +2245,12 @@ static void drawWidgetProps(Widget& w) {
     gap(14);
 
     // 03 스타일
-    snprintf(b, sizeof b, "%s 상태", stateKo(g.editState));
-    sectionHeader("03", "스타일", b);
+    {
+        const ImVec2 hp = ImGui::GetCursorScreenPos();
+        const float hw = ImGui::GetContentRegionAvail().x;
+        sectionHeader("03", "스타일");
+        drawSharedStyleLink(w, hp, hw);
+    }
     {
         const char* states[ST_COUNT];
         bool marks[ST_COUNT];
@@ -2383,13 +2603,17 @@ static void drawSheetProps() {
     // 03 글꼴: 내보낼 때 함께 담기는 글자
     drawVarsSection(W);
     gap(14);
+    drawStylesSection(W);
+    gap(14);
+    drawPaletteSection(W);
+    gap(14);
     {
         const fontgen::Plan pl = fontgen::plan(d);
         int total = 0;
         for (auto& [size, cps] : pl.sizes) { total += pl.bytes(size); (void)cps; }
         for (auto& [k, cps] : pl.faces) total += fontgen::faceBytes(d, k.first, k.second, cps);
         if (total) snprintf(b, sizeof b, "%.1f KB", total / 1024.0);
-        sectionHeader("04", "글꼴", total ? b : nullptr);
+        sectionHeader("06", "글꼴", total ? b : nullptr);
         for (auto& [k, cps] : pl.faces) {
             const auto* f = fontface::find(d, k.first);
             if (!f) continue;
@@ -2420,7 +2644,7 @@ static void drawSheetProps() {
     }
     gap(14);
 
-    sectionHeader("05", "단축키");
+    sectionHeader("07", "단축키");
     {
         static const char* keys[][2] = {
             {"Alt", "선택한 위젯에서 거리 재기"}, {"Space + 끌기", "시트 옮기기"}, {"휠", "확대·축소"},

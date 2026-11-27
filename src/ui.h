@@ -218,7 +218,7 @@ void  fieldLabel(const char* label, bool mark = false);
 int   scrubInt(const char* id, const char* label, int* v, int vmin, int vmax, float width, bool dim = false);
 bool  lineButton(const char* label, ImVec2 size, int kind = 0, const char* hint = nullptr);
 bool  textLink(const char* label, ImU32 c = col::ink2);
-int   colorField(const char* id, int* rgb, bool set, int themeVal, float width);
+int   colorField(const char* id, int* rgb, bool set, int themeVal, float width, bool resettable = true);
 bool  segTabs(const char* id, const char* const* items, int n, int* sel, const bool* marks = nullptr);
 bool  toggleField(const char* id, bool* v);
 bool  alignPicker(const char* id, int* a);

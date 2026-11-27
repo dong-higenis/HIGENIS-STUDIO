@@ -664,6 +664,11 @@ static int colorBoard(int* rgb) {
                     if (stylePropInfo(pr).color && w.style[st][pr].set) addUsed(w.style[st][pr].v);
         }
     }
+    {
+        int pal[40], np = 0;
+        for (auto& c : g.doc.colors) if (np < 40) pal[np++] = c.rgb & 0xFFFFFF;
+        row("팔레트", pal, np);
+    }
     row("이 도면에 쓴 색", used, nu);
     static const int lv[] = {0xF44336, 0xE91E63, 0x9C27B0, 0x673AB7, 0x3F51B5, 0x2196F3, 0x03A9F4, 0x00BCD4, 0x009688, 0x4CAF50,
                              0x8BC34A, 0xCDDC39, 0xFFEB3B, 0xFFC107, 0xFF9800, 0xFF5722, 0x795548, 0x607D8B, 0x9E9E9E, 0xFFFFFF};
@@ -672,14 +677,14 @@ static int colorBoard(int* rgb) {
 }
 
 // 색 필드: 견본 + 16진 값. 반환 0 없음, 1 변경 중, 2 확정, 3 기본값으로 되돌림
-int colorField(const char* id, int* rgb, bool set, int themeVal, float width) {
+int colorField(const char* id, int* rgb, bool set, int themeVal, float width, bool resettable) {
     ImGui::PushID(id);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 p = ImGui::GetCursorScreenPos();
     const float h = px(26);
     int shown = set ? *rgb : themeVal;
     int result = 0;
-    float resetW = set ? px(22) : 0.f;
+    float resetW = set && resettable ? px(22) : 0.f;
     bool clicked = ImGui::InvisibleButton("##sw", ImVec2(width - resetW, h));
     bool hov = ImGui::IsItemHovered();
     if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -693,7 +698,7 @@ int colorField(const char* id, int* rgb, bool set, int themeVal, float width) {
     textAt(dl, F.mono, 13, ImVec2(p.x + px(24), p.y + px(5)), set ? col::ink : col::ink3, hb);
     if (!set) textAt(dl, F.ui, 14, ImVec2(p.x + px(24) + textW(F.mono, 13, hb) + px(8), p.y + px(5)), col::ink3, "테마");
     dl->AddLine(ImVec2(p.x, p.y + h - 0.5f), ImVec2(p.x + width, p.y + h - 0.5f), hov ? col::ink2 : col::hair2);
-    if (set) {
+    if (set && resettable) {
         ImGui::SameLine(0, 0);
         ImVec2 rp = ImGui::GetCursorScreenPos();
         if (ImGui::InvisibleButton("##reset", ImVec2(resetW, h))) result = 3;

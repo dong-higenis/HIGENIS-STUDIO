@@ -781,6 +781,16 @@ std::string serializeDocument(const Document& d, bool withData) {
     }
     snprintf(b, sizeof b, "nextid\t%d\n", d.nextId); o += b;
     for (auto& v : d.vars) { snprintf(b, sizeof b, "\t%d\t%d\t%d\n", v.init, v.minv, v.maxv); o += "var\t" + esc(v.name) + b; }
+    for (auto& c : d.colors) { snprintf(b, sizeof b, "\t%06X\n", c.rgb & 0xFFFFFF); o += "color\t" + esc(c.name) + b; }
+    for (auto& s : d.styles) {
+        o += "style\t" + esc(s.name) + "\n";
+        for (int st = 0; st < ST_COUNT; st++)
+            for (int p = 0; p < SP_COUNT; p++)
+                if (s.v[st][p].set) {
+                    snprintf(b, sizeof b, "ss\t%s\t%s\t%d\n", stateKey(st), stylePropInfo(p).key, s.v[st][p].v);
+                    o += b;
+                }
+    }
     for (int v : d.guidesV) o += "guide\tv\t" + std::to_string(v) + "\n";
     for (int v : d.guidesH) o += "guide\th\t" + std::to_string(v) + "\n";
     for (auto& s : d.screens) {
@@ -823,6 +833,7 @@ std::string serializeDocument(const Document& d, bool withData) {
                 o += "\n";
             }
             if (!w.bind.empty()) o += "bind\t" + esc(w.bind) + "\n";
+            if (!w.styleName.empty()) o += "use\t" + esc(w.styleName) + "\n";
             for (auto& m : w.motions) {
                 snprintf(b, sizeof b, "m\t%s\t%d\t%d\t%s\t%d\t%d\t%d\n", motionInfo(m.kind).key, m.delay, m.dur, motionEaseKey(m.ease), m.dir, m.amount, m.repeat ? 1 : 0);
                 o += b;
@@ -835,6 +846,90 @@ std::string serializeDocument(const Document& d, bool withData) {
 int screenByName(const Document& d, const std::string& name) {
     for (size_t i = 0; i < d.screens.size(); i++) if (d.screens[i].name == name) return (int)i;
     return -1;
+}
+static bool sameStyleVal(const StyleVal& a, const StyleVal& b) { return a.set == b.set && (!a.set || a.v == b.v); }
+SharedStyle* findStyle(Document& d, const std::string& name) {
+    for (auto& s : d.styles) if (s.name == name) return &s;
+    return nullptr;
+}
+const SharedStyle* findStyle(const Document& d, const std::string& name) {
+    for (auto& s : d.styles) if (s.name == name) return &s;
+    return nullptr;
+}
+int styleDiffs(const Document& d, const Widget& w) {
+    const SharedStyle* s = w.styleName.empty() ? nullptr : findStyle(d, w.styleName);
+    if (!s) return -1;
+    int n = 0;
+    for (int st = 0; st < ST_COUNT; st++)
+        for (int p = 0; p < SP_COUNT; p++) n += !sameStyleVal(w.style[st][p], s->v[st][p]);
+    return n;
+}
+void linkStyle(Document& d, Widget& w, const std::string& name) {
+    const SharedStyle* s = findStyle(d, name);
+    w.styleName = s ? name : "";
+    if (!s) return;
+    for (int st = 0; st < ST_COUNT; st++)
+        for (int p = 0; p < SP_COUNT; p++)
+            w.style[st][p] = s->v[st][p];   // 연결하면 스타일과 똑같은 모양으로
+}
+void revertToStyle(const Document& d, Widget& w) {
+    const SharedStyle* s = findStyle(d, w.styleName);
+    if (!s) return;
+    for (int st = 0; st < ST_COUNT; st++)
+        for (int p = 0; p < SP_COUNT; p++) w.style[st][p] = s->v[st][p];
+}
+int pushStyle(Document& d, const Widget& src) {
+    SharedStyle* s = findStyle(d, src.styleName);
+    if (!s) return 0;
+    const SharedStyle old = *s;
+    for (int st = 0; st < ST_COUNT; st++)
+        for (int p = 0; p < SP_COUNT; p++) s->v[st][p] = src.style[st][p];
+    int changed = 0;
+    for (auto& sc : d.screens)
+        for (auto& w : sc.widgets) {
+            if (w.styleName != src.styleName || w.id == src.id) continue;
+            bool any = false;
+            for (int st = 0; st < ST_COUNT; st++)
+                for (int p = 0; p < SP_COUNT; p++)
+                    if (sameStyleVal(w.style[st][p], old.v[st][p]) && !sameStyleVal(w.style[st][p], s->v[st][p])) {   // 고치지 않은 속성만 따라온다
+                        w.style[st][p] = s->v[st][p];
+                        any = true;
+                    }
+            changed += any;
+        }
+    return changed;
+}
+int styleUsers(const Document& d, const std::string& name) {
+    int n = 0;
+    for (auto& sc : d.screens) for (auto& w : sc.widgets) n += w.styleName == name;
+    return n;
+}
+void renameStyleRefs(Document& d, const std::string& from, const std::string& to) {
+    for (auto& sc : d.screens) for (auto& w : sc.widgets) if (w.styleName == from) w.styleName = to;
+}
+const NamedColor* paletteOf(const Document& d, int rgb) {
+    for (auto& c : d.colors) if ((c.rgb & 0xFFFFFF) == (rgb & 0xFFFFFF)) return &c;
+    return nullptr;
+}
+std::vector<int*> colorSlots(Document& d, int rgb) {
+    std::vector<int*> out;
+    auto add = [&](int& v) { if ((v & 0xFFFFFF) == (rgb & 0xFFFFFF)) out.push_back(&v); };
+    add(d.primary);
+    auto addStyle = [&](StyleVal (&sv)[ST_COUNT][SP_COUNT]) {
+        for (int st = 0; st < ST_COUNT; st++)
+            for (int p = 0; p < SP_COUNT; p++)
+                if (stylePropInfo(p).color && sv[st][p].set) add(sv[st][p].v);
+    };
+    for (auto& s : d.styles) addStyle(s.v);
+    for (auto& sc : d.screens) {
+        if (sc.bgSet) add(sc.bg);
+        for (auto& w : sc.widgets) {
+            addStyle(w.style);
+            if (w.type == WType::Led) add(w.color);
+            if (w.x2.fx) add(w.x2.fxColor);
+        }
+    }
+    return out;
 }
 const Var* findVar(const Document& d, const std::string& name) {
     for (auto& v : d.vars) if (v.name == name) return &v;
@@ -919,6 +1014,14 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
             if (f->id > 0 && !fontface::find(d, f->id)) { d.fonts.push_back(f); cf = f; } else cf.reset();
         } else if (k == "fg" && cf && F.size() >= 4) fontface::unpackLine(*cf, F[1], F[2], F[3]);
         else if (k == "nextid") d.nextId = I(1);
+        else if (k == "color" && F.size() >= 3) { NamedColor c; c.name = S(1); c.rgb = H(2); d.colors.push_back(c); }
+        else if (k == "style" && F.size() >= 2) { d.styles.push_back({}); d.styles.back().name = S(1); }
+        else if (k == "ss" && !d.styles.empty() && F.size() >= 4) {
+            for (int st = 0; st < ST_COUNT; st++)
+                if (F[1] == stateKey(st))
+                    for (int p = 0; p < SP_COUNT; p++)
+                        if (F[2] == stylePropInfo(p).key) d.styles.back().v[st][p] = {true, I(3)};
+        }
         else if (k == "var" && F.size() >= 2) { Var v; v.name = S(1); v.init = I(2); v.minv = I(3); v.maxv = I(4); d.vars.push_back(v); }
         else if (k == "guide" && F.size() >= 3) (S(1) == "v" ? d.guidesV : d.guidesH).push_back(I(2));
         else if (k == "screen") {
@@ -976,6 +1079,8 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
             }
         } else if (k == "bind" && cw) {
             cw->bind = S(1);
+        } else if (k == "use" && cw) {
+            cw->styleName = S(1);
         } else if (k == "m" && cw && F.size() >= 8) {   // 움직임
             int kind = -1, ease = ME_OUT;
             for (int i = 0; i < MO_COUNT; i++) if (F[1] == motionInfo(i).key) kind = i;

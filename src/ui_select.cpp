@@ -347,6 +347,7 @@ void pasteClip() {
             if (it != faceMap.end() && it->second >= 0) v.v = it->second;
             else if (!fontface::find(g.doc, v.v)) { v.set = false; faceLost = true; }
         }
+        if (!w.styleName.empty() && !findStyle(g.doc, w.styleName)) w.styleName.clear();   // 다른 도면에서 온 것
         w.name = uniqueName(s, w.name);
         s.widgets.insert(s.widgets.begin() + at, w);
         at++;

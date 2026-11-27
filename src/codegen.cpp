@@ -59,6 +59,14 @@ static std::string hex(int v) {
     snprintf(b, sizeof b, "0x%06X", v & 0xFFFFFF);
     return b;
 }
+// 팔레트에 이름이 있는 색은 UI_COLOR_이름으로 (내보내는 동안만 쓰는 도면)
+static const Document* g_cgDoc = nullptr;
+static std::string colorName(const NamedColor& c);
+static std::string col(int v) {
+    if (g_cgDoc)
+        if (const NamedColor* c = paletteOf(*g_cgDoc, v)) return colorName(*c);
+    return hex(v);
+}
 static std::string upper(std::string s) {
     for (auto& c : s) c = (char)toupper((unsigned char)c);
     return s;
@@ -328,7 +336,10 @@ static std::string goFn(const std::string& target, int anim, int ms) {
     return "go_to_" + target + "_" + transKey(anim) + "_" + std::to_string(ms);
 }
 
+static std::string colorName(const NamedColor& c) { return "UI_COLOR_" + upper(sanitizeIdent(c.name)); }
+
 std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
+    struct DocScope { DocScope(const Document* x) { g_cgDoc = x; } ~DocScope() { g_cgDoc = nullptr; } } docScope(&d);
     const std::vector<std::string> idents = screenIdents(d);
     const fontgen::Plan plan = fontgen::plan(d);
     std::vector<GenFile> files;
@@ -391,6 +402,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
             for (auto& m : w.motions) if (motionApplies(m.kind, w.type)) sheetFx = usesFx = true;
         if (after) sheetFx = usesFx = true;
         c += "#include \"" + sn + ".h\"\n";
+        if (!d.colors.empty()) c += "#include \"ui_colors.h\"\n";
         bool sheetVars = false;
         for (auto& w : s.widgets) {
             if (!w.bind.empty() && findVar(d, w.bind)) sheetVars = true;
@@ -473,7 +485,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
         if (usesFont) c += "    ui_font_init();\n\n";
         c += "    lv_obj_t * scr = lv_obj_create(NULL);\n";
         if (plan.base[si]) c += "    lv_obj_set_style_text_font(scr, &ui_font_14, 0);\n";
-        if (s.bgSet) c += "    lv_obj_set_style_bg_color(scr, lv_color_hex(" + hex(s.bg) + "), 0);\n";
+        if (s.bgSet) c += "    lv_obj_set_style_bg_color(scr, lv_color_hex(" + col(s.bg) + "), 0);\n";
 
         int num = 0;
         for (auto& w : s.widgets) {
@@ -490,7 +502,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
                 if (w.x2.longMode) c += "    lv_label_set_long_mode(" + v + ", LV_LABEL_LONG_" + lm[w.x2.longMode & 3] + ");\n";
                 if (w.x2.fx && w.x2.longMode != 2) {
                     static const char* kind[] = {"", "그림자", "외곽선", "번짐"};
-                    c += "    higenis_fx(" + v + ", " + std::to_string(w.x2.fx) + ", " + std::to_string(w.x2.fxSize) + ", " + std::to_string(w.x2.fxDx) + ", " + std::to_string(w.x2.fxDy) + ", " + hex(w.x2.fxColor) + ", " +
+                    c += "    higenis_fx(" + v + ", " + std::to_string(w.x2.fx) + ", " + std::to_string(w.x2.fxSize) + ", " + std::to_string(w.x2.fxDx) + ", " + std::to_string(w.x2.fxDy) + ", " + col(w.x2.fxColor) + ", " +
                          std::to_string(w.x2.fxOpa) + "); /* " + kind[w.x2.fx & 3] + " */\n";
                 }
                 break;
@@ -533,7 +545,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
                 if (!w.text.empty()) c += "    lv_textarea_set_text(" + v + ", " + cstr(w.text) + ");\n";
                 break;
             case WType::Led:
-                c += "    lv_led_set_color(" + v + ", lv_color_hex(" + hex(w.color) + "));\n";
+                c += "    lv_led_set_color(" + v + ", lv_color_hex(" + col(w.color) + "));\n";
                 c += std::string("    ") + (w.checked ? "lv_led_on(" : "lv_led_off(") + v + ");\n";
                 break;
             case WType::Image:
@@ -576,15 +588,15 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
                     if (!sv.set) continue;
                     const std::string pre = "    lv_obj_set_style_";
                     switch (p) {
-                    case SP_BG_COLOR: c += pre + "bg_color(" + v + ", lv_color_hex(" + hex(sv.v) + "), " + sel + ");\n"; break;
+                    case SP_BG_COLOR: c += pre + "bg_color(" + v + ", lv_color_hex(" + col(sv.v) + "), " + sel + ");\n"; break;
                     case SP_BG_OPA: c += pre + "bg_opa(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
-                    case SP_BORDER_COLOR: c += pre + "border_color(" + v + ", lv_color_hex(" + hex(sv.v) + "), " + sel + ");\n"; break;
+                    case SP_BORDER_COLOR: c += pre + "border_color(" + v + ", lv_color_hex(" + col(sv.v) + "), " + sel + ");\n"; break;
                     case SP_BORDER_WIDTH: c += pre + "border_width(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
                     case SP_RADIUS:
                         c += pre + "radius(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n";
                         if (radiusOnIndicator(w.type)) c += pre + "radius(" + v + ", " + std::to_string(sv.v) + ", " + indSel + ");\n";
                         break;
-                    case SP_TEXT_COLOR: c += pre + "text_color(" + v + ", lv_color_hex(" + hex(sv.v) + "), " + sel + ");\n"; break;
+                    case SP_TEXT_COLOR: c += pre + "text_color(" + v + ", lv_color_hex(" + col(sv.v) + "), " + sel + ");\n"; break;
                     case SP_OPA: c += pre + "opa(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
                     case SP_TEXT_OPA: c += pre + "text_opa(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
                     case SP_LETTER: c += pre + "text_letter_space(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
@@ -600,10 +612,10 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
                         break;
                     }
                     case SP_IMG_OPA: c += pre + "image_opa(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
-                    case SP_IMG_TINT: c += pre + "image_recolor(" + v + ", lv_color_hex(" + hex(sv.v) + "), " + sel + ");\n"; break;
+                    case SP_IMG_TINT: c += pre + "image_recolor(" + v + ", lv_color_hex(" + col(sv.v) + "), " + sel + ");\n"; break;
                     case SP_IMG_TINT_OPA: c += pre + "image_recolor_opa(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
                     case SP_PAD: c += pre + "pad_all(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
-                    case SP_ARC_COLOR: if (styleApplies(p, w.type)) c += pre + "arc_color(" + v + ", lv_color_hex(" + hex(sv.v) + "), " + sel + ");\n"; break;
+                    case SP_ARC_COLOR: if (styleApplies(p, w.type)) c += pre + "arc_color(" + v + ", lv_color_hex(" + col(sv.v) + "), " + sel + ");\n"; break;
                     case SP_ARC_WIDTH:
                         if (styleApplies(p, w.type)) {
                             c += pre + "arc_width(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n";
@@ -686,18 +698,32 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
     uh += " */\n#ifndef UI_H\n#define UI_H\n\n#include \"lvgl.h\"\n";
     if (plan.any()) uh += "#include \"ui_font.h\"\n";
     if (!d.vars.empty()) uh += "#include \"ui_vars.h\"\n";
+    if (!d.colors.empty()) uh += "#include \"ui_colors.h\"\n";
     for (auto& n : idents) uh += "#include \"" + n + ".h\"\n";
     uh += "\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nvoid ui_init(void);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
     uc += "#include \"ui.h\"\n\nvoid ui_init(void)\n{\n";
     uc += "    lv_display_t * disp = lv_display_get_default();\n";
-    uc += "    lv_theme_t * theme = lv_theme_default_init(disp, lv_color_hex(" + hex(d.primary) +
+    uc += "    lv_theme_t * theme = lv_theme_default_init(disp, lv_color_hex(" + col(d.primary) +
           "),\n                                               lv_palette_main(LV_PALETTE_RED), " +
           (d.dark ? "true" : "false") + ", LV_FONT_DEFAULT);\n";
     uc += "    lv_display_set_theme(disp, theme);\n";
     if (!d.vars.empty()) uc += "    ui_vars_init(); /* 화면보다 먼저 */\n";
     if (!d.screens.empty()) uc += "    lv_screen_load(" + idents[0] + "_create());\n";
     uc += "}\n";
+    if (!d.colors.empty()) {
+        std::string ch = "/**\n * ui_colors.h — Higenis Studio에서 내보냄 " + stamp + " · 도면 " + cmt(d.project) + "\n *\n * 팔레트: lv_color_hex(UI_COLOR_이름)\n */\n";
+        ch += "#ifndef UI_COLORS_H\n#define UI_COLORS_H\n\n";
+        std::set<std::string> seen;
+        for (auto& pc : d.colors) {
+            const std::string n = colorName(pc);
+            if (!seen.insert(n).second) continue;
+            snprintf(b, sizeof b, "#define %-24s 0x%06X\n", n.c_str(), pc.rgb & 0xFFFFFF);
+            ch += b;
+        }
+        ch += "\n#endif\n";
+        files.push_back({"ui_colors.h", ch});
+    }
     if (!d.vars.empty()) {
         std::string vh, vc;
         vh += "/**\n * ui_vars.h — Higenis Studio에서 내보냄 " + stamp + " · 도면 " + cmt(d.project) + "\n *\n";

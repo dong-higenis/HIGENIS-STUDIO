@@ -232,6 +232,8 @@ void expectState(const std::string& arg) {
         if (got.empty()) got = "-";
     }
     else if (key == "var") { int v = 0; got = lvhost::varValue(name, v) ? std::to_string(v) : "-"; }
+    else if (key == "primary") { snprintf(b, sizeof b, "%06X", g.doc.primary & 0xFFFFFF); got = b; }
+    else if (key == "styles") { got.clear(); for (auto& s : g.doc.styles) got += (got.empty() ? "" : ",") + s.name + ":" + std::to_string(styleUsers(g.doc, s.name)); if (got.empty()) got = "-"; }
     else if (key == "vars") { got.clear(); for (auto& v : g.doc.vars) got += (got.empty() ? "" : ",") + v.name; if (got.empty()) got = "-"; }
     else if (key == "guides") {
         got = "v";
@@ -284,6 +286,8 @@ void expectState(const std::string& arg) {
     else if (key == "objvalue") got = std::to_string(lvhost::objValue(w->id));
     else if (key == "objhidden") got = lvhost::objHidden(w->id) ? "1" : "0";
     else if (key == "bind") got = w->bind.empty() ? "-" : w->bind;
+    else if (key == "style") got = w->styleName.empty() ? "-" : w->styleName;
+    else if (key == "diffs") got = std::to_string(styleDiffs(g.doc, *w));
     else if (key == "parent") { const Widget* p = findWidget(curScreen(), w->parent); got = p ? p->name : "-"; }
     else if (key == "index") got = std::to_string(widgetIndex(curScreen(), w->id));
     else if (key == "pressedbg") { const StyleVal& v = w->style[ST_PRESSED][SP_BG_COLOR]; got = v.set ? (v.v == 0x0D47A1 ? "original" : "changed") : "unset"; }
@@ -393,6 +397,39 @@ void stepScript() {
                 for (int i = 0; i < TR_COUNT; i++) if (!strcmp(k, transKey(i))) { w.events[0].anim = i; w.events[0].animMs = ms; commit("전환"); }
         }
         else if (c == "align") alignSelection(atoi(a.c_str()));   // 정렬·간격·크기 맞추기(AlignOp 번호)
+        else if (c == "setst") {     // setst 위젯 속성키 값 (기본 상태)
+            char n[64] = "", k[32] = ""; int v = 0; sscanf(a.c_str(), "%63s %31s %d", n, k, &v);
+            for (auto& w : curScreen().widgets) if (w.name == n)
+                for (int p = 0; p < SP_COUNT; p++) if (!strcmp(k, stylePropInfo(p).key)) { w.style[ST_DEFAULT][p] = {true, v}; commit(w.name + " " + k); }
+        }
+        else if (c == "newstyle") {  // newstyle 위젯 스타일이름
+            char n[64] = "", s[64] = ""; sscanf(a.c_str(), "%63s %63s", n, s);
+            for (auto& w : curScreen().widgets) if (w.name == n) {
+                SharedStyle ss; ss.name = s;
+                for (int st = 0; st < ST_COUNT; st++) for (int p = 0; p < SP_COUNT; p++) ss.v[st][p] = w.style[st][p];
+                g.doc.styles.push_back(ss); w.styleName = s; commit("스타일 " + ss.name);
+            }
+        }
+        else if (c == "link" || c == "pushstyle" || c == "revertstyle") {   // link 위젯 스타일 / pushstyle 위젯 / revertstyle 위젯
+            char n[64] = "", s[64] = ""; sscanf(a.c_str(), "%63s %63s", n, s);
+            for (auto& w : curScreen().widgets) if (w.name == n) {
+                if (c == "link") linkStyle(g.doc, w, s);
+                if (c == "pushstyle") pushStyle(g.doc, w);
+                if (c == "revertstyle") revertToStyle(g.doc, w);
+                commit(c + " " + w.name);
+            }
+        }
+        else if (c == "addcolor") {  // addcolor 이름 RRGGBB
+            char n[64] = ""; unsigned v = 0; sscanf(a.c_str(), "%63s %x", n, &v);
+            g.doc.colors.push_back({n, (int)v}); commit(std::string("색 ") + n);
+        }
+        else if (c == "setcolor") {  // setcolor 이름 RRGGBB: 팔레트 색을 바꾸면 쓰던 곳도
+            char n[64] = ""; unsigned v = 0; sscanf(a.c_str(), "%63s %x", n, &v);
+            for (auto& pc : g.doc.colors) if (pc.name == n) {
+                for (int* s : colorSlots(g.doc, pc.rgb)) *s = (int)v;
+                pc.rgb = (int)v; commit(std::string("색 ") + n);
+            }
+        }
         else if (c == "addstandard") addStandardSheet(atoi(a.c_str()));
         else if (c == "openstd") g.openStd = true;
         else if (c == "openabout") g.openAbout = true;

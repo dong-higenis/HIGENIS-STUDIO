@@ -1,0 +1,53 @@
+# 공유 스타일과 색 팔레트
+wait 5
+
+# 지금 모양으로 새 스타일, 다른 위젯에 연결
+setst btn_start radius 12
+newstyle btn_start main_btn
+link btn_schedule main_btn
+wait 3
+expect styles main_btn:2
+expect style:btn_schedule main_btn
+expect diffs:btn_start 0
+expect diffs:btn_schedule 0
+expect st.radius:btn_schedule 12
+
+# 고치면 '고침'으로 세고, 반영하면 같은 스타일 위젯이 따라온다
+setst btn_start radius 20
+wait 3
+expect diffs:btn_start 1
+pushstyle btn_start
+wait 3
+expect diffs:btn_start 0
+expect st.radius:btn_schedule 20
+
+# 직접 고친 속성은 반영해도 지킨다
+setst btn_schedule radius 4
+setst btn_start radius 30
+pushstyle btn_start
+wait 3
+expect st.radius:btn_schedule 4
+expect diffs:btn_schedule 1
+revertstyle btn_schedule
+wait 3
+expect st.radius:btn_schedule 30
+expect diffs:btn_schedule 0
+
+# 팔레트 색을 바꾸면 그 색을 쓰던 곳이 함께 바뀐다
+expect primary 2196F3
+addcolor accent 2196F3
+setst btn_start bg_color 2201331
+setcolor accent FF5722
+wait 3
+expect primary FF5722
+expect st.bg_color:btn_start 16733986
+
+# 저장하고 다시 열어도 그대로
+save @tmp_styles.hg
+load @tmp_styles.hg
+wait 4
+expect styles main_btn:2
+expect style:btn_start main_btn
+expect diffs:btn_schedule 0
+expect primary FF5722
+quit

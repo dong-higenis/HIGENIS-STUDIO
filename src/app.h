@@ -140,6 +140,7 @@ struct Widget {
     std::vector<EventBind> events;
     std::vector<Motion> motions;
     std::string bind;                 // 값을 묶은 변수 이름(비면 없음)
+    std::string styleName;            // 연결한 공유 스타일(비면 없음). 값은 style에 그대로 들어 있다
 };
 
 struct Screen {
@@ -156,6 +157,10 @@ struct FontAsset;                     // fontface.h
 
 // 변수: 내보낸 코드에서는 lv_subject_t. 위젯에 묶으면 값이 함께 바뀐다
 struct Var { std::string name; int init = 0, minv = 0, maxv = 100; };
+// 공유 스타일: 여러 위젯이 같은 모양을 쓴다. 위젯에는 값이 복사되어 있고, 스타일을 고치면 같은 값이던 곳만 따라 바뀐다
+struct SharedStyle { std::string name; StyleVal v[ST_COUNT][SP_COUNT]; };
+// 팔레트: 이름 붙인 색. 내보낸 코드에서는 UI_COLOR_이름
+struct NamedColor { std::string name; int rgb = 0; };
 
 // 도면에 담은 그림. 원본 파일을 그대로 품는다
 struct ImageAsset {
@@ -194,6 +199,8 @@ struct Document {
     std::vector<Screen> screens;
     int nextId = 1;
     std::vector<Var> vars;
+    std::vector<SharedStyle> styles;
+    std::vector<NamedColor> colors;
     std::vector<int> guidesV, guidesH;   // 자에서 끌어낸 안내선(장치 px): 세로선의 x, 가로선의 y
 };
 
@@ -215,6 +222,16 @@ void deleteWidget(Screen& s, int id);
 int  duplicateWidget(Document& d, Screen& s, int id);
 void renameSheetRefs(Document& d, const std::string& from, const std::string& to);
 const Var* findVar(const Document& d, const std::string& name);
+SharedStyle* findStyle(Document& d, const std::string& name);
+const SharedStyle* findStyle(const Document& d, const std::string& name);
+int  styleDiffs(const Document& d, const Widget& w);            // 연결한 스타일과 다른 속성 수(-1: 연결 없음)
+void linkStyle(Document& d, Widget& w, const std::string& name);  // 위젯 모양을 스타일과 똑같이 하고 연결
+void revertToStyle(const Document& d, Widget& w);                // 위젯을 스타일과 똑같이
+int  pushStyle(Document& d, const Widget& w);                    // 위젯 모양을 스타일로, 같은 스타일 위젯에 퍼뜨린다(바뀐 위젯 수)
+int  styleUsers(const Document& d, const std::string& name);
+void renameStyleRefs(Document& d, const std::string& from, const std::string& to);
+const NamedColor* paletteOf(const Document& d, int rgb);        // 이 색에 붙인 이름
+std::vector<int*> colorSlots(Document& d, int rgb);              // 이 색을 쓰는 모든 자리(팔레트 색을 바꾸면 함께)
 void renameVarRefs(Document& d, const std::string& from, const std::string& to);
 bool bindable(WType t);              // 변수에 묶을 수 있는 형식
 std::string bindFormat(const Widget& w);   // 라벨: 값을 넣을 틀("%d" 하나)   // 시트 이름이 바뀌면 이동 대상도

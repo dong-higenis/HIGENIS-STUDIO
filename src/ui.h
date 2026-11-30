@@ -135,6 +135,9 @@ struct App {
 
     // 캡처(자체 점검용)
     bool fakeAlt = false;
+
+    // 패널 폭(배율 1 기준). 경계선을 끌어 바꾸고, 두 번 누르면 처음 폭
+    float leftW = 260.f, rightW = 328.f;
 };
 extern App g;
 inline float px(float v) { return v * g.S; }

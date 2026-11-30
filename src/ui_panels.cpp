@@ -4088,6 +4088,30 @@ void drawModals() {
 }
 
 // ───────────────────────── 프레임 ─────────────────────────
+static constexpr float kLeftMin = 200.f, kLeftMax = 480.f, kRightMin = 280.f, kRightMax = 640.f;
+
+// 패널 경계선 손잡이: 끌면 폭이 바뀌고 두 번 누르면 처음 폭. sign: 오른쪽으로 끌 때 폭이 느는 쪽이 +1
+// 패널과 도면 위에 얹은 작은 창이라 어느 쪽이 그 자리를 그려도 먼저 잡힌다. 반환: 손잡이에 올렸거나 끄는 중
+static bool panelSplitter(const char* id, float x, float y0, float y1, float* w, float sign, float wmin, float wmax, float wdef) {
+    static float w0 = 0, mx0 = 0;
+    const float a = x - (sign > 0 ? px(2) : px(5)), hw = px(7);
+    ImGui::SetCursorScreenPos(ImVec2(a, y0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::BeginChild(id, ImVec2(hw, y1 - y0), ImGuiChildFlags_None,
+                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
+    ImGui::InvisibleButton("##grip", ImVec2(hw, y1 - y0));
+    const bool hv = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
+    const float mx = ImGui::GetIO().MousePos.x;
+    if (ImGui::IsItemActivated()) { w0 = *w; mx0 = mx; }
+    if (act) *w = std::clamp(w0 + sign * (mx - mx0) / g.S, wmin, std::max(wmin, wmax));
+    if (hv && ImGui::IsMouseDoubleClicked(0)) *w = std::clamp(wdef, wmin, std::max(wmin, wmax));
+    if (hv || act) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    if (hv && !act) tooltip("끌어서 폭 바꾸기 · 두 번 누르면 처음 폭");
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    return hv || act;
+}
+
 bool uiWantsAnimation() {
     return g.now - g.selAnimT < 0.4 || fabsf(g.zoom - g.zoomTarget) > 1e-4f || g.now - g.stampT < 0.5 ||
            g.now - g.toastT < 2.7 || g.now - g.flashSheetT < 0.7 || g.drag != Drag::None || g.now - g.revAnimT < 0.6 ||
@@ -4120,7 +4144,17 @@ void uiFrame() {
     pushFont(F.ui, 15);
     shortcuts();
     const float W = vp->Size.x, H = vp->Size.y;
-    const float topH = px(48), stH = px(30), leftW = px(260), rightW = px(328);
+    const float topH = px(48), stH = px(30);
+    // 창이 좁아져도 도면이 가려지지 않게: 패널을 먼저 줄인다
+    const float minCanvas = 320.f;
+    g.leftW = std::clamp(g.leftW, kLeftMin, kLeftMax);
+    g.rightW = std::clamp(g.rightW, kRightMin, kRightMax);
+    const float room = W / g.S - minCanvas;
+    if (g.leftW + g.rightW > room) {
+        g.rightW = std::max(kRightMin, room - g.leftW);
+        g.leftW = std::max(kLeftMin, room - g.rightW);
+    }
+    const float leftW = floorf(px(g.leftW)), rightW = floorf(px(g.rightW));
     ImVec2 o = vp->Pos;
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
@@ -4144,8 +4178,10 @@ void uiFrame() {
         drawStatus(o + ImVec2(0, H - stH), ImVec2(W, stH));
     }
     if ((g.live || g.nameEdit || g.sheetEdit >= 0) && !ImGui::IsAnyItemActive() && GImGui->OpenPopupStack.Size == 0) flushLive();
-    vline(dl, o.x + leftW - 1, o.y + topH, o.y + H - stH, col::ink);
-    vline(dl, o.x + W - rightW, o.y + topH, o.y + H - stH, col::ink);
+    const bool hotL = panelSplitter("##splitL", o.x + leftW - 1, o.y + topH, o.y + H - stH, &g.leftW, +1.f, kLeftMin, std::min(kLeftMax, W / g.S - minCanvas - g.rightW), 260.f);
+    const bool hotR = panelSplitter("##splitR", o.x + W - rightW, o.y + topH, o.y + H - stH, &g.rightW, -1.f, kRightMin, std::min(kRightMax, W / g.S - minCanvas - g.leftW), 328.f);
+    vline(dl, o.x + leftW - 1, o.y + topH, o.y + H - stH, col::ink, hotL ? 3.f : 1.f);
+    vline(dl, o.x + W - rightW, o.y + topH, o.y + H - stH, col::ink, hotR ? 3.f : 1.f);
     drawModals();
     ImGui::PopFont();
     ImGui::End();

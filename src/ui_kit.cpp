@@ -359,7 +359,9 @@ void tooltip(const char* text, const char* shortcut) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(8), px(5)));
     ImGui::BeginTooltip();
     pushFont(F.ui, 14);
+    ImGui::PushTextWrapPos(px(360));   // 긴 설명은 접어서
     ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
     if (shortcut) {
         ImGui::SameLine();
         pushFont(F.mono, 12);
@@ -372,25 +374,51 @@ void tooltip(const char* text, const char* shortcut) {
 }
 
 // 섹션 머리: "01 치수" 가는 한글, 넓은 자간, 흑연 실선
-void sectionHeader(const char* num, const char* title, const char* aside) {
+// fold: 머리를 누르면 접고 편다. 접힌 섹션은 숨은선(점선)으로 그린다. 반환: 펼쳐져 있는가
+static ImGuiStorage s_folded;   // 창 + 섹션 → 접힘 (프로그램을 켜 둔 동안)
+bool sectionHeader(const char* num, const char* title, const char* aside, bool fold, const char* tip) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 p = ImGui::GetCursorScreenPos();
     float w = ImGui::GetContentRegionAvail().x;
     float h = px(28);
     const float base = p.y + px(20);   // 공통 글줄
+    bool open = true, hv = false;
+    if (fold) {
+        const ImGuiID key = ImHashStr(title, 0, ImHashStr(num ? num : "", 0, ImGui::GetCurrentWindow()->ID));
+        open = !s_folded.GetBool(key, false);
+        ImGui::PushID(title);
+        ImGui::SetNextItemAllowOverlap();   // 머리 위에 놓인 링크(스타일 연결 등)가 먼저 눌린다
+        if (ImGui::InvisibleButton("##fold", ImVec2(w, open ? h + px(6) : h))) { open = !open; s_folded.SetBool(key, !open); }
+        hv = ImGui::IsItemHovered();
+        if (tip) tooltip(tip);
+        ImGui::PopID();
+        if (hv) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            dl->AddRectFilled(p, p + ImVec2(w, h), alpha(col::hover, 0.7f));
+        }
+    }
     float nx = p.x;
     if (num && *num) {
         textAt(dl, F.mono, 11, ImVec2(nx, base - px(11.5f)), col::red, num);
         nx += textW(F.mono, 11, num) + px(9);
     }
-    textAt(dl, F.med, 15, ImVec2(nx, base - px(15.5f)), col::ink, title, 1.6f);
+    textAt(dl, F.med, 15, ImVec2(nx, base - px(15.5f)), open ? col::ink : col::ink2, title, 1.6f);
+    if (fold) {   // 펼침 ▾ / 접힘 ▸
+        ImVec2 c(nx + textW(F.med, 15, title, 1.6f) + px(9), base - px(6.5f));
+        const ImU32 cc = hv ? col::ink : col::ink3;
+        const float a = px(3.5f), b = px(2.f);
+        if (open) dl->AddTriangleFilled(c + ImVec2(-a, -b), c + ImVec2(a, -b), c + ImVec2(0, a - b + px(1)), cc);
+        else dl->AddTriangleFilled(c + ImVec2(-b, -a), c + ImVec2(-b, a), c + ImVec2(a - b + px(1), 0), cc);
+    }
     if (aside) {
         float aw = textW(F.ui, 14, aside);
         textAt(dl, F.ui, 14, ImVec2(p.x + w - aw, base - px(14)), col::ink3, aside);
     }
     float ly = floorf(p.y + h) - 0.5f;
-    dl->AddLine(ImVec2(p.x, ly), ImVec2(p.x + w, ly), col::ink);
-    ImGui::Dummy(ImVec2(w, h + px(6)));
+    if (open) dl->AddLine(ImVec2(p.x, ly), ImVec2(p.x + w, ly), col::ink);
+    else dashLine(dl, ImVec2(p.x, ly), ImVec2(p.x + w, ly), hv ? col::ink : col::ink2, px(6), px(3));
+    if (!fold) ImGui::Dummy(ImVec2(w, h + px(6)));
+    return open;
 }
 
 // 필드 이름: 왼쪽 열. mark = 기본값을 덮어쓴 속성(빨간 표시)
@@ -843,6 +871,7 @@ int fieldMultiline(const char* id, std::string* s, float width, float height) {
 }
 
 void endComboField() {
+    ImGui::Unindent(px(8));
     ImGui::PopStyleVar();
     ImGui::EndCombo();
 }
@@ -870,6 +899,9 @@ bool comboField(const char* id, const char* preview, float width) {
     }
     ImGui::PopStyleColor(2);
     ImGui::PopStyleVar(2);
-    if (open) ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(8), px(10)));   // 목록 줄 사이를 넉넉히 (endComboField에서 푼다)
+    if (open) {   // 목록 줄 사이를 넉넉히, 글자는 테두리에서 조금 떨어지게 (endComboField에서 푼다)
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(8), px(10)));
+        ImGui::Indent(px(8));
+    }
     return open;
 }

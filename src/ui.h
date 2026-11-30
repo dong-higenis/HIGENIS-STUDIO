@@ -221,7 +221,7 @@ void  dimV(ImDrawList* dl, float y1, float y2, float x, float extFrom, const cha
 void  revisionCloud(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 c, float r, float th);
 void  stamp(ImDrawList* dl, ImVec2 center, float r, const char* top, const char* bottom, float angle, float a);
 
-void  sectionHeader(const char* num, const char* title, const char* aside = nullptr);
+bool  sectionHeader(const char* num, const char* title, const char* aside = nullptr, bool fold = true, const char* tip = nullptr);   // 펼쳐져 있으면 true. tip: 머리에 올리면 보이는 한 줄
 void  fieldLabel(const char* label, bool mark = false);
 int   scrubInt(const char* id, const char* label, int* v, int vmin, int vmax, float width, bool dim = false);
 bool  lineButton(const char* label, ImVec2 size, int kind = 0, const char* hint = nullptr);

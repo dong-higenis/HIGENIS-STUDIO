@@ -164,27 +164,27 @@ void drawSimLeft(ImVec2 p, ImVec2 sz) {
     char b[96];
 
     snprintf(b, sizeof b, "%d장", (int)g.doc.screens.size());
-    sectionHeader("01", "시트", b);
-    for (int i = 0; i < (int)g.doc.screens.size(); i++) {
-        ImGui::PushID(i);
-        const ImVec2 rp = ImGui::GetCursorScreenPos();
-        const float h = px(28);
-        if (ImGui::InvisibleButton("##sheet", ImVec2(W, h))) jump(i);
-        const bool hv = ImGui::IsItemHovered(), on = i == lvhost::simScreen();
-        if (hv) { dl->AddRectFilled(rp, rp + ImVec2(W, h), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
-        snprintf(b, sizeof b, "%02d", i + 1);
-        textAt(dl, F.mono, 11, rp + ImVec2(px(2), px(8)), on ? col::red : col::ink3, b);
-        textAt(dl, on ? F.med : F.ui, 15, rp + ImVec2(px(26), px(5)), on ? col::red : col::ink, ellipsize(F.ui, 15, g.doc.screens[i].name, W - px(60)).c_str());
-        if (on) textAt(dl, F.ui, 14, ImVec2(rp.x + W - textW(F.ui, 14, "지금"), rp.y + px(6)), col::red, "지금");
-        hline(dl, rp.x, rp.x + W, rp.y + h - 1, on ? col::red : col::hair);
-        tooltip("이 시트를 처음 상태로 띄우기");
-        ImGui::PopID();
+    if (sectionHeader("01", "시트", b)) {
+        for (int i = 0; i < (int)g.doc.screens.size(); i++) {
+            ImGui::PushID(i);
+            const ImVec2 rp = ImGui::GetCursorScreenPos();
+            const float h = px(28);
+            if (ImGui::InvisibleButton("##sheet", ImVec2(W, h))) jump(i);
+            const bool hv = ImGui::IsItemHovered(), on = i == lvhost::simScreen();
+            if (hv) { dl->AddRectFilled(rp, rp + ImVec2(W, h), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
+            snprintf(b, sizeof b, "%02d", i + 1);
+            textAt(dl, F.mono, 11, rp + ImVec2(px(2), px(8)), on ? col::red : col::ink3, b);
+            textAt(dl, on ? F.med : F.ui, 15, rp + ImVec2(px(26), px(5)), on ? col::red : col::ink, ellipsize(F.ui, 15, g.doc.screens[i].name, W - px(60)).c_str());
+            if (on) textAt(dl, F.ui, 14, ImVec2(rp.x + W - textW(F.ui, 14, "지금"), rp.y + px(6)), col::red, "지금");
+            hline(dl, rp.x, rp.x + W, rp.y + h - 1, on ? col::red : col::hair);
+            tooltip("이 시트를 처음 상태로 띄우기");
+            ImGui::PopID();
+        }
+        gap(8);
+        if (lineButton("이 시트 처음부터", ImVec2(W, px(32)), 0, "Ctrl R")) jump(lvhost::simScreen());
     }
-    gap(8);
-    if (lineButton("이 시트 처음부터", ImVec2(W, px(32)), 0, "Ctrl R")) jump(lvhost::simScreen());
     gap(22);
 
-    sectionHeader("02", "보기");
     auto row = [&](const char* label, const char* id, bool* v, const char* tip) {
         const ImVec2 rp = ImGui::GetCursorScreenPos();
         textAt(dl, F.ui, 15, rp + ImVec2(0, px(4)), col::ink, label);
@@ -194,20 +194,23 @@ void drawSimLeft(ImVec2 p, ImVec2 sz) {
         ImGui::SetCursorScreenPos(rp + ImVec2(0, px(30)));
         return r;
     };
-    if (row("느리게 (¼)", "##slow", &g.simSlow, "애니메이션을 네 배 느리게")) lvhost::simSpeed(g.simSlow ? 0.25f : 1.f);
-    row("손가락 자국", "##touch", &g.simTouch, "누르는 동안 손끝이 덮는 자리");
-    row("장치 픽셀", "##px", &g.pixelView, "장치에 찍힐 픽셀을 그대로 키워 보기");
+    if (sectionHeader("02", "보기")) {
+        if (row("느리게 (¼)", "##slow", &g.simSlow, "애니메이션을 네 배 느리게")) lvhost::simSpeed(g.simSlow ? 0.25f : 1.f);
+        row("손가락 자국", "##touch", &g.simTouch, "누르는 동안 손끝이 덮는 자리");
+        row("장치 픽셀", "##px", &g.pixelView, "장치에 찍힐 픽셀을 그대로 키워 보기");
+    }
     gap(18);
 
-    sectionHeader("03", "단축키");
-    const char* keys[][2] = {{"누르기", "버튼·스위치·목록"}, {"끌기", "슬라이더·스크롤"}, {"키보드", "입력창을 누른 뒤"}, {"휠", "확대·축소"},
-                             {"Space+끌기", "시트 옮기기"}, {"Ctrl+Tab", "다음 시트"}, {"Esc", "도면으로"}};
-    for (auto& k : keys) {
-        const ImVec2 rp = ImGui::GetCursorScreenPos();
-        textAt(dl, F.mono, 12, rp + ImVec2(0, px(5)), col::ink, k[0]);
-        textAt(dl, F.ui, 14, rp + ImVec2(W - textW(F.ui, 14, k[1]), px(3)), col::ink2, k[1]);
-        ImGui::Dummy(ImVec2(W, px(26)));
-        hline(dl, rp.x, rp.x + W, rp.y + px(26) - 1, col::hair);
+    if (sectionHeader("03", "단축키")) {
+        const char* keys[][2] = {{"누르기", "버튼·스위치·목록"}, {"끌기", "슬라이더·스크롤"}, {"키보드", "입력창을 누른 뒤"}, {"휠", "확대·축소"},
+                                 {"Space+끌기", "시트 옮기기"}, {"Ctrl+Tab", "다음 시트"}, {"Esc", "도면으로"}};
+        for (auto& k : keys) {
+            const ImVec2 rp = ImGui::GetCursorScreenPos();
+            textAt(dl, F.mono, 12, rp + ImVec2(0, px(5)), col::ink, k[0]);
+            textAt(dl, F.ui, 14, rp + ImVec2(W - textW(F.ui, 14, k[1]), px(3)), col::ink2, k[1]);
+            ImGui::Dummy(ImVec2(W, px(26)));
+            hline(dl, rp.x, rp.x + W, rp.y + px(26) - 1, col::hair);
+        }
     }
     ImGui::EndChild();
 }
@@ -221,7 +224,7 @@ void drawSimRight(ImVec2 p, ImVec2 sz) {
     auto& log = lvhost::simLog();
     char b[160];
     snprintf(b, sizeof b, "%d건", (int)log.size());
-    sectionHeader("04", "기록", b);
+    sectionHeader("04", "기록", b, false);
     if (log.empty()) {
         const ImVec2 rp = ImGui::GetCursorScreenPos();
         textAt(dl, F.ui, 15, rp + ImVec2(0, px(6)), col::ink, "화면을 눌러 보세요.");

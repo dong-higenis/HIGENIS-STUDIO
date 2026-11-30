@@ -848,6 +848,8 @@ static void drawCutout(ImDrawList* dl, WType t, ImVec2 c, ImU32 line, ImU32 hole
     }
 }
 
+static void gap(float h) { ImGui::Dummy(ImVec2(1, px(h))); }
+
 void drawLeft(ImVec2 p, ImVec2 sz) {
     ImGui::SetCursorScreenPos(p);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(16), px(14)));
@@ -856,8 +858,8 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     Screen& s = curScreen();
 
-    sectionHeader("01", "위젯", g.armed >= 0 ? "그리기 도구 · Esc" : "끌어 놓기");
-    {
+    if (!sectionHeader("01", "위젯", g.armed >= 0 ? "그리기 도구 · Esc" : "끌어 놓기")) gap(10);
+    else {
         ImVec2 pp = ImGui::GetCursorScreenPos();
         float W = ImGui::GetContentRegionAvail().x;
         const int cols = 3;
@@ -912,9 +914,8 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
 
     char cnt[32];
     snprintf(cnt, sizeof cnt, "%d개", (int)s.widgets.size());
-    sectionHeader("02", "부품표", cnt);
-    ImGui::BeginChild("##bom", ImVec2(0, 0), 0, 0);
-    {
+    if (sectionHeader("02", "부품표", cnt)) {
+        ImGui::BeginChild("##bom", ImVec2(0, 0), 0, 0);
         ImDrawList* bl = ImGui::GetWindowDrawList();
         const float rowH = px(26), indent = px(14);
         float RW = ImGui::GetContentRegionAvail().x;
@@ -1057,8 +1058,8 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
             if (moveSubtree(s, pendingId, pendingTarget, pendingMode))
                 commit(n + (pendingMode == 2 ? " 넣기" : " 순서 변경"));
         }
+        ImGui::EndChild();
     }
-    ImGui::EndChild();
     ImGui::EndChild();
 
     // 템플릿을 끄는 중: 커서 옆 꼬리표
@@ -1074,7 +1075,6 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
 }
 
 // ───────────────────────── 오른쪽: 속성 ─────────────────────────
-static void gap(float h) { ImGui::Dummy(ImVec2(1, px(h))); }
 
 static void noteText(const char* t) {
     pushFont(F.ui, 14);
@@ -1171,7 +1171,7 @@ static void drawMotions(Widget& w, float W) {
                     commit(w.name + " 움직임 " + ci.ko);
                 }
             }
-            ImGui::EndCombo();
+            endComboField();
         }
         ImGui::PopFont();
         ImGui::SameLine(0, px(4));
@@ -1200,7 +1200,7 @@ static void drawMotions(Widget& w, float W) {
             if (comboField("##ease", motionEaseKo(m.ease), iw - px(38))) {
                 for (int e = 0; e < ME_COUNT; e++)
                     if (ImGui::Selectable(motionEaseKo(e), e == m.ease) && e != m.ease) { m.ease = e; commit(w.name + " 움직임 " + motionEaseKo(e)); }
-                ImGui::EndCombo();
+                endComboField();
             }
             ImGui::PopFont();
         }
@@ -1234,10 +1234,6 @@ static void drawMotions(Widget& w, float W) {
         nm.delay = w.motions.empty() ? 0 : end + 1500;   // 두 번째부터는 잠시 머물렀다가 나간다
         w.motions.push_back(nm);
         commit(w.name + " 움직임 추가");
-    }
-    if (!w.motions.empty()) {
-        gap(4);
-        noteText("도면에는 움직임 없이 놓인 모습이 그려집니다. 시트의 움직임 표에서 눈금을 끌면 그 순간을, 시뮬레이터(F5)에서는 움직이는 모습을 봅니다(Ctrl+R 처음부터).");
     }
 }
 
@@ -1324,7 +1320,7 @@ static void drawMotionChart(Screen& s, float W) {
         textAt(dl, F.ui, 14, ImGui::GetCursorScreenPos() + ImVec2(0, px(2)), col::red, b);
         ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(textW(F.ui, 14, b) + px(10), 0));
         if (textLink("놓인 모습으로", col::ink2)) { g.motionT = -1; g.needsBuild = true; }
-    } else noteText("눈금 줄을 끌면 그 순간의 모습이 도면에 그려집니다.");
+    }
 }
 
 // 라벨의 긴 글 처리와 글자 꾸밈
@@ -1769,8 +1765,7 @@ static void drawStylesSection(float W) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     char b[64];
     snprintf(b, sizeof b, "%d개", (int)d.styles.size());
-    sectionHeader("04", "공유 스타일", d.styles.empty() ? nullptr : b);
-    if (d.styles.empty()) noteText("위젯의 스타일 머리에서 '지금 모양으로 새 스타일'을 고르면 여기에 생깁니다. 스타일을 고쳐 반영하면 같은 스타일 위젯이 함께 바뀝니다.");
+    if (!sectionHeader("04", "공유 스타일", d.styles.empty() ? "없음" : b, true, "여러 위젯이 함께 쓰는 모양. 위젯의 스타일 머리에서 만듭니다.")) return;
     int remove = -1;
     for (int i = 0; i < (int)d.styles.size(); i++) {
         SharedStyle& s = d.styles[i];
@@ -1820,8 +1815,7 @@ static void drawPaletteSection(float W) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     char b[64];
     snprintf(b, sizeof b, "%d색", (int)d.colors.size());
-    sectionHeader("05", "색", d.colors.empty() ? nullptr : b);
-    if (d.colors.empty()) noteText("색에 이름을 붙이면 색 고르기 창에 나오고, 내보낸 코드에서는 UI_COLOR_이름이 됩니다. 여기서 색을 바꾸면 그 색을 쓰는 곳이 모두 바뀝니다.");
+    if (!sectionHeader("05", "색", d.colors.empty() ? "없음" : b, true, "이름 붙인 색. 바꾸면 쓰는 곳이 모두 바뀝니다 (UI_COLOR_이름).")) return;
     static std::vector<int*> slots;
     static int slotsFor = -1;
     int remove = -1;
@@ -1902,9 +1896,8 @@ static void drawLangSection(float W) {
     Document& d = g.doc;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     char b[96];
-    sectionHeader("06", "언어", d.langs.size() > 1 ? (std::to_string(d.langs.size()) + "개").c_str() : nullptr);
+    if (!sectionHeader("06", "언어", d.langs.size() > 1 ? (std::to_string(d.langs.size()) + "개").c_str() : "한 가지", true, "위젯 글자의 번역. 장치에서 ui_set_language()로 바꿉니다.")) return;
     if (d.langs.size() < 2) {
-        noteText("언어를 더하면 위젯 글자마다 번역을 적을 수 있고, 내보낸 코드에서 ui_set_language()로 바꿉니다.");
         if (textLink("+ 언어 추가")) {
             d.langs = {"ko", "en"};
             commit("언어 ko, en");
@@ -1994,7 +1987,7 @@ static void drawTranslations(ImGuiViewport* vp) {
         Document& d = g.doc;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         pushFont(F.ui, 15);
-        sectionHeader("", "번역 표", "비운 칸은 첫 언어 글자를 씁니다");
+        sectionHeader("", "번역 표", "비운 칸은 첫 언어 글자를 씁니다", false);
         const float W = ImGui::GetContentRegionAvail().x;
         const float nameW = px(190);
         const int L = (int)d.langs.size();
@@ -2138,8 +2131,8 @@ static void drawCompSection(float W) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     char b[64];
     snprintf(b, sizeof b, "%d개", (int)d.comps.size());
-    sectionHeader("07", "컴포넌트", d.comps.empty() ? nullptr : b);
-    if (d.comps.empty()) { noteText("위젯을 오른쪽 클릭해 '컴포넌트로 만들기'를 고르면 여기에 생깁니다. 여러 곳에 넣고, 한 곳을 고쳐 반영하면 나머지가 따라옵니다."); return; }
+    if (!sectionHeader("07", "컴포넌트", d.comps.empty() ? "없음" : b, true, "다시 쓰는 위젯 묶음. 위젯을 오른쪽 클릭해 만듭니다.")) return;
+    if (d.comps.empty()) return;
     int remove = -1, insert = -1;
     for (int i = 0; i < (int)d.comps.size(); i++) {
         Screen& c = d.comps[i];
@@ -2203,8 +2196,7 @@ static void drawVarsSection(float W) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     char b[64];
     snprintf(b, sizeof b, "%d개", (int)d.vars.size());
-    sectionHeader("03", "변수", d.vars.empty() ? nullptr : b);
-    if (d.vars.empty()) noteText("위젯의 값과 묶어 두면 함께 바뀝니다. 버튼의 동작으로 값을 바꿀 수도 있습니다. 내보낸 코드에서는 lv_subject_t입니다.");
+    if (!sectionHeader("03", "변수", d.vars.empty() ? "없음" : b, true, "여러 위젯이 함께 쓰는 값 (lv_subject_t).")) return;
     int remove = -1;
     for (int i = 0; i < (int)d.vars.size(); i++) {
         Var& v = d.vars[i];
@@ -2299,15 +2291,13 @@ static void drawMultiProps() {
         textAt(dl, F.med, 24, ImGui::GetCursorScreenPos(), col::ink, b);
         gap(40);
     }
-    sectionHeader("01", "정렬", selectionRoots().size() == 1 ? "부모 기준" : "선택 기준");
-    alignBar(AO_LEFT, AO_BOTTOM, W);
-    gap(6);
-    alignBar(AO_DIST_H, AO_SAME_H, W);
-    gap(6);
-    noteText("크기 맞추기는 굵은 테두리의 위젯이 기준입니다. Shift+클릭으로 기준을 바꿀 수 있습니다.");
+    if (sectionHeader("01", "정렬", selectionRoots().size() == 1 ? "부모 기준" : "선택 기준", true, "크기 맞추기는 굵은 테두리의 위젯이 기준 (Shift+클릭으로 바꿈)")) {
+        alignBar(AO_LEFT, AO_BOTTOM, W);
+        gap(6);
+        alignBar(AO_DIST_H, AO_SAME_H, W);
+    }
     gap(14);
-    sectionHeader("02", "고른 위젯");
-    {
+    if (sectionHeader("02", "고른 위젯")) {
         const Screen& s = curScreen();
         for (int id : ids) {
             const Widget* w = findWidget(s, id);
@@ -2332,7 +2322,7 @@ static void drawMultiProps() {
         gap(10);
         fieldLabel("공유 스타일");
         pushFont(F.ui, 15);
-        if (comboField("##mstyle", "한꺼번에 연결…", W)) {
+        if (comboField("##mstyle", "한꺼번에 연결…", ImGui::GetContentRegionAvail().x)) {
             for (auto& st : g.doc.styles)
                 if (ImGui::Selectable(st.name.c_str())) {
                     for (int id : ids) if (Widget* w = findWidget(curScreen(), id)) linkStyle(g.doc, *w, st.name);
@@ -2405,8 +2395,7 @@ static void drawWidgetProps(Widget& w) {
 
     // 01 치수
     snprintf(b, sizeof b, "%s 기준", alignKo(w.align));
-    sectionHeader("01", "치수", b);
-    {
+    if (sectionHeader("01", "치수", b)) {
         const Rect* r = nullptr;
         auto it = lvhost::coords().find(w.id);
         if (it != lvhost::coords().end()) r = &it->second;
@@ -2463,8 +2452,7 @@ static void drawWidgetProps(Widget& w) {
     gap(14);
 
     // 02 사양
-    sectionHeader("02", "설정", ti.key);
-    {
+    if (sectionHeader("02", "설정", ti.key)) {
         auto textRow = [&](const char* label, std::string* v, const char* note, bool focus, bool sym = false) {
             fieldLabel(label);
             if (focus && g.focusName == w.id) { ImGui::SetKeyboardFocusHere(); g.focusName = 0; }
@@ -2536,7 +2524,7 @@ static void drawWidgetProps(Widget& w) {
             auto pick = [&](const char* label, const char* id, const char* const* items, int n, int* v) {
                 fieldLabel(label, *v != 0);
                 pushFont(F.ui, 15);
-                if (comboField(id, items[std::clamp(*v, 0, n - 1)], W)) {
+                if (comboField(id, items[std::clamp(*v, 0, n - 1)], ImGui::GetContentRegionAvail().x)) {
                     for (int i = 0; i < n; i++)
                         if (ImGui::Selectable(items[i], i == *v) && i != *v) { *v = i; commit(w.name + " " + label + " " + items[i]); }
                     endComboField();
@@ -2548,26 +2536,25 @@ static void drawWidgetProps(Widget& w) {
                 pick(flexRow(w.x2.flex) ? "가로 정렬" : "세로 정렬", "##fmain", mains, 6, &w.x2.flexMain);
                 pick(flexRow(w.x2.flex) ? "세로 정렬" : "가로 정렬", "##fcross", crosses, 3, &w.x2.flexCross);
                 handleField(scrubInt("##fgap", "간격", &w.x2.flexGap, 0, 400, W), w.name + " 배치 간격");
-                noteText("안의 위젯은 순서대로 놓입니다. 도면이나 부품표에서 끌면 순서가 바뀝니다.");
             }
             break;
         }
         default: noteText("이 형식은 고유 속성이 없습니다."); break;
         }
         if (g.lang > 0 && trSource(w)) {
-            snprintf(b, sizeof b, "%s 번역을 고치는 중입니다. 비워 두면 %s 글자를 씁니다.", g.doc.langs[g.lang].c_str(), g.doc.langs[0].c_str());
+            snprintf(b, sizeof b, "%s 번역 편집 중", g.doc.langs[g.lang].c_str());
             noteText(b);
         }
         boolRow("숨김", &w.hidden);
         if (flexParentOf(s, w)) {   // 배치 안: 남는 자리를 나눠 갖기
             handleField(scrubInt("##grow", "늘리기", &w.x2.grow, 0, 20, W), w.name + " 늘리기");
-            if (!w.x2.grow) noteText("늘리기를 1 이상으로 하면 남는 자리를 그 몫만큼 차지합니다.");
+            tooltip("남는 자리를 이 비율로 나눠 갖습니다 (0: 안 늘림)");
         }
         if (bindable(w.type)) {
             fieldLabel("변수", !w.bind.empty());
             pushFont(F.ui, 15);
             const bool ok = findVar(g.doc, w.bind) != nullptr;
-            if (comboField("##bind", w.bind.empty() ? "없음" : w.bind.c_str(), W)) {
+            if (comboField("##bind", w.bind.empty() ? "없음" : w.bind.c_str(), ImGui::GetContentRegionAvail().x)) {
                 if (ImGui::Selectable("없음", w.bind.empty())) { w.bind.clear(); commit(w.name + " 변수 풀기"); }
                 for (auto& v : g.doc.vars)
                     if (ImGui::Selectable(v.name.c_str(), v.name == w.bind)) { w.bind = v.name; commit(w.name + " 변수 " + v.name); }
@@ -2581,29 +2568,21 @@ static void drawWidgetProps(Widget& w) {
             ImGui::PopFont();
             if (!w.bind.empty()) {
                 if (!ok) noteText("이 이름의 변수가 없습니다. 시트 속성의 변수에서 만드세요.");
-                else if (w.type == WType::Label) noteText("글자의 %d 자리에 변수 값이 들어갑니다. 예: 온도 %d°");
-                else noteText("값은 변수를 따르고, 움직이면 변수도 바뀝니다.");
+                else if (w.type == WType::Label) noteText("글자의 %d 자리에 값이 들어갑니다.");
             }
-        }
-        // 한글이 있으면 글꼴에 담긴다는 것을 알려 준다
-        int extra = 0;
-        for (const std::string* t : renderedTexts(w)) extra += fontgen::countExtra(*t);
-        if (extra) {
-            gap(2);
-            snprintf(b, sizeof b, "기본 글꼴에 없는 %d자는 내보낼 때 글꼴에 담깁니다.", extra);
-            noteText(b);
         }
     }
     gap(14);
 
     // 03 스타일
+    bool styleOpen;
     {
         const ImVec2 hp = ImGui::GetCursorScreenPos();
         const float hw = ImGui::GetContentRegionAvail().x;
-        sectionHeader("03", "스타일");
+        styleOpen = sectionHeader("03", "스타일", nullptr, true, "빨간 표시: 테마 값을 덮어쓴 속성");
         drawSharedStyleLink(w, hp, hw);
     }
-    {
+    if (styleOpen) {
         const char* states[ST_COUNT];
         bool marks[ST_COUNT];
         for (int i = 0; i < ST_COUNT; i++) {
@@ -2639,16 +2618,17 @@ static void drawWidgetProps(Widget& w) {
             }
             gap(6);
         }
-        gap(2);
-        noteText(st == ST_DEFAULT ? "빨간 표시는 테마 값을 덮어쓴 속성입니다."
-                                  : "이 상태로 미리 보는 중입니다. 기본 탭으로 돌아가면 평소 모습이 보입니다.");
+        if (st != ST_DEFAULT) {
+            gap(2);
+            snprintf(b, sizeof b, "%s 상태로 미리 보는 중", stateKo(st));
+            noteText(b);
+        }
     }
     gap(14);
 
     // 04 주기 (이벤트)
     snprintf(b, sizeof b, "%d건", (int)w.events.size());
-    sectionHeader("04", "이벤트", b);
-    {
+    if (sectionHeader("04", "이벤트", b)) {
         int remove = -1;
         for (int k = 0; k < (int)w.events.size(); k++) {
             EventBind& e = w.events[k];
@@ -2791,9 +2771,31 @@ static void drawWidgetProps(Widget& w) {
     // 05 움직임
     if (w.motions.empty()) snprintf(b, sizeof b, "없음");
     else snprintf(b, sizeof b, "%d개 · %.1f초", (int)w.motions.size(), [&] { int e = 0; for (auto& m : w.motions) e = std::max(e, motionEnd(m)); return e / 1000.0; }());
-    sectionHeader("05", "움직임", b);
-    drawMotions(w, W);
+    if (sectionHeader("05", "움직임", b, true, "도면에는 멈춘 모습이 그려집니다. 움직임은 시뮬레이터(F5)에서 봅니다.")) drawMotions(w, W);
     gap(24);
+}
+
+// 글꼴에 담는 글자를 사람이 읽는 말로: "한글 25자 · 기호 4자"
+static std::string glyphKinds(const std::vector<uint32_t>& cps) {
+    static const char* names[] = {"한글", "한자", "가나", "라틴", "그리스", "키릴", "기호"};
+    int n[7] = {};
+    for (uint32_t c : cps) {
+        int k = 6;
+        if ((c >= 0xAC00 && c <= 0xD7A3) || (c >= 0x1100 && c <= 0x11FF) || (c >= 0x3130 && c <= 0x318F)) k = 0;
+        else if ((c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF)) k = 1;
+        else if (c >= 0x3040 && c <= 0x30FF) k = 2;
+        else if (c >= 0xC0 && c <= 0x24F && c != 0xD7 && c != 0xF7) k = 3;
+        else if (c >= 0x370 && c <= 0x3FF) k = 4;
+        else if (c >= 0x400 && c <= 0x4FF) k = 5;
+        n[k]++;
+    }
+    std::string out;
+    for (int k = 0; k < 7; k++) {
+        if (!n[k]) continue;
+        if (!out.empty()) out += " · ";
+        out += std::string(names[k]) + " " + std::to_string(n[k]) + "자";
+    }
+    return out;
 }
 
 static void drawSheetProps() {
@@ -2833,126 +2835,135 @@ static void drawSheetProps() {
     }
     gap(16);
 
-    sectionHeader("01", "시트");
-    fieldLabel("배경색", s.bgSet);
-    {
-        int v = s.bgSet ? s.bg : lvhost::styleValue(0, SP_BG_COLOR);
-        int r = colorField("##sbg", &v, s.bgSet, lvhost::styleValue(0, SP_BG_COLOR), ImGui::GetContentRegionAvail().x);
-        if (r == 1 || r == 2) { s.bgSet = true; s.bg = v; }
-        if (r == 3) s.bgSet = false;
-        handleField(r == 3 ? 2 : r, "시트 배경색");
-    }
-    if (d.screens.size() > 1 || !s.next.empty()) {   // 시간이 되면 다음 시트로(소개 화면 등)
-        gap(6);
-        fieldLabel("저절로 넘어가기", !s.next.empty());
-        pushFont(F.ui, 15);
-        if (comboField("##snext", s.next.empty() ? "없음" : s.next.c_str(), W)) {
-            if (ImGui::Selectable("없음", s.next.empty())) { s.next.clear(); commit("저절로 넘어가기 없음"); }
-            for (int si = 0; si < (int)d.screens.size(); si++) {
-                if (si == g.screen) continue;
-                snprintf(b, sizeof b, "%02d  %s", si + 1, d.screens[si].name.c_str());
-                if (ImGui::Selectable(b, d.screens[si].name == s.next)) {
-                    if (s.nextMs <= 0) s.nextMs = std::max(3000, (sheetMotionEnd(s) + 999) / 1000 * 1000 + 500);
-                    s.next = d.screens[si].name;
-                    commit("저절로 넘어가기 → " + s.next);
-                }
-            }
-            ImGui::EndCombo();
+    if (sectionHeader("01", "시트")) {
+        fieldLabel("배경색", s.bgSet);
+        {
+            int v = s.bgSet ? s.bg : lvhost::styleValue(0, SP_BG_COLOR);
+            int r = colorField("##sbg", &v, s.bgSet, lvhost::styleValue(0, SP_BG_COLOR), ImGui::GetContentRegionAvail().x);
+            if (r == 1 || r == 2) { s.bgSet = true; s.bg = v; }
+            if (r == 3) s.bgSet = false;
+            handleField(r == 3 ? 2 : r, "시트 배경색");
         }
-        ImGui::PopFont();
-        if (!s.next.empty()) {
-            if (screenByName(d, s.next) < 0) noteText("이 이름의 시트가 없어 넘어가지 않습니다.");
-            handleField(scrubInt("##snms", "뜬 뒤 ms", &s.nextMs, 100, 600000, W), "저절로 넘어가기 시간");
-            gap(4);
-            const float cw = s.nextAnim == TR_NONE ? W : floorf(W * 0.58f);
+        if (d.screens.size() > 1 || !s.next.empty()) {   // 시간이 되면 다음 시트로(소개 화면 등)
+            gap(6);
+            fieldLabel("자동 전환", !s.next.empty());
+            tooltip("정한 시간이 지나면 다른 시트로 넘어갑니다 (시작 로고 화면 등)");
+            const int ni = screenByName(d, s.next);
+            if (s.next.empty()) snprintf(b, sizeof b, "끔");
+            else if (ni < 0) snprintf(b, sizeof b, "%s (없는 시트)", s.next.c_str());
+            else snprintf(b, sizeof b, "%02d  %s", ni + 1, s.next.c_str());
             pushFont(F.ui, 15);
-            snprintf(b, sizeof b, "전환 %s", transKo(s.nextAnim));
-            if (comboField("##snanim", b, cw)) {
-                for (int a = 0; a < TR_COUNT; a++)
-                    if (ImGui::Selectable(transKo(a), a == s.nextAnim)) { s.nextAnim = a; commit(std::string("저절로 넘어가기 전환 ") + transKo(a)); }
+            if (comboField("##snext", b, ImGui::GetContentRegionAvail().x)) {
+                if (ImGui::Selectable("끔", s.next.empty()) && !s.next.empty()) { s.next.clear(); commit("자동 전환 끔"); }
+                for (int si = 0; si < (int)d.screens.size(); si++) {
+                    if (si == g.screen) continue;
+                    snprintf(b, sizeof b, "%02d  %s", si + 1, d.screens[si].name.c_str());
+                    if (ImGui::Selectable(b, d.screens[si].name == s.next)) {
+                        if (s.nextMs <= 0) s.nextMs = std::max(3000, (sheetMotionEnd(s) + 999) / 1000 * 1000 + 500);
+                        s.next = d.screens[si].name;
+                        commit("자동 전환 → " + s.next);
+                    }
+                }
                 endComboField();
             }
             ImGui::PopFont();
-            if (s.nextAnim != TR_NONE) {
-                ImGui::SameLine(0, px(8));
-                handleField(scrubInt("##snams", "ms", &s.nextAnimMs, 0, 5000, W - cw - px(8)), "저절로 넘어가기 전환 시간");
+            if (!s.next.empty()) {
+                fieldLabel("기다림");
+                handleField(scrubInt("##snms", "ms", &s.nextMs, 100, 600000, ImGui::GetContentRegionAvail().x), "자동 전환 시간");
+                fieldLabel("전환 효과");
+                const float fw = ImGui::GetContentRegionAvail().x;
+                const float cw = s.nextAnim == TR_NONE ? fw : floorf(fw * 0.55f);
+                pushFont(F.ui, 15);
+                if (comboField("##snanim", transKo(s.nextAnim), cw)) {
+                    for (int a = 0; a < TR_COUNT; a++)
+                        if (ImGui::Selectable(transKo(a), a == s.nextAnim)) { s.nextAnim = a; commit(std::string("자동 전환 효과 ") + transKo(a)); }
+                    endComboField();
+                }
+                ImGui::PopFont();
+                if (s.nextAnim != TR_NONE) {
+                    ImGui::SameLine(0, px(8));
+                    handleField(scrubInt("##snams", "ms", &s.nextAnimMs, 0, 5000, fw - cw - px(8)), "자동 전환 효과 시간");
+                }
+                gap(2);
+                if (ni < 0) noteText("이 이름의 시트가 없어 넘어가지 않습니다.");
             }
         }
-    }
-    {
-        bool any = !s.next.empty();
-        for (auto& w : s.widgets) any = any || !w.motions.empty();
-        if (any) {
-            gap(6);
-            fieldLabel("움직임 표");
-            gap(2);
-            drawMotionChart(s, W);
+        {
+            bool any = !s.next.empty();
+            for (auto& w : s.widgets) any = any || !w.motions.empty();
+            if (any) {
+                gap(6);
+                fieldLabel("움직임 표");
+                gap(2);
+                drawMotionChart(s, W);
+            }
         }
     }
     gap(14);
 
-    sectionHeader("02", "도면");
-    fieldLabel("이름");
-    handleField(fieldText("##proj", &d.project, ImGui::GetContentRegionAvail().x), "도면 이름 " + d.project);
-    fieldLabel("해상도");
-    {
-        float half = (ImGui::GetContentRegionAvail().x - px(12)) * 0.5f;
-        int r = scrubInt("##rw", "W", &d.resW, 16, 2048, half);
-        handleField(r, "해상도 폭 " + std::to_string(d.resW));
-        ImGui::SameLine(0, px(12));
-        r = scrubInt("##rh", "H", &d.resH, 16, 2048, half);
-        handleField(r, "해상도 높이 " + std::to_string(d.resH));
-    }
-    {
-        static const int presets[][2] = {{240, 240}, {320, 240}, {480, 272}, {480, 320}, {800, 480}, {1024, 600}};
-        ImVec2 gp = ImGui::GetCursorScreenPos() + ImVec2(px(96), px(6));
-        float avail = W - px(96), bw = floorf((avail - px(6)) * 0.5f), bh = px(24);
-        for (int i = 0; i < 6; i++) {
-            snprintf(b, sizeof b, "%d × %d", presets[i][0], presets[i][1]);
-            ImVec2 a = ImFloor(gp + ImVec2((i % 2) * (bw + px(6)), (i / 2) * (bh + px(5))));
-            ImGui::SetCursorScreenPos(a);
-            ImGui::PushID(i);
-            bool on = d.resW == presets[i][0] && d.resH == presets[i][1];
-            if (ImGui::InvisibleButton("##pre", ImVec2(bw, bh)) && !on) {
-                d.resW = presets[i][0]; d.resH = presets[i][1];
-                g.needFit = true;
-                commit(std::string("해상도 ") + b);
-            }
-            bool hv = ImGui::IsItemHovered();
-            ImGui::PopID();
-            if (hv) { dl->AddRectFilled(a, a + ImVec2(bw, bh), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
-            dl->AddRect(a, a + ImVec2(bw, bh), on ? col::red : col::hair2);
-            float tw = textW(F.mono, 12, b);
-            textAt(dl, F.mono, 12, a + ImVec2((bw - tw) * 0.5f, px(5)), on ? col::red : col::ink2, b);
+    if (sectionHeader("02", "도면")) {
+        fieldLabel("이름");
+        handleField(fieldText("##proj", &d.project, ImGui::GetContentRegionAvail().x), "도면 이름 " + d.project);
+        fieldLabel("해상도");
+        {
+            float half = (ImGui::GetContentRegionAvail().x - px(12)) * 0.5f;
+            int r = scrubInt("##rw", "W", &d.resW, 16, 2048, half);
+            handleField(r, "해상도 폭 " + std::to_string(d.resW));
+            ImGui::SameLine(0, px(12));
+            r = scrubInt("##rh", "H", &d.resH, 16, 2048, half);
+            handleField(r, "해상도 높이 " + std::to_string(d.resH));
         }
-        ImGui::SetCursorScreenPos(gp - ImVec2(px(96), px(6)));
-        ImGui::Dummy(ImVec2(W, px(6) + 3 * (bh + px(5)) + px(4)));
-    }
-    if (d.resW == d.resH) {
-        fieldLabel("원형 화면");
-        if (toggleField("##round", &d.round)) commit(std::string("원형 화면 ") + (d.round ? "켬" : "끔"));
-    }
-    fieldLabel("색 깊이");
-    {
-        static const char* items[] = {"RGB565", "XRGB8888"};
-        int v = d.depth == 16 ? 0 : 1;
-        if (segTabs("##depth", items, 2, &v)) { d.depth = v ? 32 : 16; commit(std::string("색 깊이 ") + items[v]); }
-    }
-    fieldLabel("테마");
-    {
-        static const char* items[] = {"밝음", "어둠"};
-        int v = d.dark ? 1 : 0;
-        if (segTabs("##theme", items, 2, &v)) { d.dark = v == 1; commit(std::string("테마 ") + items[v]); }
-    }
-    fieldLabel("주 색");
-    {
-        int r = colorField("##primary", &d.primary, true, d.primary, ImGui::GetContentRegionAvail().x);
-        if (r == 3) d.primary = 0x2196F3;
-        handleField(r == 3 ? 2 : r, "테마 주 색");
+        {
+            static const int presets[][2] = {{240, 240}, {320, 240}, {480, 272}, {480, 320}, {800, 480}, {1024, 600}};
+            ImVec2 gp = ImGui::GetCursorScreenPos() + ImVec2(px(96), px(6));
+            float avail = W - px(96), bw = floorf((avail - px(6)) * 0.5f), bh = px(24);
+            for (int i = 0; i < 6; i++) {
+                snprintf(b, sizeof b, "%d × %d", presets[i][0], presets[i][1]);
+                ImVec2 a = ImFloor(gp + ImVec2((i % 2) * (bw + px(6)), (i / 2) * (bh + px(5))));
+                ImGui::SetCursorScreenPos(a);
+                ImGui::PushID(i);
+                bool on = d.resW == presets[i][0] && d.resH == presets[i][1];
+                if (ImGui::InvisibleButton("##pre", ImVec2(bw, bh)) && !on) {
+                    d.resW = presets[i][0]; d.resH = presets[i][1];
+                    g.needFit = true;
+                    commit(std::string("해상도 ") + b);
+                }
+                bool hv = ImGui::IsItemHovered();
+                ImGui::PopID();
+                if (hv) { dl->AddRectFilled(a, a + ImVec2(bw, bh), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
+                dl->AddRect(a, a + ImVec2(bw, bh), on ? col::red : col::hair2);
+                float tw = textW(F.mono, 12, b);
+                textAt(dl, F.mono, 12, a + ImVec2((bw - tw) * 0.5f, px(5)), on ? col::red : col::ink2, b);
+            }
+            ImGui::SetCursorScreenPos(gp - ImVec2(px(96), px(6)));
+            ImGui::Dummy(ImVec2(W, px(6) + 3 * (bh + px(5)) + px(4)));
+        }
+        if (d.resW == d.resH) {
+            fieldLabel("원형 화면");
+            if (toggleField("##round", &d.round)) commit(std::string("원형 화면 ") + (d.round ? "켬" : "끔"));
+        }
+        fieldLabel("색 깊이");
+        {
+            static const char* items[] = {"RGB565", "XRGB8888"};
+            int v = d.depth == 16 ? 0 : 1;
+            if (segTabs("##depth", items, 2, &v)) { d.depth = v ? 32 : 16; commit(std::string("색 깊이 ") + items[v]); }
+        }
+        fieldLabel("테마");
+        {
+            static const char* items[] = {"밝음", "어둠"};
+            int v = d.dark ? 1 : 0;
+            if (segTabs("##theme", items, 2, &v)) { d.dark = v == 1; commit(std::string("테마 ") + items[v]); }
+        }
+        fieldLabel("주 색");
+        {
+            int r = colorField("##primary", &d.primary, true, d.primary, ImGui::GetContentRegionAvail().x);
+            if (r == 3) d.primary = 0x2196F3;
+            handleField(r == 3 ? 2 : r, "테마 주 색");
+        }
     }
     gap(14);
 
-    // 03 글꼴: 내보낼 때 함께 담기는 글자
+    // 03~07 변수 · 스타일 · 색 · 언어 · 컴포넌트, 08 글꼴: 내보낼 때 함께 담기는 글자
     drawVarsSection(W);
     gap(14);
     drawStylesSection(W);
@@ -2969,39 +2980,53 @@ static void drawSheetProps() {
         for (auto& [size, cps] : pl.sizes) { total += pl.bytes(size); (void)cps; }
         for (auto& [k, cps] : pl.faces) total += fontgen::faceBytes(d, k.first, k.second, cps);
         if (total) snprintf(b, sizeof b, "%.1f KB", total / 1024.0);
-        sectionHeader("08", "글꼴", total ? b : nullptr);
-        for (auto& [k, cps] : pl.faces) {
-            const auto* f = fontface::find(d, k.first);
-            if (!f) continue;
-            ImVec2 p = ImGui::GetCursorScreenPos();
-            snprintf(b, sizeof b, "%d", k.second);
-            textAt(dl, F.mono, 13, p + ImVec2(0, px(6)), col::ink, b);
-            snprintf(b, sizeof b, "%d자", (int)cps.size());
-            const float cw = textW(F.ui, 14, b);
-            textAt(dl, F.ui, 14, p + ImVec2(W - cw, px(4)), col::ink2, b);
-            textAt(dl, F.ui, 15, p + ImVec2(px(36), px(3)), col::ink, ellipsize(F.ui, 15, (*f)->name, W - px(36) - cw - px(14)).c_str());
-            hline(dl, p.x, p.x + W, p.y + px(25), col::hair);
-            ImGui::Dummy(ImVec2(W, px(26)));
-        }
-        if (!pl.any()) noteText("영문과 숫자만 있어 LVGL 기본 글꼴로 충분합니다.");
-        for (auto& [size, cps] : pl.sizes) {
-            ImVec2 p = ImGui::GetCursorScreenPos();
-            snprintf(b, sizeof b, "%d", size);
-            textAt(dl, F.mono, 13, p + ImVec2(0, px(6)), col::ink, b);
-            snprintf(b, sizeof b, "%d자", (int)cps.size());
-            float cw = textW(F.ui, 14, b);
-            textAt(dl, F.ui, 14, p + ImVec2(W - cw, px(4)), col::ink2, b);
-            std::string sample;   // 활자 견본
-            for (uint32_t cp : cps) sample += fontgen::encode(cp);
-            textAt(dl, F.ui, 15, p + ImVec2(px(36), px(3)), col::ink2, ellipsize(F.ui, 15, sample, W - px(36) - cw - px(14)).c_str());
-            hline(dl, p.x, p.x + W, p.y + px(25), col::hair);
-            ImGui::Dummy(ImVec2(W, px(26)));
+        if (sectionHeader("08", "글꼴", total ? b : "기본 글꼴만", true, "기본 글꼴에 없는 글자(한글 등)는 내보낼 때 자동으로 담깁니다. 줄에 올리면 글자를 봅니다.")) {
+            // 한 줄: 크기 · 이름 또는 글자 종류 · 크기(KB). 올리면 담는 글자를 모두 보여 준다
+            auto fontRow = [&](int size, const char* mid, ImU32 midCol, int bytes, const std::vector<uint32_t>& cps) {
+                ImVec2 p = ImGui::GetCursorScreenPos();
+                ImGui::PushID(mid);
+                ImGui::PushID(size);
+                ImGui::InvisibleButton("##frow", ImVec2(W, px(26)));
+                const bool hv = ImGui::IsItemHovered();
+                ImGui::PopID();
+                ImGui::PopID();
+                if (hv) dl->AddRectFilled(p, p + ImVec2(W, px(25)), col::hover);
+                snprintf(b, sizeof b, "%d", size);
+                textAt(dl, F.mono, 13, p + ImVec2(0, px(6)), col::ink, b);
+                textAt(dl, F.ui, 12, p + ImVec2(textW(F.mono, 13, b) + px(2), px(8)), col::ink3, "px");
+                snprintf(b, sizeof b, "%.1f KB", bytes / 1024.0);
+                const float cw = textW(F.ui, 14, b);
+                textAt(dl, F.ui, 14, p + ImVec2(W - cw, px(4)), col::ink2, b);
+                textAt(dl, F.ui, 15, p + ImVec2(px(44), px(3)), midCol, ellipsize(F.ui, 15, mid, W - px(44) - cw - px(14)).c_str());
+                hline(dl, p.x, p.x + W, p.y + px(25), col::hair);
+                if (hv && ImGui::BeginTooltip()) {
+                    pushFont(F.ui, 14);
+                    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(col::ink3), "%d px · %d자", size, (int)cps.size());
+                    std::string sample;
+                    for (uint32_t cp : cps) sample += fontgen::encode(cp);
+                    pushFont(F.ui, 18);
+                    ImGui::PushTextWrapPos(px(360));
+                    ImGui::TextUnformatted(sample.c_str());
+                    ImGui::PopTextWrapPos();
+                    ImGui::PopFont();
+                    ImGui::PopFont();
+                    ImGui::EndTooltip();
+                }
+            };
+            for (auto& [k, cps] : pl.faces) {
+                const auto* f = fontface::find(d, k.first);
+                if (!f) continue;
+                fontRow(k.second, (*f)->name.c_str(), col::ink, fontgen::faceBytes(d, k.first, k.second, cps), cps);
+            }
+            for (auto& [size, cps] : pl.sizes) {
+                const std::string kinds = glyphKinds(cps);
+                fontRow(size, kinds.c_str(), col::ink2, pl.bytes(size), cps);
+            }
         }
     }
     gap(14);
 
-    sectionHeader("09", "단축키");
-    {
+    if (sectionHeader("09", "단축키")) {
         static const char* keys[][2] = {
             {"Alt", "선택한 위젯에서 거리 재기"}, {"Space + 끌기", "시트 옮기기"}, {"휠", "확대·축소"},
             {"Shift + 끌기", "한 축으로만"}, {"Ctrl + 끌기", "스냅 끄기"}, {"G", "격자 스냅"},
@@ -3252,10 +3277,6 @@ static bool drawBoard() {
         }
         endComboField();
     }
-    gap(10);
-    sectionHeader("01", "화면", "핀 -1은 안 씀");
-    combo("드라이버", &bd.driver, 5, boardDriverKo);
-    combo("방향", &bd.rotation, 4, [](int i) { static const char* k[] = {"0  세로", "1  가로", "2  세로 뒤집힘", "3  가로 뒤집힘"}; return k[i & 3]; });
     auto warn = [&](const char* t) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col::red));
         pushFont(F.ui, 14);
@@ -3265,99 +3286,105 @@ static bool drawBoard() {
         ImGui::PopFont();
         ImGui::PopStyleColor();
     };
-    if (bd.driver == 1 && !(g.doc.resW * g.doc.resH == 320 * 240 && std::max(g.doc.resW, g.doc.resH) == 320)) {
-        snprintf(b, sizeof b, "ILI9341은 320 × 240입니다. 지금 도면은 %d × %d라 맞지 않습니다.", g.doc.resW, g.doc.resH);
-        warn(b);
-    }
-    if (bd.driver == 2 && (std::max(g.doc.resW, g.doc.resH) > 320 || std::min(g.doc.resW, g.doc.resH) > 240)) {
-        snprintf(b, sizeof b, "ST7789는 240 × 320까지입니다. 지금 도면은 %d × %d입니다.", g.doc.resW, g.doc.resH);
-        warn(b);
-    }
-    if (bd.driver == 4) {
-        const bool land = (bd.rotation & 1) != 0;
-        const int ew = land ? 1024 : 600, eh = land ? 600 : 1024;
-        if (g.doc.resW != ew || g.doc.resH != eh) {
-            snprintf(b, sizeof b, "이 화면은 %d × %d입니다(방향 %d). 지금 도면은 %d × %d입니다.", ew, eh, bd.rotation, g.doc.resW, g.doc.resH);
+    gap(10);
+    if (sectionHeader("01", "화면", "핀 -1은 안 씀")) {
+        combo("드라이버", &bd.driver, 5, boardDriverKo);
+        combo("방향", &bd.rotation, 4, [](int i) { static const char* k[] = {"0  세로", "1  가로", "2  세로 뒤집힘", "3  가로 뒤집힘"}; return k[i & 3]; });
+        if (bd.driver == 1 && !(g.doc.resW * g.doc.resH == 320 * 240 && std::max(g.doc.resW, g.doc.resH) == 320)) {
+            snprintf(b, sizeof b, "ILI9341은 320 × 240입니다. 지금 도면은 %d × %d라 맞지 않습니다.", g.doc.resW, g.doc.resH);
             warn(b);
-            snprintf(b, sizeof b, "도면을 %d × %d로 바꾸기", ew, eh);
-            if (textLink(b, col::red)) {
-                g.doc.resW = ew;
-                g.doc.resH = eh;
-                g.needFit = true;
-                done(b);
-            }
         }
-    } else if (g.doc.resW != g.doc.resH && (g.doc.resW > g.doc.resH) != ((bd.rotation & 1) != 0))
-        warn(g.doc.resW > g.doc.resH ? "가로 도면입니다. 방향 1이나 3을 고르세요." : "세로 도면입니다. 방향 0이나 2를 고르세요.");
-    if (bd.driver == 0) noteText("칩과 핀은 TFT_eSPI의 User_Setup.h를 따릅니다.");
-    if (bd.driver == 1 || bd.driver == 2) {
-        pins("SCK", &bd.sck, "MOSI", &bd.mosi);
-        pins("MISO", &bd.miso, "CS", &bd.cs);
-        pins("DC", &bd.dc, "RST", &bd.rst);
-        pins("백라이트", &bd.bl, "MHz", &bd.mhz);
+        if (bd.driver == 2 && (std::max(g.doc.resW, g.doc.resH) > 320 || std::min(g.doc.resW, g.doc.resH) > 240)) {
+            snprintf(b, sizeof b, "ST7789는 240 × 320까지입니다. 지금 도면은 %d × %d입니다.", g.doc.resW, g.doc.resH);
+            warn(b);
+        }
+        if (bd.driver == 4) {
+            const bool land = (bd.rotation & 1) != 0;
+            const int ew = land ? 1024 : 600, eh = land ? 600 : 1024;
+            if (g.doc.resW != ew || g.doc.resH != eh) {
+                snprintf(b, sizeof b, "이 화면은 %d × %d입니다(방향 %d). 지금 도면은 %d × %d입니다.", ew, eh, bd.rotation, g.doc.resW, g.doc.resH);
+                warn(b);
+                snprintf(b, sizeof b, "도면을 %d × %d로 바꾸기", ew, eh);
+                if (textLink(b, col::red)) {
+                    g.doc.resW = ew;
+                    g.doc.resH = eh;
+                    g.needFit = true;
+                    done(b);
+                }
+            }
+        } else if (g.doc.resW != g.doc.resH && (g.doc.resW > g.doc.resH) != ((bd.rotation & 1) != 0))
+            warn(g.doc.resW > g.doc.resH ? "가로 도면입니다. 방향 1이나 3을 고르세요." : "세로 도면입니다. 방향 0이나 2를 고르세요.");
+        if (bd.driver == 0) noteText("칩과 핀은 TFT_eSPI의 User_Setup.h를 따릅니다.");
+        if (bd.driver == 1 || bd.driver == 2) {
+            pins("SCK", &bd.sck, "MOSI", &bd.mosi);
+            pins("MISO", &bd.miso, "CS", &bd.cs);
+            pins("DC", &bd.dc, "RST", &bd.rst);
+            pins("백라이트", &bd.bl, "MHz", &bd.mhz);
+        }
+        if (bd.driver == 4) {
+            pins("RST", &bd.rst, "백라이트", &bd.bl);
+        }
+        if (bd.driver < 3) flag("색 반전", &bd.invert);
     }
-    if (bd.driver == 4) {
-        pins("RST", &bd.rst, "백라이트", &bd.bl);
-        noteText("7인치 1024 × 600, MIPI-DSI 2레인. LVGL은 내부 RAM에 그리고 DMA2D가 PSRAM 화면 버퍼로 옮깁니다. 방향 1이 기본 가로입니다.");
-    }
-    if (bd.driver < 3) flag("색 반전", &bd.invert);
     gap(12);
-    sectionHeader("02", "터치");
-    combo("방식", &bd.touch, 4, boardTouchKo);
-    if (bd.touch == 3) {
-        pins("SDA", &bd.tsda, "SCL", &bd.tscl);
-        pins("RST", &bd.trst, "INT", &bd.tint);
-        if (bd.driver != 4) flag("X·Y 바꿈", &bd.tswap);
-        noteText("다섯 손가락까지 읽습니다. 위젯은 첫 손가락으로 움직이고, 나머지는 higenis_touch_point()로 읽습니다.");
+    if (sectionHeader("02", "터치")) {
+        combo("방식", &bd.touch, 4, boardTouchKo);
+        if (bd.touch == 3) {
+            pins("SDA", &bd.tsda, "SCL", &bd.tscl);
+            pins("RST", &bd.trst, "INT", &bd.tint);
+            if (bd.driver != 4) flag("X·Y 바꿈", &bd.tswap);
+        }
+        if (bd.touch == 1) {
+            pins("CS", &bd.tcs, "IRQ", &bd.tirq);
+            pins("SCK", &bd.tsck, "MOSI", &bd.tmosi);
+            pins("MISO", &bd.tmiso, nullptr, nullptr);
+            const float w = (W - px(16)) * 0.5f;
+            if (scrubInt("##tx0", "X 처음", &bd.tx0, 0, 4095, w) == 2) done("보정");
+            ImGui::SameLine(0, px(16));
+            if (scrubInt("##tx1", "X 끝", &bd.tx1, 0, 4095, w) == 2) done("보정");
+            if (scrubInt("##ty0", "Y 처음", &bd.ty0, 0, 4095, w) == 2) done("보정");
+            ImGui::SameLine(0, px(16));
+            if (scrubInt("##ty1", "Y 끝", &bd.ty1, 0, 4095, w) == 2) done("보정");
+            flag("X·Y 바꿈", &bd.tswap);
+        }
+        if (bd.touch == 2 && bd.driver != 0) noteText("TFT_eSPI 드라이버를 쓸 때만 됩니다.");
     }
-    if (bd.touch == 1) {
-        pins("CS", &bd.tcs, "IRQ", &bd.tirq);
-        pins("SCK", &bd.tsck, "MOSI", &bd.tmosi);
-        pins("MISO", &bd.tmiso, nullptr, nullptr);
-        const float w = (W - px(16)) * 0.5f;
-        if (scrubInt("##tx0", "X 처음", &bd.tx0, 0, 4095, w) == 2) done("보정");
-        ImGui::SameLine(0, px(16));
-        if (scrubInt("##tx1", "X 끝", &bd.tx1, 0, 4095, w) == 2) done("보정");
-        if (scrubInt("##ty0", "Y 처음", &bd.ty0, 0, 4095, w) == 2) done("보정");
-        ImGui::SameLine(0, px(16));
-        if (scrubInt("##ty1", "Y 끝", &bd.ty1, 0, 4095, w) == 2) done("보정");
-        flag("X·Y 바꿈", &bd.tswap);
-    }
-    if (bd.touch == 2 && bd.driver != 0) noteText("TFT_eSPI 드라이버를 쓸 때만 됩니다.");
     gap(12);
     const int lines = boardBufLines(g.doc);
     const double kb = g.doc.resW * 2.0 * lines * (bd.dbl ? 2 : 1) / 1024.0;
     snprintf(b, sizeof b, bd.driver == 4 ? "RAM %.1f KB + PSRAM 1.2 MB" : "RAM %.1f KB", kb);
-    sectionHeader("03", "프레임", b);
-    combo("그리기 버퍼", &bd.buf, 4, boardBufKo);
-    flag("두 장 쓰기", &bd.dbl);
-    flag("버퍼를 PSRAM에", &bd.psram);
-    fieldLabel("화면 주기");
-    snprintf(b, sizeof b, "%d ms  ·  초당 %d장", bd.period, 1000 / std::max(1, bd.period));
-    if (comboField("##period", b, W - px(96))) {
-        for (int p : {16, 20, 33, 50, 100}) {
-            snprintf(b, sizeof b, "%d ms  ·  초당 %d장", p, 1000 / p);
-            if (ImGui::Selectable(b, p == bd.period) && p != bd.period) { bd.period = p; done("화면 주기"); }
+    if (sectionHeader("03", "프레임", b)) {
+        combo("그리기 버퍼", &bd.buf, 4, boardBufKo);
+        flag("두 장 쓰기", &bd.dbl);
+        flag("버퍼를 PSRAM에", &bd.psram);
+        fieldLabel("화면 주기");
+        snprintf(b, sizeof b, "%d ms  ·  초당 %d장", bd.period, 1000 / std::max(1, bd.period));
+        if (comboField("##period", b, W - px(96))) {
+            for (int p : {16, 20, 33, 50, 100}) {
+                snprintf(b, sizeof b, "%d ms  ·  초당 %d장", p, 1000 / p);
+                if (ImGui::Selectable(b, p == bd.period) && p != bd.period) { bd.period = p; done("화면 주기"); }
+            }
+            endComboField();
         }
-        endComboField();
+        if (!bd.psram && kb > (bd.driver == 4 ? 480 : 160)) noteText("내부 RAM에는 클 수 있습니다. 버퍼를 줄이거나 PSRAM을 쓰세요.");
     }
-    if (!bd.psram && kb > (bd.driver == 4 ? 480 : 160)) noteText("내부 RAM에는 클 수 있습니다. 버퍼를 줄이거나 PSRAM을 쓰세요.");
     gap(12);
     const bool need = usesSd(g.doc);
-    sectionHeader("04", "SD 카드", need ? "그림이 씀" : bd.sd ? "씀" : "안 씀");
-    if (!need) flag("카드 쓰기", &bd.sd);
-    if (need || bd.sd) {
-        combo("연결", &bd.sdmmc, 2, [](int i) { return i ? "SDMMC 4비트 (ESP32-P4·S3)" : "SPI"; });
-        if (bd.sdmmc) {
-            pins("CLK", &bd.sdclk, "CMD", &bd.sdcmd);
-            pins("D0", &bd.sdd0, "D1", &bd.sdd1);
-            pins("D2", &bd.sdd2, "D3", &bd.sdd3);
-        } else {
-            pins("CS", &bd.sdcs, "MHz", &bd.sdmhz);
-            pins("SCK", &bd.sdsck, "MOSI", &bd.sdmosi);
-            pins("MISO", &bd.sdmiso, nullptr, nullptr);
+    if (sectionHeader("04", "SD 카드", need ? "그림이 씀" : bd.sd ? "씀" : "안 씀")) {
+        if (!need) flag("카드 쓰기", &bd.sd);
+        if (need || bd.sd) {
+            combo("연결", &bd.sdmmc, 2, [](int i) { return i ? "SDMMC 4비트 (ESP32-P4·S3)" : "SPI"; });
+            if (bd.sdmmc) {
+                pins("CLK", &bd.sdclk, "CMD", &bd.sdcmd);
+                pins("D0", &bd.sdd0, "D1", &bd.sdd1);
+                pins("D2", &bd.sdd2, "D3", &bd.sdd3);
+            } else {
+                pins("CS", &bd.sdcs, "MHz", &bd.sdmhz);
+                pins("SCK", &bd.sdsck, "MOSI", &bd.sdmosi);
+                pins("MISO", &bd.sdmiso, nullptr, nullptr);
+            }
+            noteText("내보낸 sd 폴더 안의 것을 카드 맨 위에 복사하세요. LVGL에서는 S: 드라이브입니다.");
         }
-        noteText("내보낸 sd 폴더 안의 것을 카드 맨 위에 복사하세요. LVGL에서는 S: 드라이브입니다.");
     }
     {   // 펌웨어 크기 어림과 Partition Scheme 추천(내보낸 파일이 바뀔 때만 다시 센다)
         static const void* of = nullptr;
@@ -3367,30 +3394,30 @@ static bool drawBoard() {
         char hb[96];
         snprintf(hb, sizeof hb, "약 %.2f MB", fp.total / 1048576.0);
         gap(10);
-        sectionHeader("05", "플래시", hb);
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        const float W = ImGui::GetContentRegionAvail().x;
-        if (!fp.scheme.empty()) {   // 앱 칸 막대: 기본·그림·글꼴
-            const ImVec2 p = ImGui::GetCursorScreenPos();
-            const float h = px(10);
-            float x = p.x;
-            auto seg = [&](int bytes, ImU32 c) {
-                const float w = W * (float)bytes / (float)fp.appMax;
-                dl->AddRectFilled(ImVec2(x, p.y), ImVec2(std::min(x + w, p.x + W), p.y + h), c);
-                x += w;
-            };
-            seg(fp.base, col::ink3);
-            seg(fp.images, col::ink);
-            seg(fp.fonts + fp.builtin, col::ink2);
-            dl->AddRect(p, p + ImVec2(W, h), col::hair2);
-            ImGui::Dummy(ImVec2(W, h + px(4)));
-            snprintf(hb, sizeof hb, "LVGL·보드 %d KB · 그림 %d KB · 글꼴 %d KB", fp.base / 1024, fp.images / 1024, (fp.fonts + fp.builtin) / 1024);
-            noteText(hb);
-            snprintf(hb, sizeof hb, " · 앱 칸 %.1f MB의 약 %d%%", fp.appMax / 1048576.0, (int)(100.0 * fp.total / fp.appMax + 0.5));
-            noteText((std::string(fp.p4 ? "" : "ESP32라면 ") + "도구 > Partition Scheme > " + fp.scheme + hb).c_str());
+        if (sectionHeader("05", "플래시", hb)) {
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const float W = ImGui::GetContentRegionAvail().x;
+            if (!fp.scheme.empty()) {   // 앱 칸 막대: 기본·그림·글꼴
+                const ImVec2 p = ImGui::GetCursorScreenPos();
+                const float h = px(10);
+                float x = p.x;
+                auto seg = [&](int bytes, ImU32 c) {
+                    const float w = W * (float)bytes / (float)fp.appMax;
+                    dl->AddRectFilled(ImVec2(x, p.y), ImVec2(std::min(x + w, p.x + W), p.y + h), c);
+                    x += w;
+                };
+                seg(fp.base, col::ink3);
+                seg(fp.images, col::ink);
+                seg(fp.fonts + fp.builtin, col::ink2);
+                dl->AddRect(p, p + ImVec2(W, h), col::hair2);
+                ImGui::Dummy(ImVec2(W, h + px(4)));
+                snprintf(hb, sizeof hb, "LVGL·보드 %d KB · 그림 %d KB · 글꼴 %d KB", fp.base / 1024, fp.images / 1024, (fp.fonts + fp.builtin) / 1024);
+                noteText(hb);
+                snprintf(hb, sizeof hb, " · 앱 칸 %.1f MB의 약 %d%%", fp.appMax / 1048576.0, (int)(100.0 * fp.total / fp.appMax + 0.5));
+                noteText((std::string(fp.p4 ? "" : "ESP32라면 ") + "도구 > Partition Scheme > " + fp.scheme + hb).c_str());
+            }
+            if (!fp.note.empty()) noteText(fp.note.c_str());
         }
-        if (!fp.note.empty()) noteText(fp.note.c_str());
-        noteText("어림입니다. README.txt에도 적어 둡니다.");
     }
     ImGui::PopStyleVar();
     return changed;
@@ -3803,7 +3830,7 @@ void drawModals() {
         {
             char t[160];
             snprintf(t, sizeof t, "%s  ·  %s", curScreen().name.c_str(), b);
-            sectionHeader("", "검사", t);
+            sectionHeader("", "검사", t, false);
         }
         if (g.issues.empty()) {
             ImVec2 p = ImGui::GetCursorScreenPos();
@@ -3843,7 +3870,7 @@ void drawModals() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(18), px(16)));
     if (ImGui::BeginPopup("##revs")) {
         snprintf(b, sizeof b, "%d건", (int)g.hist.revs.size());
-        sectionHeader("", "히스토리", b);
+        sectionHeader("", "히스토리", b, false);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
         ImGui::BeginChild("##revlist", ImVec2(0, 0));
         ImDrawList* dl = ImGui::GetWindowDrawList();

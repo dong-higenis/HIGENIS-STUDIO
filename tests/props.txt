@@ -64,14 +64,14 @@ wait 3
 
 expect align:btn_start 8
 expect abs:btn_start 366,212,120,40
-move 1269 517
+move 1269 493
 wait 2
 down 0
 wait 1
 up 0
 wait 3
 
-move 1400 852
+move 1400 828
 wait 2
 down 0
 wait 1
@@ -79,11 +79,11 @@ up 0
 wait 3
 
 expect popup 1
-move 1300 545
+move 1300 521
 wait 1
 down 0
 wait 1
-move 1390 595
+move 1390 571
 wait 2
 up 0
 wait 3

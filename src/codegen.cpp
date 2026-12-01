@@ -464,7 +464,10 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
                 std::string body;
                 bool changed = false;
                 switch (e.act) {
-                case ACT_SHOW: body = "    lv_obj_remove_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n"; break;
+                case ACT_SHOW:
+                    body = "    lv_obj_remove_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n";
+                    if (tw->type == WType::Modal) body += "    lv_obj_move_foreground(" + t + "); /* 모달은 맨 위에 */\n";
+                    break;
                 case ACT_HIDE: body = "    lv_obj_add_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n"; break;
                 case ACT_TOGGLE_SHOW:   // LVGL 9.1부터 있는 함수만
                     body = "    if (lv_obj_has_flag(" + t + ", LV_OBJ_FLAG_HIDDEN)) lv_obj_remove_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n    else lv_obj_add_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n";
@@ -500,6 +503,13 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
                 if (changed) body += "    lv_obj_send_event(" + t + ", LV_EVENT_VALUE_CHANGED, NULL); /* 묶인 변수와 이벤트도 따라오게 */\n";
                 c += "\nstatic void " + actFn(w, k) + "(lv_event_t * e)\n{\n    LV_UNUSED(e); /* " + cmt(w.name) + " " + eventKo(e.code) + " → " + actKo(e.act) + " " + cmt(tw->name) + " */\n" + body + "}\n";
             }
+        bool outside = false;
+        for (auto& w : s.widgets) outside = outside || (w.type == WType::Modal && w.checked);
+        if (outside)
+            c += "\n/* 모달: 어두운 곳을 누르면 닫는다(안의 판을 누른 것은 판에서 끝난다) */\n"
+                 "static void modal_outside_cb(lv_event_t * e)\n{\n"
+                 "    lv_obj_t * t = lv_event_get_target(e);\n"
+                 "    if (t == lv_event_get_current_target(e)) lv_obj_add_flag(t, LV_OBJ_FLAG_HIDDEN);\n}\n";
         c += "\nlv_obj_t * " + sn + "_create(void)\n{\n";
         if (usesFont) c += "    ui_font_init();\n\n";
         if (langs) c += "    ui_lang_screen(" + sn + "_create); /* 언어를 바꾸면 이 화면을 다시 만든다 */\n";
@@ -514,8 +524,21 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
             const std::string v = var(w.id);
             snprintf(b, sizeof b, "\n    /* %02d %s · %s */\n", num, cmt(w.name).c_str(), ti.key);
             c += b;
-            c += "    " + v + " = " + ti.creator + "(" + var(w.parent) + ");\n";
+            if (w.type == WType::TabPage) c += "    " + v + " = lv_tabview_add_tab(" + var(w.parent) + ", " + trRef(w, cstr(w.text)) + ");\n";
+            else c += "    " + v + " = " + ti.creator + "(" + var(w.parent) + ");\n";
             switch (w.type) {
+            case WType::Tabview:
+                if (w.x2.tabPos >= 4) c += "    lv_obj_add_flag(lv_tabview_get_tab_bar(" + v + "), LV_OBJ_FLAG_HIDDEN); /* 탭 막대 없이 밀어서 넘기기 */\n";
+                else {
+                    static const char* pos[] = {"TOP", "BOTTOM", "LEFT", "RIGHT"};
+                    if (w.x2.tabPos) c += std::string("    lv_tabview_set_tab_bar_position(") + v + ", LV_DIR_" + pos[std::clamp(w.x2.tabPos, 0, 3)] + ");\n";
+                    c += "    lv_tabview_set_tab_bar_size(" + v + ", " + std::to_string(w.x2.tabSize) + ");\n";
+                }
+                break;
+            case WType::Modal:
+                c += "    lv_obj_add_flag(" + v + ", LV_OBJ_FLAG_HIDDEN); /* 닫힌 채로 시작: 이벤트의 보이기로 연다 */\n";
+                if (w.checked) c += "    lv_obj_add_event_cb(" + v + ", modal_outside_cb, LV_EVENT_CLICKED, NULL);\n";
+                break;
             case WType::Label: {
                 c += "    lv_label_set_text(" + v + ", " + trRef(w, cstr(w.text)) + ");\n";
                 static const char* lm[] = {"WRAP", "DOT", "SCROLL_CIRCULAR", "CLIP"};
@@ -585,9 +608,12 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
                 break;
             default: break;
             }
-            if (w.autoSize) c += "    lv_obj_set_size(" + v + ", LV_SIZE_CONTENT, LV_SIZE_CONTENT);\n";
+            if (w.type == WType::Modal) c += "    lv_obj_set_size(" + v + ", LV_PCT(100), LV_PCT(100)); /* 화면 전체 */\n";
+            else if (w.type == WType::TabPage) {}   // 탭 뷰가 크기와 자리를 정한다
+            else if (w.autoSize) c += "    lv_obj_set_size(" + v + ", LV_SIZE_CONTENT, LV_SIZE_CONTENT);\n";
             else c += "    lv_obj_set_size(" + v + ", " + std::to_string(w.w) + ", " + std::to_string(w.h) + ");\n";
-            if (flexParentOf(s, w)) {   // 배치가 자리를 정한다
+            if (w.type == WType::Modal || w.type == WType::TabPage) {
+            } else if (flexParentOf(s, w)) {   // 배치가 자리를 정한다
                 if (w.x2.grow) c += "    lv_obj_set_flex_grow(" + v + ", " + std::to_string(w.x2.grow) + ");\n";
             } else if (w.align == 0) c += "    lv_obj_set_pos(" + v + ", " + std::to_string(w.x) + ", " + std::to_string(w.y) + ");\n";
             else c += "    lv_obj_align(" + v + ", " + alignLv(w.align) + ", " + std::to_string(w.x) + ", " + std::to_string(w.y) + ");\n";
@@ -704,6 +730,14 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
             }
             if (!bc.empty()) c += "\n    /* 변수에 묶기: 변수 값이 바뀌면 위젯도, 위젯을 움직이면 변수도 바뀐다 */\n" + bc;
         }
+        {
+            std::string tc;
+            for (auto& w : s.widgets) {
+                if (w.type == WType::Tabview && w.value > 0) tc += "    lv_tabview_set_active(" + var(w.id) + ", " + std::to_string(w.value) + ", LV_ANIM_OFF); /* 처음 탭 */\n";
+                if (w.type == WType::Modal) tc += "    lv_obj_move_foreground(" + var(w.id) + "); /* 모달은 늘 맨 위 */\n";
+            }
+            if (!tc.empty()) c += "\n" + tc;
+        }
         if (after) {
             snprintf(b, sizeof b, "\n    higenis_after(scr, %d, after_to_%s); /* %.1f초 뒤 다음 시트로 */\n", s.nextMs, idents[afterT].c_str(), s.nextMs / 1000.0);
             c += b;
@@ -723,6 +757,11 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
     for (int f : fonts) {
         snprintf(b, sizeof b, " *   LV_FONT_MONTSERRAT_%-2d    1\n", f);
         uh += b;
+    }
+    {
+        bool tabs = false;
+        for (auto& s : d.screens) for (auto& w : s.widgets) tabs = tabs || w.type == WType::Tabview;
+        if (tabs) uh += " *   LV_USE_TABVIEW            1\n";
     }
     if (d.round && d.resW == d.resH) uh += " *\n * 원형 화면\n";
     if (!d.credit.empty()) uh += " *\n * " + cmt(d.credit, 400) + "\n";

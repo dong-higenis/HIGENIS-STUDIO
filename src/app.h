@@ -10,7 +10,9 @@
 // ───────────────────────── 모델 ─────────────────────────
 enum class WType : int {
     Container, Label, Button, Switch, Checkbox, Slider, Bar, Arc,
-    Dropdown, Roller, Textarea, Led, Spinner, Image, Count
+    Dropdown, Roller, Textarea, Led, Spinner, Image,
+    Modal, Tabview, TabPage,          // 모달 창: 화면 전체를 덮는 어두운 막(안에 위젯). 탭 뷰: 탭 페이지(TabPage)만 담는다
+    Count
 };
 
 struct TypeInfo {
@@ -24,6 +26,7 @@ struct TypeInfo {
 };
 const TypeInfo& typeInfo(WType t);
 int typeFromKey(const char* key);
+bool inPalette(WType t);              // 위젯 목록에 나오는가(탭 페이지는 탭 뷰에서 만든다)
 
 enum StateIdx { ST_DEFAULT, ST_PRESSED, ST_CHECKED, ST_FOCUSED, ST_DISABLED, ST_COUNT };
 const char* stateKo(int s);
@@ -94,6 +97,8 @@ struct Extra {
     int flexMain = 0, flexCross = 0;  // 주축: 처음 가운데 끝 사이 고르게 둘레 / 교차축: 처음 가운데 끝
     int flexGap = 8;                  // 위젯 사이 간격
     int grow = 0;                     // 배치 안에서 남는 자리를 나눠 갖는 몫
+    int tabPos = 0;                   // 탭 뷰: 탭 막대 0 위, 1 아래, 2 왼쪽, 3 오른쪽, 4 없음(밀어서 넘기기)
+    int tabSize = 40;                 // 탭 뷰: 탭 막대 두께
     ImageFx img;
 };
 struct ExtraField { const char* key; int& (*get)(Extra&); int minv, maxv; };
@@ -137,7 +142,8 @@ struct Widget {
     bool locked = false;              // 도면에서 끌어 옮기지 않게(내보내기와는 상관없음)
     std::string text, text2;          // 글자 / 자리표시·선택지
     int value = 0, minv = 0, maxv = 100;
-    bool checked = false;             // 스위치·체크박스: 체크, LED: 켜짐, 입력창: 한 줄, 아크: 게이지(손잡이 없음)
+    bool checked = false;             // 스위치·체크박스: 체크, LED: 켜짐, 입력창: 한 줄, 아크: 게이지(손잡이 없음), 모달: 바깥을 누르면 닫기
+                                      // value: 탭 뷰는 처음 보이는 탭
     int color = 0x2196F3;             // LED 색
     Extra x2;
     StyleVal style[ST_COUNT][SP_COUNT];
@@ -243,6 +249,14 @@ const NamedColor* paletteOf(const Document& d, int rgb);        // 이 색에 �
 std::vector<int*> colorSlots(Document& d, int rgb);              // 이 색을 쓰는 모든 자리(팔레트 색을 바꾸면 함께)
 void renameVarRefs(Document& d, const std::string& from, const std::string& to);
 bool bindable(WType t);
+// 모달·탭: 어디에 담을 수 있는가, 편집 화면에서 무엇을 펼쳐 보이는가
+bool canHold(const Screen& s, int parentId, WType child);   // parentId 0: 시트
+inline bool pinned(const Widget& w) { return w.locked || w.type == WType::Modal || w.type == WType::TabPage; }   // 도면에서 끌어 옮기거나 크기를 바꾸지 않는다
+int  modalOf(const Screen& s, int id);                      // 이 위젯이나 조상인 모달(없으면 0)
+int  tabIndex(const Screen& s, int pageId);                 // 탭 뷰 안에서 몇 번째 탭인가
+int  shownTab(const Screen& s, const Widget& tabview, int sel);   // 편집 화면에 보일 탭: 고른 위젯이 든 탭, 아니면 처음 탭
+bool editorShown(const Screen& s, int id, int sel);         // 닫힌 모달이나 안 보이는 탭에 들지 않았는가
+std::string editorViewKey(const Screen& s, int sel);        // 위 펼침 상태가 바뀌면 달라진다(다시 그릴 때)
 const Widget* flexParentOf(const Screen& s, const Widget& w);
 std::string* trSource(Widget& w);                   // 번역할 글자(라벨·버튼·체크박스 글자, 목록 선택지, 입력창 자리표시). 없으면 nullptr
 const std::string* trSource(const Widget& w);

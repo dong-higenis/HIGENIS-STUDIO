@@ -29,7 +29,12 @@ static const TypeInfo kTypes[] = {
     {"led", "LED", "led", "lv_led_create", 16, 16, false, false},
     {"spinner", "스피너", "spn", "lv_spinner_create", 48, 48, false, false},
     {"image", "이미지", "img", "lv_image_create", 64, 64, false, false},
+    {"modal", "모달 창", "mdl", "lv_obj_create", 240, 160, true, false},
+    {"tabview", "탭", "tv", "lv_tabview_create", 280, 180, true, false},
+    {"tab", "탭 페이지", "tab", "lv_tabview_add_tab", 0, 0, true, false},
 };
+static_assert(sizeof kTypes / sizeof kTypes[0] == (size_t)WType::Count, "형식 표");
+bool inPalette(WType t) { return t != WType::TabPage; }
 const TypeInfo& typeInfo(WType t) { return kTypes[(int)t]; }
 int typeFromKey(const char* key) {
     for (int i = 0; i < (int)WType::Count; i++)
@@ -73,7 +78,8 @@ bool styleShown(int p, WType t) {
     if (!styleApplies(p, t)) return false;
     switch (p) {
     case SP_TEXT_COLOR: case SP_TEXT_FONT: case SP_TEXT_OPA: case SP_FACE: case SP_LETTER: case SP_LINE: case SP_TALIGN: case SP_DECOR:
-        return t == WType::Label || t == WType::Button || t == WType::Checkbox || t == WType::Dropdown || t == WType::Roller || t == WType::Textarea || t == WType::Container;
+        return t == WType::Label || t == WType::Button || t == WType::Checkbox || t == WType::Dropdown || t == WType::Roller || t == WType::Textarea || t == WType::Container ||
+               t == WType::Modal || t == WType::Tabview;
     case SP_IMG_OPA: case SP_IMG_TINT: case SP_IMG_TINT_OPA: return t == WType::Image;
     default: return true;
     }
@@ -83,7 +89,8 @@ const ExtraField kExtraFields[] = {
     XF("long", longMode, 0, 3), XF("fx", fx, 0, 3), XF("fx_size", fxSize, 1, 12), XF("fx_dx", fxDx, -20, 20), XF("fx_dy", fxDy, -20, 20), XF("fx_color", fxColor, 0, 0xFFFFFF), XF("fx_opa", fxOpa, 0, 255),
     XF("focus_x", img.focusX, 0, 100), XF("focus_y", img.focusY, 0, 100), XF("blur", img.blur, 0, 40), XF("bright", img.bright, -100, 100), XF("sat", img.sat, -100, 100),
     XF("shade", img.shade, 0, 100), XF("shade_dir", img.shadeDir, 0, 2), XF("crisp", img.crisp, 0, 1), XF("cut", img.cut, 0, 100),
-    XF("flex", flex, 0, 4), XF("flex_main", flexMain, 0, 5), XF("flex_cross", flexCross, 0, 2), XF("flex_gap", flexGap, 0, 400), XF("grow", grow, 0, 20)};
+    XF("flex", flex, 0, 4), XF("flex_main", flexMain, 0, 5), XF("flex_cross", flexCross, 0, 2), XF("flex_gap", flexGap, 0, 400), XF("grow", grow, 0, 20),
+    XF("tab_pos", tabPos, 0, 4), XF("tab_size", tabSize, 0, 200)};
 #undef XF
 const int kExtraFieldCount = (int)(sizeof kExtraFields / sizeof kExtraFields[0]);
 
@@ -224,7 +231,7 @@ const Widget* flexParentOf(const Screen& s, const Widget& w) {
 bool flexRow(int flex) { return flex == 1 || flex == 3; }
 std::string* trSource(Widget& w) {
     switch (w.type) {
-    case WType::Label: case WType::Button: case WType::Checkbox: return &w.text;
+    case WType::Label: case WType::Button: case WType::Checkbox: case WType::TabPage: return &w.text;
     case WType::Dropdown: case WType::Roller: case WType::Textarea: return &w.text2;
     default: return nullptr;
     }
@@ -249,6 +256,55 @@ void removeLang(Document& d, int lang) {
         d.langs.clear();
         for (auto& s : d.screens) for (auto& w : s.widgets) w.tr.clear();
     }
+}
+bool canHold(const Screen& s, int parentId, WType child) {
+    const Widget* p = parentId ? findWidget(s, parentId) : nullptr;
+    if (parentId && !p) return false;
+    if (child == WType::Modal) return !p;                       // 모달은 시트 바로 위에만
+    if (child == WType::TabPage) return p && p->type == WType::Tabview;
+    if (!p) return true;
+    if (p->type == WType::Tabview) return false;                // 탭 뷰에는 탭 페이지만
+    return typeInfo(p->type).canParent;
+}
+int modalOf(const Screen& s, int id) {
+    for (const Widget* w = findWidget(s, id); w; w = w->parent ? findWidget(s, w->parent) : nullptr)
+        if (w->type == WType::Modal) return w->id;
+    return 0;
+}
+int tabIndex(const Screen& s, int pageId) {
+    const Widget* pg = findWidget(s, pageId);
+    if (!pg) return -1;
+    int k = 0;
+    for (const Widget& w : s.widgets) {
+        if (w.parent != pg->parent || w.type != WType::TabPage) continue;
+        if (w.id == pageId) return k;
+        k++;
+    }
+    return -1;
+}
+int shownTab(const Screen& s, const Widget& tv, int sel) {
+    for (const Widget* w = findWidget(s, sel); w; w = w->parent ? findWidget(s, w->parent) : nullptr)
+        if (w->type == WType::TabPage && w->parent == tv.id) return tabIndex(s, w->id);
+    int n = 0;
+    for (const Widget& w : s.widgets) n += w.parent == tv.id && w.type == WType::TabPage;
+    return std::clamp(tv.value, 0, std::max(0, n - 1));
+}
+bool editorShown(const Screen& s, int id, int sel) {
+    const int open = modalOf(s, sel);
+    for (const Widget* w = findWidget(s, id); w; w = w->parent ? findWidget(s, w->parent) : nullptr) {
+        if (w->type == WType::Modal && w->id != open) return false;
+        if (w->type == WType::TabPage) {
+            const Widget* tv = findWidget(s, w->parent);
+            if (tv && tabIndex(s, w->id) != shownTab(s, *tv, sel)) return false;
+        }
+    }
+    return true;
+}
+std::string editorViewKey(const Screen& s, int sel) {
+    std::string k = std::to_string(modalOf(s, sel));
+    for (const Widget& w : s.widgets)
+        if (w.type == WType::Tabview) k += "," + std::to_string(shownTab(s, w, sel));
+    return k;
 }
 bool bindable(WType t) {
     return t == WType::Label || t == WType::Slider || t == WType::Bar || t == WType::Arc || t == WType::Roller || t == WType::Dropdown ||
@@ -288,7 +344,7 @@ static std::vector<const std::string*> renderedBase(const Widget& w) {
     case WType::Label:
         if (!w.bind.empty()) { static const std::string digits = "-0123456789"; return {&w.text, &digits}; }   // 묶인 값이 숫자로 나온다
         return {&w.text};
-    case WType::Button: case WType::Checkbox: return {&w.text};
+    case WType::Button: case WType::Checkbox: case WType::TabPage: return {&w.text};
     case WType::Dropdown: case WType::Roller: return {&w.text2};
     case WType::Textarea: return {&w.text, &w.text2};
     default: return {};   // 이미지의 글자는 C 이름이라 화면에 나오지 않는다
@@ -390,6 +446,15 @@ static void applyTypeDefaults(Widget& w) {
     case WType::Roller: w.text2 = "00\n15\n30\n45"; break;
     case WType::Textarea: w.text2 = "Type here"; w.checked = true; break;
     case WType::Led: w.checked = true; break;
+    case WType::Modal:   // 어두운 막: 모양은 스타일이라 고칠 수 있다
+        w.checked = true;
+        w.style[ST_DEFAULT][SP_BG_COLOR] = {true, 0x000000};
+        w.style[ST_DEFAULT][SP_BG_OPA] = {true, 128};
+        w.style[ST_DEFAULT][SP_BORDER_WIDTH] = {true, 0};
+        w.style[ST_DEFAULT][SP_RADIUS] = {true, 0};
+        w.style[ST_DEFAULT][SP_PAD] = {true, 0};
+        break;
+    case WType::TabPage: w.text = "Tab"; break;
     default: break;
     }
 }
@@ -411,6 +476,30 @@ int addWidget(Document& d, Screen& s, WType t, int parent, int x, int y, int w, 
         if (pi >= 0) at = subtreeEnd(s, pi);
     }
     s.widgets.insert(s.widgets.begin() + at, nw);
+    if (t == WType::Modal) {   // 모달은 화면 전체. 안에 가운데 판과 제목, 닫기 버튼을 함께 놓는다
+        Widget* m = findWidget(s, nw.id);
+        const int pw = std::max(w, 160), ph = std::max(h, 100);
+        m->x = 0; m->y = 0; m->w = d.resW; m->h = d.resH; m->align = 0;
+        const int panel = addWidget(d, s, WType::Container, nw.id, 0, 0, pw, ph);
+        findWidget(s, panel)->align = 4;
+        const int title = addWidget(d, s, WType::Label, panel, 0, 4, 80, 20);
+        findWidget(s, title)->text = "Title";
+        findWidget(s, title)->align = 1;
+        const int close = addWidget(d, s, WType::Button, panel, 0, -4, 90, 36);
+        Widget* cb = findWidget(s, close);
+        cb->text = "Close";
+        cb->align = 7;
+        EventBind e;
+        e.code = EV_CLICKED;
+        e.act = ACT_HIDE;
+        e.target = nw.id;
+        cb->events.push_back(e);
+    } else if (t == WType::Tabview) {
+        for (int k = 1; k <= 3; k++) {
+            const int pg = addWidget(d, s, WType::TabPage, nw.id, 0, 0, 0, 0);
+            findWidget(s, pg)->text = "Tab " + std::to_string(k);
+        }
+    }
     return nw.id;
 }
 
@@ -669,7 +758,7 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const std::map<in
 
         const Rect* r = rectOf(w.id);
         const Rect* p = rectOf(w.parent);
-        if (r && p && !w.hidden) {
+        if (r && p && !w.hidden && w.type != WType::TabPage) {   // 안 보이는 탭 페이지는 탭 뷰 옆에 비켜 있다
             int over = std::max({p->x1 - r->x1, r->x2 - p->x2, p->y1 - r->y1, r->y2 - p->y2});
             if (over > 0)
                 out.push_back({w.id, true, (w.parent ? "부모 밖으로 " : "화면 밖으로 ") + std::to_string(over) + "px 나감"});
@@ -682,7 +771,8 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const std::map<in
         }
         // 기본 글꼴에도, 함께 내보낼 한글 글꼴에도 없는 글자
         // 원형 화면: 네 귀가 원 밖이면 보이지 않는다
-        if (d.round && d.resW == d.resH && r && !w.hidden && w.type != WType::Arc && w.type != WType::Spinner && w.type != WType::Led) {
+        if (d.round && d.resW == d.resH && r && !w.hidden && w.type != WType::Arc && w.type != WType::Spinner && w.type != WType::Led &&
+            w.type != WType::Modal && w.type != WType::TabPage) {
             const bool disc = w.type == WType::Container && w.style[ST_DEFAULT][SP_RADIUS].set && w.style[ST_DEFAULT][SP_RADIUS].v * 2 >= std::min(rw(*r), rh(*r));
             const double c = d.resW * 0.5;
             const double dx = std::max(std::abs(r->x1 - c), std::abs(r->x2 + 1 - c)), dy = std::max(std::abs(r->y1 - c), std::abs(r->y2 + 1 - c));
@@ -727,15 +817,18 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const std::map<in
             w.style[ST_DEFAULT][SP_BG_OPA].v == 0)
             out.push_back({w.id, false, "배경색을 지정했지만 불투명도가 0"});
     }
-    // 형제끼리 겹침 (컨테이너 제외)
+    // 형제끼리 겹침 (컨테이너처럼 다른 것을 담는 것은 제외)
+    auto noOverlap = [](const Widget& w) {
+        return w.hidden || w.type == WType::Container || w.type == WType::Arc || w.type == WType::Modal || w.type == WType::Tabview || w.type == WType::TabPage;
+    };
     for (size_t i = 0; i < s.widgets.size(); i++) {
         const Widget& a = s.widgets[i];
-        if (a.hidden || a.type == WType::Container || a.type == WType::Arc) continue;
+        if (noOverlap(a)) continue;
         const Rect* ra = rectOf(a.id);
         if (!ra) continue;
         for (size_t j = i + 1; j < s.widgets.size(); j++) {
             const Widget& b = s.widgets[j];
-            if (b.parent != a.parent || b.hidden || b.type == WType::Container || b.type == WType::Arc) continue;
+            if (b.parent != a.parent || noOverlap(b)) continue;
             const Rect* rb = rectOf(b.id);
             if (!rb) continue;
             if (ra->x1 <= rb->x2 && rb->x1 <= ra->x2 && ra->y1 <= rb->y2 && rb->y1 <= ra->y2) {

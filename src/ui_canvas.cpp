@@ -38,6 +38,17 @@ bool hiddenChain(const Screen& s, int id) {
     }
     return false;
 }
+// 닫힌 모달이나 지금 안 보이는 탭에 들어 있다: 도면에 그려지지 않으니 고르거나 붙지 않는다
+static bool folded(const Screen& s, int id) { return !editorShown(s, id, g.sel); }
+// 새 위젯을 담을 곳: 누른 곳의 컨테이너에서 시작해 담을 수 있는 조상까지 올라간다
+static int holderFor(const Screen& s, int hit, WType t) {
+    int p = hit;
+    while (p && !canHold(s, p, t)) {
+        const Widget* w = findWidget(s, p);
+        p = w ? w->parent : 0;
+    }
+    return canHold(s, p, t) ? p : 0;
+}
 Rect visibleRect(const Screen& s, int id) {
     const Rect* r0 = rectOf(id);
     if (!r0) return Rect{};
@@ -57,7 +68,7 @@ int hitTest(ImVec2 d, bool containersOnly) {
     for (int i = (int)s.widgets.size() - 1; i >= 0; i--) {
         const Widget& w = s.widgets[i];
         if (containersOnly && !typeInfo(w.type).canParent) continue;
-        if (hiddenChain(s, w.id)) continue;
+        if (hiddenChain(s, w.id) || folded(s, w.id)) continue;
         Rect r = visibleRect(s, w.id);
         if (d.x >= r.x1 && d.x < r.x2 + 1 && d.y >= r.y1 && d.y < r.y2 + 1) return w.id;
     }
@@ -86,7 +97,7 @@ void gatherCands(int selfId, int parent, bool xAxis, std::vector<EdgeCand>& out)
         out.push_back({(float)v, 0.f, (float)(xAxis ? g.doc.resH : g.doc.resW)});
     add(lvhost::contentRect(parent));
     for (auto& w : s.widgets)
-        if (w.parent == parent && w.id != selfId && !w.hidden && !(g.drag == Drag::Move && isSelected(w.id)))
+        if (w.parent == parent && w.id != selfId && !w.hidden && !folded(s, w.id) && !(g.drag == Drag::Move && isSelected(w.id)))
             if (const Rect* r = rectOf(w.id)) add(*r);
 }
 bool snapValue(const std::vector<EdgeCand>& c, const float* e, int ne, float& delta) {
@@ -544,7 +555,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
         ImVec2 c = (sa + sb) * 0.5f;
         handles[0] = sa; handles[1] = ImVec2(c.x, sa.y); handles[2] = ImVec2(sb.x, sa.y); handles[3] = ImVec2(sb.x, c.y);
         handles[4] = sb; handles[5] = ImVec2(c.x, sb.y); handles[6] = ImVec2(sa.x, sb.y); handles[7] = ImVec2(sa.x, c.y);
-        if (canvasHover && g.drag == Drag::None && g.armed < 0 && !multi && selW && !selW->locked)
+        if (canvasHover && g.drag == Drag::None && g.armed < 0 && !multi && selW && !pinned(*selW))
             for (int i = 0; i < 8; i++) {
                 bool edge = i % 2 == 1;
                 if (edge && ((i == 1 || i == 5) ? (sb.x - sa.x) < px(26) : (sb.y - sa.y) < px(26))) continue;
@@ -607,7 +618,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
             g.guideFrom = (guideHoverV ? g.doc.guidesV : g.doc.guidesH)[guideHover];
         } else if (io.KeyShift && hw) {
             toggleSelected(hit);   // Shift: 더하거나 빼기
-        } else if (hw && !hw->locked) {
+        } else if (hw && !pinned(*hw)) {
             if (isSelected(hit) && multi) {
                 // 고른 것 가운데 하나를 잡으면 모두 함께 옮긴다. 잡은 것이 기준이 된다
                 bool underSel = false;
@@ -635,7 +646,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
                 g.multi0.clear();
                 for (int id : selectionRoots())
                     if (const Widget* o = findWidget(s, id))
-                        if (id != hit && !o->locked) g.multi0.push_back(*o);
+                        if (id != hit && !pinned(*o)) g.multi0.push_back(*o);
             }
         } else {
             // 빈 곳이나 잠긴 위젯에서 끌면 영역 선택. 끌지 않고 떼면 그 자리를 고른다
@@ -710,7 +721,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
                 const float R = std::max(g.create0.x, md.x), B = std::max(g.create0.y, md.y);
                 std::vector<int> got;
                 for (const Widget& w : s.widgets) {
-                    if (w.locked || hiddenChain(s, w.id)) continue;
+                    if (w.locked || hiddenChain(s, w.id) || folded(s, w.id)) continue;
                     const Rect* r0 = rectOf(w.id);
                     if (!r0 || r0->x1 < L || r0->y1 < T || r0->x2 + 1 > R || r0->y2 + 1 > B) continue;
                     bool under = false;   // 부모가 이미 들어 있으면 부모만
@@ -871,7 +882,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
             float R = std::max(g.create0.x, p1.x), B = std::max(g.create0.y, p1.y);
             bool clickOnly = (R - L) < 4 && (B - T) < 4;
             if (clickOnly) { L = g.create0.x; T = g.create0.y; R = L + ti.defW; B = T + ti.defH; }
-            int parent = hitTest(ImVec2(L, T), true);
+            int parent = holderFor(s, hitTest(ImVec2(L, T), true), t);
             Rect cont = lvhost::contentRect(parent);
             int id = addWidget(g.doc, s, t, parent, (int)L - cont.x1, (int)T - cont.y1, (int)(R - L), (int)(B - T));
             if (!clickOnly) findWidget(s, id)->autoSize = false;
@@ -887,7 +898,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
             const TypeInfo& ti = typeInfo((WType)g.tplType);
             ImVec2 p = ImFloor(md - ImVec2(ti.defW * 0.5f, ti.defH * 0.5f) + ImVec2(0.5f, 0.5f));
             if (g.snapGrid && !io.KeyCtrl) p = ImVec2(gridSnap(p.x, 0), gridSnap(p.y, 0));
-            int parent = hitTest(md, true);
+            int parent = holderFor(s, hitTest(md, true), (WType)g.tplType);
             Rect cont = lvhost::contentRect(parent);
             int id = addWidget(g.doc, s, (WType)g.tplType, parent, (int)p.x - cont.x1, (int)p.y - cont.y1, ti.defW, ti.defH);
             selectWidget(id);
@@ -911,7 +922,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
         else if (guideHover >= 0) ImGui::SetMouseCursor(guideHoverV ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS);
         else if (g.hover && isSelected(g.hover)) {
             const Widget* hw = findWidget(s, g.hover);
-            if (hw && !hw->locked) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+            if (hw && !pinned(*hw)) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
         }
     }
     if (g.drag == Drag::None && !g.sim && (onTopRuler || onLeftRuler)) {
@@ -1061,7 +1072,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
     // 숨김 위젯과 이미지 자리표시
     for (auto& w : s.widgets) {
         const Rect* r = rectOf(w.id);
-        if (!r) continue;
+        if (!r || folded(s, w.id)) continue;
         ImVec2 a, b;
         scrRect(*r, a, b);
         if (hiddenChain(s, w.id)) dashRect(dl, a, b, col::ink3, px(3), px(3));
@@ -1169,11 +1180,11 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
     }
 
     // 선택
-    if (selR && selW && selW->locked && !multi) {   // 잠긴 위젯: 테두리와 자물쇠만
+    if (selR && selW && pinned(*selW) && !multi) {   // 잠긴 위젯: 테두리와 자물쇠만(모달·탭 페이지는 테두리만)
         dl->AddRect(sa, sb, col::red);
-        lockIcon(dl, ImVec2(sb.x - px(8), sa.y + px(8)), px(12), col::red, true);
+        if (selW->locked) lockIcon(dl, ImVec2(sb.x - px(8), sa.y + px(8)), px(12), col::red, true);
     }
-    if (selR && selW && !multi && !selW->locked) {
+    if (selR && selW && !multi && !pinned(*selW)) {
         if (g.animSel != g.sel) { g.animSel = g.sel; g.selAnimT = g.now; }
         float t = (float)ImClamp((g.now - g.selAnimT) / 0.22, 0.0, 1.0);
         dl->AddRect(sa, sb, col::red);

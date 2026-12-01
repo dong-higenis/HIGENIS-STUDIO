@@ -112,7 +112,7 @@ void alignSelection(int op) {
         Widget* w = findWidget(s, id);
         const Rect* r = absRect(id);
         if (!w || !r) continue;
-        if (w->locked) { locked++; continue; }
+        if (pinned(*w)) { locked++; continue; }
         items.push_back({w, *r});
     }
     if (items.empty()) { if (locked) showToast("잠긴 위젯은 옮기지 않습니다"); return; }

@@ -334,15 +334,40 @@ lv_obj_t* createObj(const Widget& w, lv_obj_t* par) {
         o = lv_image_create(par);
         if (const lv_image_dsc_t* src = g_doc ? hostImage(*g_doc, w) : nullptr) lv_image_set_src(o, src);
         break;
+    case WType::Modal: o = lv_obj_create(par); break;
+    case WType::Tabview: {
+        o = lv_tabview_create(par);
+        static const lv_dir_t pos[] = {LV_DIR_TOP, LV_DIR_BOTTOM, LV_DIR_LEFT, LV_DIR_RIGHT};
+        if (w.x2.tabPos >= 4) lv_obj_add_flag(lv_tabview_get_tab_bar(o), LV_OBJ_FLAG_HIDDEN);   // 막대 없이 밀어서 넘기기
+        else {
+            lv_tabview_set_tab_bar_position(o, pos[std::clamp(w.x2.tabPos, 0, 3)]);
+            lv_tabview_set_tab_bar_size(o, w.x2.tabSize);
+        }
+        break;
+    }
+    case WType::TabPage:   // 탭 뷰 안에만 놓인다(canHold). 아니면 빈 상자로
+        o = lv_obj_check_type(par, &lv_tabview_class) ? lv_tabview_add_tab(par, w.text.c_str()) : lv_obj_create(par);
+        break;
     default: o = lv_obj_create(par); break;
     }
     return o;
 }
 
+// 모달: 어두운 막 자체를 누르면 닫는다(안의 판을 누른 것은 판에서 끝난다)
+void modalOutsideCb(lv_event_t* e) {
+    lv_obj_t* t = (lv_obj_t*)lv_event_get_target(e);
+    if (t == lv_event_get_current_target(e)) lv_obj_add_flag(t, LV_OBJ_FLAG_HIDDEN);
+}
+
 void applyCommon(const Screen& scr, const Widget& w, lv_obj_t* o) {
-    if (w.autoSize) lv_obj_set_size(o, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    else lv_obj_set_size(o, w.w, w.h);
-    lv_obj_align(o, kAlign[w.align], w.x, w.y);   // 배치 안에서는 LVGL이 자리를 정한다
+    if (w.type == WType::Modal) {   // 화면 전체를 덮는다
+        lv_obj_set_size(o, LV_PCT(100), LV_PCT(100));
+        lv_obj_set_pos(o, 0, 0);
+    } else if (w.type != WType::TabPage) {   // 탭 페이지는 탭 뷰가 크기와 자리를 정한다
+        if (w.autoSize) lv_obj_set_size(o, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        else lv_obj_set_size(o, w.w, w.h);
+        lv_obj_align(o, kAlign[w.align], w.x, w.y);   // 배치 안에서는 LVGL이 자리를 정한다
+    }
     if (w.type == WType::Container && w.x2.flex) {
         static const lv_flex_flow_t flow[] = {LV_FLEX_FLOW_ROW, LV_FLEX_FLOW_ROW, LV_FLEX_FLOW_COLUMN, LV_FLEX_FLOW_ROW_WRAP, LV_FLEX_FLOW_COLUMN_WRAP};
         static const lv_flex_align_t mainA[] = {LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_SPACE_AROUND};
@@ -453,7 +478,8 @@ void bindWidget(const Widget& w, lv_obj_t* o) {
     }
 }
 
-lv_obj_t* makeScreen(const Document& d, int si, const fontgen::Plan& pl, std::map<int, lv_obj_t*>& objs) {
+// sel < 0: 장치처럼(모달은 닫히고 탭은 처음 탭). sel >= 0: 편집 화면(고른 위젯이 든 모달과 탭을 펼친다)
+lv_obj_t* makeScreen(const Document& d, int si, const fontgen::Plan& pl, std::map<int, lv_obj_t*>& objs, int sel = -1) {
     const Screen& s = d.screens[si];
     g_doc = &d;
     lv_obj_t* scr = lv_obj_create(nullptr);
@@ -468,6 +494,15 @@ lv_obj_t* makeScreen(const Document& d, int si, const fontgen::Plan& pl, std::ma
         applyCommon(s, w, o);
     }
     for (const Widget& w : s.widgets) bindWidget(w, objs[w.id]);
+    for (const Widget& w : s.widgets) {
+        lv_obj_t* o = objs[w.id];
+        if (w.type == WType::Tabview) lv_tabview_set_active(o, (uint32_t)std::max(0, sel < 0 ? w.value : shownTab(s, w, sel)), LV_ANIM_OFF);
+        if (w.type == WType::Modal) {   // 늘 맨 위. 장치에서는 닫힌 채로 시작한다(보이기 동작으로 연다)
+            lv_obj_move_foreground(o);
+            if (sel < 0 || modalOf(s, sel) != w.id) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+            if (sel < 0 && w.checked) lv_obj_add_event_cb(o, modalOutsideCb, LV_EVENT_CLICKED, nullptr);
+        }
+    }
     return scr;
 }
 
@@ -497,6 +532,7 @@ std::string valueText(const Widget& w, lv_obj_t* o) {
     case WType::Dropdown: lv_dropdown_get_selected_str(o, b, sizeof b); break;
     case WType::Roller: lv_roller_get_selected_str(o, b, sizeof b); break;
     case WType::Textarea: return lv_textarea_get_text(o);
+    case WType::Tabview: snprintf(b, sizeof b, "%d번째 탭", (int)lv_tabview_get_tab_active(o) + 1); break;
     default: break;
     }
     return b;
@@ -529,7 +565,10 @@ std::string runAction(const EventBind& b) {
             bool changed = false;
             int32_t v = 0;
             switch (b.act) {
-            case ACT_SHOW: lv_obj_remove_flag(t, LV_OBJ_FLAG_HIDDEN); break;
+            case ACT_SHOW:
+                lv_obj_remove_flag(t, LV_OBJ_FLAG_HIDDEN);
+                if (tw->type == WType::Modal) lv_obj_move_foreground(t);
+                break;
             case ACT_HIDE: lv_obj_add_flag(t, LV_OBJ_FLAG_HIDDEN); break;
             case ACT_TOGGLE_SHOW: lv_obj_set_flag(t, LV_OBJ_FLAG_HIDDEN, !lv_obj_has_flag(t, LV_OBJ_FLAG_HIDDEN)); break;
             case ACT_CHECK: lv_obj_add_state(t, LV_STATE_CHECKED); changed = true; break;
@@ -682,7 +721,7 @@ void build(const Document& d, int si, int previewId, int previewState) {
     applyFonts(pl, d);
     g_gen++;
     initSubjects(d);
-    lv_obj_t* scr = makeScreen(d, si, pl, g_objs);
+    lv_obj_t* scr = makeScreen(d, si, pl, g_objs, std::max(previewId, 0));
     lv_obj_t* preview = nullptr;
     if (previewState != ST_DEFAULT) {
         auto it = g_objs.find(previewId);
@@ -837,6 +876,7 @@ int objValue(int id) {
     if (lv_obj_check_type(o, &lv_bar_class)) return lv_bar_get_value(o);
     if (lv_obj_check_type(o, &lv_roller_class)) return (int)lv_roller_get_selected(o);
     if (lv_obj_check_type(o, &lv_dropdown_class)) return (int)lv_dropdown_get_selected(o);
+    if (lv_obj_check_type(o, &lv_tabview_class)) return (int)lv_tabview_get_tab_active(o);
     return lv_obj_has_state(o, LV_STATE_CHECKED) ? 1 : 0;
 }
 bool objHidden(int id) {

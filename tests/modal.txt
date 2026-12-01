@@ -1,0 +1,93 @@
+# 모달 창과 탭: 편집 화면에서 펼치기, 시뮬레이터에서 열고 닫기, 내보낸 코드
+wait 5
+standard 0
+wait 8
+
+# 모달을 넣으면 가운데 판, 제목, 닫기 버튼이 함께 생긴다
+add modal mdl_info - 0 0 220 130
+wait 4
+expect widgets 20
+expect parent:obj_1 mdl_info
+expect parent:btn_1 obj_1
+expect abs:mdl_info 0,0,480,272
+# 고르지 않으면 도면에서는 닫혀 있다
+expect objhidden:mdl_info 1
+select btn_1
+wait 4
+expect objhidden:mdl_info 0
+select lbl_room
+wait 4
+expect objhidden:mdl_info 1
+expect errors 0
+
+# 탭: 탭 페이지 셋. 고른 위젯이 든 탭이 펼쳐진다
+add tabview tv_main - 300 140 170 120
+wait 4
+expect widgets 24
+expect parent:tab_2 tv_main
+expect objvalue:tv_main 0
+add label lbl_t2 tab_2 8 8 60 20
+wait 4
+expect parent:lbl_t2 tab_2
+select lbl_t2
+wait 4
+expect objvalue:tv_main 1
+select tv_main
+wait 4
+expect objvalue:tv_main 0
+expect errors 0
+
+# 버튼으로 모달 열기
+addevent btn_comfort clicked show mdl_info 0
+wait 4
+expect errors 0
+
+# 내보낸 코드
+expect gencode:lv_tabview_add_tab( 1
+expect gencode:modal_outside_cb 1
+expect gencode:lv_obj_move_foreground( 1
+expect gencode:LV_USE_TABVIEW 1
+save @tmp_modal.hg
+
+# 시뮬레이터: 모달은 닫힌 채로 시작
+keydown f5
+keyup f5
+wait 10
+expect sim 1
+expect objhidden:mdl_info 1
+# 쾌적 버튼 → 모달 열림
+dev 306 138
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+expect objhidden:mdl_info 0
+# 판 안의 닫기 버튼 → 닫힘
+dev 240 160
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+expect objhidden:mdl_info 1
+# 다시 열고 어두운 곳을 누르면 닫힘
+dev 306 138
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+expect objhidden:mdl_info 0
+dev 20 20
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+expect objhidden:mdl_info 1
+keydown esc
+keyup esc
+wait 6
+expect sim 0
+quit

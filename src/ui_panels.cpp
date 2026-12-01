@@ -93,12 +93,14 @@ std::string* langText(Widget& w, std::string* base) {
     if ((int)w.tr.size() < (int)g.doc.langs.size() - 1) w.tr.resize(g.doc.langs.size() - 1);
     return &w.tr[g.lang - 1];
 }
+static std::string g_viewKey;   // 지금 그린 모달·탭 펼침
 void rebuildNow() {
     buildTrace();
     if (g.sel && !findWidget(curScreen(), g.sel)) g.sel = 0;
     lvhost::setView(wantView());
     lvhost::setMotionTime(g.motionT);
     lvhost::build(viewDoc(), g.screen, g.sel, g.editState);
+    g_viewKey = editorViewKey(curScreen(), g.sel);
     g.issues = runLint(g.doc, curScreen(), lvhost::coords());
     if (lvhost::takeFrame()) uploadCanvas();
     g.needsBuild = false;
@@ -424,6 +426,11 @@ bool moveSubtree(Screen& s, int id, int target, int mode) {
     if (id == target || isAncestor(s, id, target)) return false;
     int i = widgetIndex(s, id);
     if (i < 0) return false;
+    {   // 모달은 시트에, 탭 페이지는 자기 탭 뷰에만
+        const Widget* tw = findWidget(s, target);
+        if (!tw || !canHold(s, mode == 2 ? target : tw->parent, s.widgets[i].type)) return false;
+        if (s.widgets[i].type == WType::TabPage && (mode == 2 ? target : tw->parent) != s.widgets[i].parent) return false;
+    }
     auto it = lvhost::coords().find(id);
     bool haveAbs = it != lvhost::coords().end();
     Rect abs = haveAbs ? it->second : Rect{};
@@ -834,6 +841,24 @@ static void drawCutout(ImDrawList* dl, WType t, ImVec2 c, ImU32 line, ImU32 hole
             dl->AddLine(c + ImVec2(cosf(a), sinf(a)) * 10 * u, c + ImVec2(cosf(a), sinf(a)) * 13 * u, alpha(line, 0.6f));
         }
         break;
+    case WType::Modal: {   // 어두운 막 위의 판
+        const ImVec2 a = c - ImVec2(22 * u, 14 * u), b = c + ImVec2(22 * u, 14 * u);
+        dl->AddRectFilled(a, b, alpha(line, 0.18f));
+        dl->AddRect(a, b, alpha(line, 0.6f));
+        dl->AddRectFilled(c - ImVec2(12 * u, 8 * u), c + ImVec2(12 * u, 8 * u), hole, 2 * u);
+        dl->AddRect(c - ImVec2(12 * u, 8 * u), c + ImVec2(12 * u, 8 * u), line, 2 * u);
+        dl->AddLine(c + ImVec2(-6 * u, 3 * u), c + ImVec2(6 * u, 3 * u), alpha(line, 0.6f));
+        break;
+    }
+    case WType::Tabview: {   // 탭 셋과 몸통
+        const float x0 = c.x - 22 * u, y0 = c.y - 13 * u, tw = 14 * u, th = 7 * u;
+        dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + tw, y0 + th + 1), hole);
+        dl->AddRect(ImVec2(x0, y0), ImVec2(x0 + tw, y0 + th + 1), line);
+        for (int k = 1; k < 3; k++) dl->AddRect(ImVec2(x0 + k * (tw + u), y0 + u), ImVec2(x0 + k * (tw + u) + tw, y0 + th), alpha(line, 0.55f));
+        dl->AddRectFilled(ImVec2(x0, y0 + th), ImVec2(x0 + 44 * u, c.y + 13 * u), hole);
+        dl->AddRect(ImVec2(x0, y0 + th), ImVec2(x0 + 44 * u, c.y + 13 * u), line);
+        break;
+    }
     case WType::Spinner:
         dl->AddCircle(c, 11 * u, alpha(line, 0.35f), 24);
         dl->PathArcTo(c, 11 * u, -1.2f, 1.4f, 16);
@@ -864,7 +889,9 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
         float W = ImGui::GetContentRegionAvail().x;
         const int cols = 3;
         const float pad = px(8), cellH = px(60);
-        int n = (int)WType::Count;
+        std::vector<int> pal;   // 목록에 나오는 형식(탭 페이지는 탭에서 만든다)
+        for (int k = 0; k < (int)WType::Count; k++) if (inPalette((WType)k)) pal.push_back(k);
+        int n = (int)pal.size();
         int rows = (n + cols - 1) / cols;
         float cw = (W - pad * 2) / cols;
         float H = rows * cellH + pad * 2;
@@ -883,19 +910,20 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
             vline(dl, x, pp.y + 1, pp.y + tl, alpha(col::ink3, k % 5 == 0 ? 0.75f : 0.45f));
         }
         for (int i = 0; i < n; i++) {
-            WType t = (WType)i;
+            const int ty = pal[i];
+            WType t = (WType)ty;
             const TypeInfo& ti = typeInfo(t);
             ImVec2 a = pp + ImVec2(pad + (i % cols) * cw, pad + (i / cols) * cellH);
             ImGui::SetCursorScreenPos(a);
-            ImGui::PushID(i);
+            ImGui::PushID(ty);
             ImGui::InvisibleButton("##tpl", ImVec2(cw, cellH));
             bool hv = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
-            if (act && g.drag == Drag::None && ImGui::IsMouseDragging(0, px(5))) { g.drag = Drag::Template; g.tplType = i; g.armed = -1; }
+            if (act && g.drag == Drag::None && ImGui::IsMouseDragging(0, px(5))) { g.drag = Drag::Template; g.tplType = ty; g.armed = -1; }
             if (ImGui::IsItemDeactivated() && g.drag != Drag::Template &&
                 ImGui::GetIO().MouseDragMaxDistanceSqr[0] < px(5) * px(5))
-                g.armed = g.armed == i ? -1 : i;
+                g.armed = g.armed == ty ? -1 : ty;
             ImGui::PopID();
-            bool armed = g.armed == i || (g.drag == Drag::Template && g.tplType == i);
+            bool armed = g.armed == ty || (g.drag == Drag::Template && g.tplType == ty);
             if (hv) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             ImU32 line = armed ? col::red : hv ? col::ink : col::ink2;
             ImU32 hole = armed ? IM_COL32(0xF8, 0xEC, 0xE6, 255) : col::sheet;
@@ -949,7 +977,7 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
             }
             if (ImGui::BeginDragDropTarget()) {
                 float fy = (ImGui::GetIO().MousePos.y - rp.y) / rowH;
-                bool canIn = typeInfo(w.type).canParent;
+                bool canIn = typeInfo(w.type).canParent && w.type != WType::Tabview;
                 int mode = fy < 0.3f ? 0 : (fy > 0.7f || !canIn) ? 1 : 2;
                 if (mode == 2) bl->AddRect(rp, rp + ImVec2(RW, rowH), col::red);
                 else {
@@ -2393,9 +2421,11 @@ static void drawWidgetProps(Widget& w) {
     }
     gap(14);
 
-    // 01 치수
+    // 01 치수 (모달은 화면 전체, 탭 페이지는 탭이 정한다)
     snprintf(b, sizeof b, "%s 기준", alignKo(w.align));
-    if (sectionHeader("01", "치수", b)) {
+    if (w.type == WType::Modal || w.type == WType::TabPage) {
+        sectionHeader("01", "치수", w.type == WType::Modal ? "화면 전체" : "탭이 정함", false);
+    } else if (sectionHeader("01", "치수", b)) {
         const Rect* r = nullptr;
         auto it = lvhost::coords().find(w.id);
         if (it != lvhost::coords().end()) r = &it->second;
@@ -2539,6 +2569,99 @@ static void drawWidgetProps(Widget& w) {
             }
             break;
         }
+        case WType::Modal:
+            boolRow("바깥 누르면 닫기", &w.checked);
+            tooltip("어두운 곳을 누르면 닫힙니다. 여는 것은 버튼 이벤트의 '보이기'로.");
+            break;
+        case WType::Tabview: {
+            static const char* poss[] = {"위", "아래", "왼쪽", "오른쪽", "없음 · 밀어서 넘기기"};
+            fieldLabel("탭 막대", w.x2.tabPos != 0);
+            pushFont(F.ui, 15);
+            if (comboField("##tpos", poss[std::clamp(w.x2.tabPos, 0, 4)], ImGui::GetContentRegionAvail().x)) {
+                for (int i = 0; i < 5; i++)
+                    if (ImGui::Selectable(poss[i], i == w.x2.tabPos) && i != w.x2.tabPos) { w.x2.tabPos = i; commit(w.name + " 탭 막대 " + poss[i]); }
+                endComboField();
+            }
+            ImGui::PopFont();
+            if (w.x2.tabPos < 4) numRow("막대 두께", &w.x2.tabSize, 16, 200);
+            std::vector<int> pages;
+            for (const Widget& c : s.widgets) if (c.parent == w.id && c.type == WType::TabPage) pages.push_back(c.id);
+            if (!pages.empty()) {
+                fieldLabel("처음 탭", w.value != 0);
+                pushFont(F.ui, 15);
+                const Widget* cur = findWidget(s, pages[std::clamp(w.value, 0, (int)pages.size() - 1)]);
+                if (comboField("##tfirst", cur ? cur->text.c_str() : "", ImGui::GetContentRegionAvail().x)) {
+                    for (int k = 0; k < (int)pages.size(); k++) {
+                        const Widget* pg = findWidget(s, pages[k]);
+                        snprintf(b, sizeof b, "%02d  %s", k + 1, pg ? pg->text.c_str() : "");
+                        if (ImGui::Selectable(b, k == w.value) && k != w.value) { w.value = k; commit(w.name + " 처음 탭 " + std::to_string(k + 1)); }
+                    }
+                    endComboField();
+                }
+                ImGui::PopFont();
+            }
+            gap(6);
+            // 탭 목록: 누르면 그 탭을 골라 도면에 펼친다
+            const int shown = shownTab(s, w, g.sel);
+            int remove = 0, pick = 0;
+            for (int k = 0; k < (int)pages.size(); k++) {
+                const Widget* pg = findWidget(s, pages[k]);
+                if (!pg) continue;
+                ImGui::PushID(pg->id);
+                const ImVec2 rp = ImGui::GetCursorScreenPos();
+                const float rh = px(26);
+                ImGui::SetNextItemAllowOverlap();
+                if (ImGui::InvisibleButton("##page", ImVec2(W, rh))) pick = pg->id;
+                const bool hv = ImGui::IsItemHovered();
+                if (hv) dl->AddRectFilled(rp, rp + ImVec2(W, rh), col::hover);
+                snprintf(b, sizeof b, "%02d", k + 1);
+                textAt(dl, F.mono, 11, rp + ImVec2(px(2), px(7)), k == shown ? col::red : col::ink3, b);
+                textAt(dl, k == shown ? F.med : F.ui, 15, rp + ImVec2(px(28), px(4)), col::ink, ellipsize(F.ui, 15, pg->text, W - px(80)).c_str());
+                hline(dl, rp.x, rp.x + W, rp.y + rh - 1, col::hair);
+                if (pages.size() > 1) {
+                    ImGui::SetCursorScreenPos(rp + ImVec2(W - px(22), px(2)));
+                    if (ImGui::InvisibleButton("##del", ImVec2(px(22), rh - px(4)))) remove = pg->id;
+                    const bool dh = ImGui::IsItemHovered();
+                    const ImVec2 c = rp + ImVec2(W - px(11), rh * 0.5f);
+                    const float kk = px(3.5f);
+                    dl->AddLine(c - ImVec2(kk, kk), c + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
+                    dl->AddLine(c + ImVec2(-kk, kk), c + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
+                    tooltip("탭 삭제");
+                }
+                ImGui::SetCursorScreenPos(rp + ImVec2(0, rh));
+                ImGui::PopID();
+            }
+            if (textLink("+ 탭 추가")) {   // 목록이 바뀌어 w를 더 쓰지 않는다
+                const std::string nm = w.name;
+                const int id = addWidget(g.doc, s, WType::TabPage, w.id, 0, 0, 0, 0);
+                findWidget(s, id)->text = "Tab " + std::to_string(pages.size() + 1);
+                commit(nm + " 탭 추가");
+                selectWidget(id);
+                return;
+            }
+            if (remove) {
+                const std::string nm = findWidget(s, remove)->text;
+                const int wid = w.id;
+                deleteWidget(s, remove);
+                Widget* tv = findWidget(s, wid);
+                if (tv) tv->value = std::clamp(tv->value, 0, std::max(0, (int)pages.size() - 2));
+                commit("탭 " + nm + " 삭제");
+                return;   // w가 가리키던 자리가 바뀌었다
+            }
+            if (pick) { selectWidget(pick); return; }
+            break;
+        }
+        case WType::TabPage:
+            textRow("이름", langText(w, &w.text), "탭 이름", true);
+            fieldLabel("순서");
+            {
+                const std::string nm = w.name;
+                const int id = w.id;
+                if (textLink("← 앞으로")) { moveZ(s, id, -1); commit(nm + " 탭 순서"); return; }
+                ImGui::SameLine(0, px(16));
+                if (textLink("뒤로 →")) { moveZ(s, id, +1); commit(nm + " 탭 순서"); return; }
+            }
+            break;
         default: noteText("이 형식은 고유 속성이 없습니다."); break;
         }
         if (g.lang > 0 && trSource(w)) {
@@ -4130,7 +4253,7 @@ void uiFrame() {
         if (g.sim && (lvhost::takeFrame() || (g.viewK == 0.f && wantPrescale() != g.texPre))) uploadCanvas();
     }
     if (!g.sim) {
-        if (g.needsBuild || viewStale()) rebuildNow();
+        if (g.needsBuild || viewStale() || editorViewKey(curScreen(), g.sel) != g_viewKey) rebuildNow();
         else if (lvhost::takeFrame()) uploadCanvas();
     }
 

@@ -271,6 +271,10 @@ void expectState(const std::string& arg) {
     }
     else if (key == "images") got = std::to_string(g.doc.images.size());
     else if (key == "gen") got = std::to_string(g.gen.size());
+    else if (key == "gencode") {   // gencode:코드조각 1 — 내보낸 C 코드에 그 조각이 있는가
+        got = "0";
+        for (auto& f : generateCode(g.doc, "A")) if (f.text.find(name) != std::string::npos) got = "1";
+    }
     else if (key == "board") { got = "?"; for (int i = 0; i < kBoardFieldCount; i++) if (name == kBoardFields[i].key) got = std::to_string(g.doc.board.*kBoardFields[i].p); }
     else if (key == "view") { snprintf(b, sizeof b, "%g", g.viewK); got = b; }
     else if (key == "exists") got = w ? "1" : "0";

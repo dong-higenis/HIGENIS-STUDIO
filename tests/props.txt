@@ -1,5 +1,5 @@
 wait 5
-move 100 779
+move 100 839
 wait 2
 down 0
 wait 1

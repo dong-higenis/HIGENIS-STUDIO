@@ -1,0 +1,59 @@
+# 시트 배경 그림(그라데이션 견본)과 위젯 그라데이션 스타일
+wait 5
+standard 0
+wait 8
+expect widgets 16
+# 시트 설정의 배경 그림 → 새벽
+move 1400 317
+wait 2
+down 0
+up 0
+wait 5
+move 1290 365
+wait 2
+down 0
+up 0
+wait 6
+expect widgets 17
+expect index:img_bg 0
+expect locked:img_bg 1
+expect abs:img_bg 0,0,480,272
+expect note 배경 그림 새벽
+expect gencode:bg_dawn 1
+# 다시 고르면 같은 위젯의 그림만 바뀐다
+move 1400 317
+wait 2
+down 0
+up 0
+wait 5
+move 1290 462
+wait 2
+down 0
+up 0
+wait 6
+expect widgets 17
+expect note 배경 그림 바다
+expect gencode:bg_ocean 1
+expect gencode:bg_dawn 0
+# 지우기
+move 1400 317
+wait 2
+down 0
+up 0
+wait 5
+move 1300 744
+wait 2
+down 0
+up 0
+wait 6
+expect widgets 16
+expect exists:img_bg 0
+
+# 위젯 그라데이션: 방향과 끝 색
+setst btn_comfort bg_grad_dir 1
+setst btn_comfort bg_grad_color 16737095
+wait 4
+expect gencode:LV_GRAD_DIR_VER 1
+expect gencode:bg_grad_color 1
+expect gencode:0xFF6347 1
+expect errors 0

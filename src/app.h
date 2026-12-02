@@ -35,8 +35,9 @@ const char* stateKey(int s);
 
 enum StyleProp { SP_BG_COLOR, SP_BG_OPA, SP_BORDER_COLOR, SP_BORDER_WIDTH, SP_RADIUS,
                  SP_TEXT_COLOR, SP_TEXT_FONT, SP_PAD, SP_SHADOW, SP_ARC_COLOR, SP_ARC_WIDTH,
-                 SP_OPA, SP_TEXT_OPA, SP_FACE, SP_LETTER, SP_LINE, SP_TALIGN, SP_DECOR, SP_IMG_OPA, SP_IMG_TINT, SP_IMG_TINT_OPA, SP_COUNT };
-enum StyleKind { SK_NUM, SK_COLOR, SK_PCT, SK_FONT, SK_FACE, SK_ALIGN, SK_DECOR };
+                 SP_OPA, SP_TEXT_OPA, SP_FACE, SP_LETTER, SP_LINE, SP_TALIGN, SP_DECOR, SP_IMG_OPA, SP_IMG_TINT, SP_IMG_TINT_OPA,
+                 SP_GRAD_COLOR, SP_GRAD_DIR, SP_COUNT };
+enum StyleKind { SK_NUM, SK_COLOR, SK_PCT, SK_FONT, SK_FACE, SK_ALIGN, SK_DECOR, SK_GRAD };
 struct StylePropInfo { const char* key; const char* ko; bool color; int minv, maxv; int kind = SK_NUM; };
 const StylePropInfo& stylePropInfo(int p);
 bool radiusOnIndicator(WType t);      // 모서리를 값 부분에도 함께 주는 형식

@@ -200,6 +200,14 @@ std::shared_ptr<const ImageAsset> fromBytes(std::vector<uint8_t> bytes, const st
     return a;
 }
 
+std::shared_ptr<const ImageAsset> fromPixels(const Document& d, const std::string& base, const std::string& file, int w, int h, std::vector<uint32_t> px) {
+    Rgba r;
+    r.w = w; r.h = h; r.px = std::move(px);
+    std::string name = base;
+    for (int i = 2; find(d, name); i++) name = base + "_" + std::to_string(i);
+    return fromBytes(encodePng(r), name, file);
+}
+
 std::shared_ptr<const ImageAsset> load(const std::wstring& path, const Document& d, std::string& err) {
     std::vector<uint8_t> b;
     if (FILE* f = _wfopen(path.c_str(), L"rb")) {

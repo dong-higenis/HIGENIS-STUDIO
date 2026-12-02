@@ -1,4 +1,5 @@
 // 패널: 상단 막대, 템플릿 자, 부품표, 속성(치수·사양·스타일·이벤트), 상태 막대, 내보내기·검도·확인 창
+#include "backdrop.h"
 #include "fontface.h"
 #include "fontgen.h"
 #include "image.h"
@@ -352,6 +353,60 @@ static bool setImage(Widget& w, const std::wstring& path) {
     showToast("그림 " + a->file + " · " + std::to_string(a->w) + " × " + std::to_string(a->h));
     return true;
 }
+// 시트 배경 그림: 맨 뒤에 시트 크기의 잠긴 그림 위젯 하나(img_bg)
+static int backdropWidget(const Screen& s) {
+    for (const Widget& w : s.widgets)
+        if (w.parent == 0 && w.type == WType::Image && w.name.compare(0, 6, "img_bg") == 0) return w.id;
+    return 0;
+}
+static void applyBackdrop(int k) {
+    Document& d = g.doc;
+    Screen& s = curScreen();
+    auto a = image::fromPixels(d, std::string("bg_") + backdrop::key(k), std::string(backdrop::name(k)) + ".png", d.resW, d.resH,
+                               backdrop::render(k, d.resW, d.resH));
+    if (!a) return;
+    d.images.push_back(a);
+    int id = backdropWidget(s);
+    if (!id) {
+        id = addWidget(d, s, WType::Image, 0, 0, 0, d.resW, d.resH);
+        findWidget(s, id)->name = uniqueName(s, "img_bg", id);
+    }
+    moveSiblingTo(s, id, 0);
+    Widget& w = *findWidget(s, id);
+    w.text = a->name;
+    w.text2.clear();
+    w.x = 0; w.y = 0; w.w = d.resW; w.h = d.resH;
+    w.autoSize = false;
+    w.align = 0;
+    w.minv = image::FIT_COVER;
+    w.locked = true;
+    w.hidden = false;
+    g.needsBuild = true;
+    commit(std::string("배경 그림 ") + backdrop::name(k));
+}
+static void removeBackdrop() {
+    Screen& s = curScreen();
+    if (const int id = backdropWidget(s)) {
+        deleteWidget(s, id);
+        g.needsBuild = true;
+        commit("배경 그림 지우기");
+    }
+}
+// 견본: 칸을 잘게 나눠 네 귀퉁이 색으로 칠한다(텍스처 없이)
+static void backdropSwatch(ImDrawList* dl, int k, ImVec2 a, ImVec2 b) {
+    const int NX = 12, NY = 8;
+    auto C = [&](int ix, int iy) {
+        const uint32_t c = backdrop::sample(k, (float)ix / NX, (float)iy / NY);
+        return IM_COL32((c >> 16) & 255, (c >> 8) & 255, c & 255, 255);
+    };
+    const ImVec2 cs((b.x - a.x) / NX, (b.y - a.y) / NY);
+    for (int iy = 0; iy < NY; iy++)
+        for (int ix = 0; ix < NX; ix++) {
+            const ImVec2 p0 = a + ImVec2(cs.x * ix, cs.y * iy);
+            dl->AddRectFilledMultiColor(p0, p0 + cs + ImVec2(0.5f, 0.5f), C(ix, iy), C(ix + 1, iy), C(ix + 1, iy + 1), C(ix, iy + 1));
+        }
+}
+
 static void importImage(Widget& w) {
     std::wstring p;
     if (platformOpenImage(p)) setImage(w, p);
@@ -1728,6 +1783,28 @@ static void styleRow(Widget& w, int st, int p) {
         }
         ImGui::PopFont();
         if (cur && (*cur)->restricted) noteText("이 글꼴은 내장을 제한하고 있습니다. 배포 전에 사용 조건을 확인하세요.");
+    } else if (pi.kind == SK_GRAD) {
+        static const char* gd[3] = {"없음", "위 → 아래", "왼쪽 → 오른쪽"};
+        const int cur = std::clamp(sv.set ? sv.v : themeVal, 0, 2);
+        if (combo(gd[cur])) {
+            for (int i = 0; i < 3; i++)
+                if (ImGui::Selectable(gd[i], i == cur) && i != cur) {
+                    sv = {true, i};
+                    // 끝 색이 없으면 배경색보다 조금 밝은 색에서 시작한다(LVGL 기본은 검정)
+                    StyleVal& gc = w.style[st][SP_GRAD_COLOR];
+                    if (i && !gc.set) {
+                        const int bg = w.style[st][SP_BG_COLOR].set ? w.style[st][SP_BG_COLOR].v : lvhost::styleValue(w.id, SP_BG_COLOR);
+                        int r = (bg >> 16) & 255, gg = (bg >> 8) & 255, bb = bg & 255;
+                        r += (255 - r) * 45 / 100; gg += (255 - gg) * 45 / 100; bb += (255 - bb) * 45 / 100;
+                        gc = {true, r << 16 | gg << 8 | bb};
+                        StyleVal& bo = w.style[st][SP_BG_OPA];
+                        if (!bo.set && lvhost::styleValue(w.id, SP_BG_OPA) == 0) bo = {true, 255};
+                    }
+                    commit(b + std::string(" ") + gd[i]);
+                }
+            endComboField();
+        }
+        ImGui::PopFont();
     } else if (pi.kind == SK_ALIGN || pi.kind == SK_DECOR) {
         static const char* al[4] = {"자동", "왼쪽", "가운데", "오른쪽"};
         static const char* dc[4] = {"없음", "밑줄", "취소선", "밑줄 · 취소선"};
@@ -2865,7 +2942,7 @@ static void drawWidgetProps(Widget& w) {
         int st = g.editState;
         struct Group { const char* title; std::vector<int> props; };
         static const Group text = {"글자", {SP_FACE, SP_TEXT_FONT, SP_TEXT_COLOR, SP_TEXT_OPA, SP_TALIGN, SP_LETTER, SP_LINE, SP_DECOR}};
-        static const Group back = {"바탕", {SP_BG_COLOR, SP_BG_OPA, SP_RADIUS, SP_PAD, SP_SHADOW}};
+        static const Group back = {"바탕", {SP_BG_COLOR, SP_BG_OPA, SP_GRAD_DIR, SP_GRAD_COLOR, SP_RADIUS, SP_PAD, SP_SHADOW}};
         static const Group line = {"테두리", {SP_BORDER_COLOR, SP_BORDER_WIDTH}};
         static const Group pic = {"그림", {SP_IMG_OPA, SP_IMG_TINT, SP_IMG_TINT_OPA}};
         static const Group arc = {"호", {SP_ARC_COLOR, SP_ARC_WIDTH}};
@@ -2884,6 +2961,8 @@ static void drawWidgetProps(Widget& w) {
             ImGui::Dummy(ImVec2(W, px(26)));
             for (int p : gr->props) {
                 if (!styleShown(p, w.type) && !w.style[st][p].set) continue;
+                // 끝 색은 그라데이션을 켰을 때만
+                if (p == SP_GRAD_COLOR && !w.style[st][p].set && lvhost::styleValue(w.id, SP_GRAD_DIR) == 0) continue;
                 styleRow(w, st, p);
             }
             gap(6);
@@ -3113,6 +3192,40 @@ static void drawSheetProps() {
             if (r == 1 || r == 2) { s.bgSet = true; s.bg = v; }
             if (r == 3) s.bgSet = false;
             handleField(r == 3 ? 2 : r, "시트 배경색");
+        }
+        {   // 배경 그림: 부드러운 그라데이션 견본에서 고른다
+            const int bid = backdropWidget(s);
+            const Widget* bw = bid ? findWidget(s, bid) : nullptr;
+            fieldLabel("배경 그림", bw != nullptr);
+            tooltip("시트 크기 그림으로 맨 뒤에 깔립니다 (잠긴 그림 위젯 img_bg)");
+            int curK = -1;
+            if (bw) for (int k = 0; k < backdrop::count(); k++) if (bw->text.compare(0, 3 + strlen(backdrop::key(k)), std::string("bg_") + backdrop::key(k)) == 0) curK = k;
+            pushFont(F.ui, 15);
+            const float fw = ImGui::GetContentRegionAvail().x;
+            ImGui::SetNextWindowSizeConstraints(ImVec2(px(272), 0), ImVec2(FLT_MAX, FLT_MAX));
+            if (comboField("##backdrop", bw ? (curK >= 0 ? backdrop::name(curK) : bw->text.c_str()) : "없음", fw)) {
+                ImDrawList* pl = ImGui::GetWindowDrawList();
+                const float cw = px(118), chh = px(66);
+                int pickK = -2;
+                for (int k = 0; k < backdrop::count(); k++) {
+                    if (k % 2) ImGui::SameLine(0, px(10));
+                    ImGui::PushID(k);
+                    const ImVec2 a = ImGui::GetCursorScreenPos();
+                    if (ImGui::InvisibleButton("##bd", ImVec2(cw, chh + px(22)))) pickK = k;
+                    const bool hv = ImGui::IsItemHovered();
+                    backdropSwatch(pl, k, a, a + ImVec2(cw, chh));
+                    pl->AddRect(a, a + ImVec2(cw, chh), k == curK ? col::red : hv ? col::ink : col::hair2, 0, k == curK ? 1.6f : 1.f);
+                    textAt(pl, k == curK ? F.med : F.ui, 14, a + ImVec2(px(2), chh + px(3)), k == curK ? col::red : hv ? col::ink : col::ink2, backdrop::name(k));
+                    ImGui::PopID();
+                }
+                ImGui::Separator();
+                if (ImGui::Selectable("없음 · 지우기", bw == nullptr)) pickK = -1;
+                if (pickK != -2) ImGui::CloseCurrentPopup();
+                endComboField();
+                if (pickK >= 0) applyBackdrop(pickK);
+                else if (pickK == -1 && bw) removeBackdrop();
+            }
+            ImGui::PopFont();
         }
         if (d.screens.size() > 1 || !s.next.empty()) {   // 시간이 되면 다음 시트로(소개 화면 등)
             gap(6);

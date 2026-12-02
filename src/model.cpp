@@ -72,6 +72,8 @@ static const StylePropInfo kProps[] = {
     {"image_opa", "그림 불투명도", false, 0, 255, SK_PCT},
     {"image_tint", "물들일 색", true, 0, 0xFFFFFF, SK_COLOR},
     {"image_tint_opa", "물들이기", false, 0, 255, SK_PCT},
+    {"bg_grad_color", "끝 색", true, 0, 0xFFFFFF, SK_COLOR},
+    {"bg_grad_dir", "그라데이션", false, 0, 2, SK_GRAD},
 };
 const StylePropInfo& stylePropInfo(int p) { return kProps[p]; }
 bool styleShown(int p, WType t) {
@@ -831,8 +833,10 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const std::map<in
             out.push_back({w.id, false, "배경색을 지정했지만 불투명도가 0"});
     }
     // 형제끼리 겹침 (컨테이너처럼 다른 것을 담는 것은 제외)
-    auto noOverlap = [](const Widget& w) {
-        return w.hidden || w.type == WType::Container || w.type == WType::Arc || w.type == WType::Modal || w.type == WType::Tabview || w.type == WType::TabPage;
+    auto noOverlap = [&](const Widget& w) {
+        // 시트를 다 덮는 그림은 배경이므로 겹침으로 치지 않는다
+        const bool backdrop = w.type == WType::Image && w.parent == 0 && w.x <= 0 && w.y <= 0 && w.w >= d.resW && w.h >= d.resH;
+        return w.hidden || backdrop || w.type == WType::Container || w.type == WType::Arc || w.type == WType::Modal || w.type == WType::Tabview || w.type == WType::TabPage;
     };
     for (size_t i = 0; i < s.widgets.size(); i++) {
         const Widget& a = s.widgets[i];

@@ -672,6 +672,8 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
                     case SP_IMG_OPA: c += pre + "image_opa(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
                     case SP_IMG_TINT: c += pre + "image_recolor(" + v + ", lv_color_hex(" + col(sv.v) + "), " + sel + ");\n"; break;
                     case SP_IMG_TINT_OPA: c += pre + "image_recolor_opa(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
+                    case SP_GRAD_COLOR: c += pre + "bg_grad_color(" + v + ", lv_color_hex(" + col(sv.v) + "), " + sel + ");\n"; break;
+                    case SP_GRAD_DIR: c += pre + "bg_grad_dir(" + v + ", " + (sv.v == 1 ? "LV_GRAD_DIR_VER" : sv.v == 2 ? "LV_GRAD_DIR_HOR" : "LV_GRAD_DIR_NONE") + ", " + sel + ");\n"; break;
                     case SP_PAD: c += pre + "pad_all(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
                     case SP_ARC_COLOR: if (styleApplies(p, w.type)) c += pre + "arc_color(" + v + ", lv_color_hex(" + col(sv.v) + "), " + sel + ");\n"; break;
                     case SP_ARC_WIDTH:

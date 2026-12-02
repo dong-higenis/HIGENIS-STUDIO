@@ -8,6 +8,8 @@ namespace image {
 // 파일을 읽어 도면에 담을 그림으로. 너무 크면 줄여서 담는다
 std::shared_ptr<const ImageAsset> load(const std::wstring& path, const Document& d, std::string& err);
 std::shared_ptr<const ImageAsset> fromBytes(std::vector<uint8_t> bytes, const std::string& name, const std::string& file);
+// 만든 픽셀(BGRA)로 그림을 담는다. 이름은 base에서 겹치지 않게
+std::shared_ptr<const ImageAsset> fromPixels(const Document& d, const std::string& base, const std::string& file, int w, int h, std::vector<uint32_t> px);
 std::string base64(const std::vector<uint8_t>& b);
 std::vector<uint8_t> unbase64(const std::string& s);
 

@@ -300,7 +300,7 @@ wait 8
 expect popup 0
 expect round 1
 expect res 360x360
-move 1323 515
+move 1323 545
 wait 2
 down 0
 wait 1

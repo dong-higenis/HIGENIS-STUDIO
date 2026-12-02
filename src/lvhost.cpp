@@ -414,6 +414,8 @@ void applyCommon(const Screen& scr, const Widget& w, lv_obj_t* o) {
             case SP_IMG_OPA: lv_obj_set_style_image_opa(o, (lv_opa_t)v.v, sel); break;
             case SP_IMG_TINT: lv_obj_set_style_image_recolor(o, lv_color_hex((uint32_t)v.v), sel); break;
             case SP_IMG_TINT_OPA: lv_obj_set_style_image_recolor_opa(o, (lv_opa_t)v.v, sel); break;
+            case SP_GRAD_COLOR: lv_obj_set_style_bg_grad_color(o, lv_color_hex((uint32_t)v.v), sel); break;
+            case SP_GRAD_DIR: lv_obj_set_style_bg_grad_dir(o, v.v == 1 ? LV_GRAD_DIR_VER : v.v == 2 ? LV_GRAD_DIR_HOR : LV_GRAD_DIR_NONE, sel); break;
             case SP_PAD: lv_obj_set_style_pad_all(o, v.v, sel); break;
             case SP_SHADOW: lv_obj_set_style_shadow_width(o, v.v, sel); break;
             case SP_ARC_COLOR:
@@ -985,6 +987,8 @@ int styleValue(int id, int prop) {
     case SP_IMG_OPA: return lv_obj_get_style_image_opa(o, m);
     case SP_IMG_TINT: return (int)(lv_color_to_u32(lv_obj_get_style_image_recolor(o, m)) & 0xFFFFFF);
     case SP_IMG_TINT_OPA: return lv_obj_get_style_image_recolor_opa(o, m);
+    case SP_GRAD_COLOR: return (int)(lv_color_to_u32(lv_obj_get_style_bg_grad_color(o, m)) & 0xFFFFFF);
+    case SP_GRAD_DIR: { const lv_grad_dir_t d = lv_obj_get_style_bg_grad_dir(o, m); return d == LV_GRAD_DIR_VER ? 1 : d == LV_GRAD_DIR_HOR ? 2 : 0; }
     }
     return 0;
 }

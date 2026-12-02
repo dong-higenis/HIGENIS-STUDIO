@@ -1,0 +1,264 @@
+// 모델 표: 위젯 형식, 상태, 스타일 속성, 움직임, 기호, 이벤트, 전환, 동작, 정렬
+#include "model.h"
+
+#include <algorithm>
+#include <cstring>
+
+static const TypeInfo kTypes[] = {
+    {"container", "컨테이너", "obj", "lv_obj_create", 160, 100, true, false},
+    {"label", "라벨", "lbl", "lv_label_create", 80, 20, false, false},
+    {"button", "버튼", "btn", "lv_button_create", 100, 40, false, true},
+    {"switch", "스위치", "sw", "lv_switch_create", 56, 28, false, true},
+    {"checkbox", "체크박스", "cb", "lv_checkbox_create", 120, 24, false, true},
+    {"slider", "슬라이더", "sl", "lv_slider_create", 160, 8, false, true},
+    {"bar", "막대", "bar", "lv_bar_create", 160, 12, false, false},
+    {"arc", "아크", "arc", "lv_arc_create", 120, 120, false, true},
+    {"dropdown", "드롭다운", "dd", "lv_dropdown_create", 140, 40, false, true},
+    {"roller", "롤러", "rol", "lv_roller_create", 100, 100, false, true},
+    {"textarea", "입력창", "ta", "lv_textarea_create", 180, 40, false, true},
+    {"led", "LED", "led", "lv_led_create", 16, 16, false, false},
+    {"spinner", "스피너", "spn", "lv_spinner_create", 48, 48, false, false},
+    {"image", "이미지", "img", "lv_image_create", 64, 64, false, false},
+    {"modal", "모달 창", "mdl", "lv_obj_create", 240, 160, true, false},
+    {"tabview", "탭", "tv", "lv_tabview_create", 280, 180, true, false},
+    {"tab", "탭 페이지", "tab", "lv_tabview_add_tab", 0, 0, true, false},
+    {"keyboard", "키보드", "kb", "lv_keyboard_create", 320, 150, false, true},
+    {"qrcode", "QR 코드", "qr", "lv_qrcode_create", 120, 120, false, false},
+    {"scale", "게이지", "scl", "lv_scale_create", 160, 160, false, false},
+    {"chart", "차트", "cht", "lv_chart_create", 220, 130, false, false},
+};
+
+static_assert(sizeof kTypes / sizeof kTypes[0] == (size_t)WType::Count, "형식 표");
+
+bool inPalette(WType t) { return t != WType::TabPage; }
+
+const TypeInfo& typeInfo(WType t) { return kTypes[(int)t]; }
+
+int typeFromKey(const char* key) {
+    for (int i = 0; i < (int)WType::Count; i++)
+        if (!strcmp(kTypes[i].key, key)) return i;
+    return -1;
+}
+
+static const char* kStateKo[] = {"기본", "눌림", "체크", "포커스", "비활성"};
+
+static const char* kStateLv[] = {"LV_STATE_DEFAULT", "LV_STATE_PRESSED", "LV_STATE_CHECKED",
+                                 "LV_STATE_FOCUSED", "LV_STATE_DISABLED"};
+
+static const char* kStateKey[] = {"default", "pressed", "checked", "focused", "disabled"};
+
+const char* stateKo(int s) { return kStateKo[s]; }
+
+const char* stateLv(int s) { return kStateLv[s]; }
+
+const char* stateKey(int s) { return kStateKey[s]; }
+
+static const StylePropInfo kProps[] = {
+    {"bg_color", "배경색", true, 0, 0xFFFFFF, SK_COLOR},
+    {"bg_opa", "배경 불투명도", false, 0, 255, SK_PCT},
+    {"border_color", "테두리 색", true, 0, 0xFFFFFF, SK_COLOR},
+    {"border_width", "테두리 두께", false, 0, 32},
+    {"radius", "모서리 반경", false, 0, 999},
+    {"text_color", "글자색", true, 0, 0xFFFFFF, SK_COLOR},
+    {"text_font", "글자 크기", false, 10, 48, SK_FONT},
+    {"pad_all", "안쪽 여백", false, 0, 128},
+    {"shadow_width", "그림자", false, 0, 64},
+    {"arc_color", "호 바탕색", true, 0, 0xFFFFFF, SK_COLOR},
+    {"arc_width", "호 두께", false, 1, 80},
+    {"opa", "전체 불투명도", false, 0, 255, SK_PCT},
+    {"text_opa", "글자 불투명도", false, 0, 255, SK_PCT},
+    {"font_face", "글꼴", false, 0, 9999, SK_FACE},
+    {"letter_space", "글자 사이", false, -8, 60},
+    {"line_space", "줄 사이", false, -20, 80},
+    {"text_align", "정렬", false, 0, 3, SK_ALIGN},
+    {"text_decor", "밑줄·취소선", false, 0, 3, SK_DECOR},
+    {"image_opa", "그림 불투명도", false, 0, 255, SK_PCT},
+    {"image_tint", "물들일 색", true, 0, 0xFFFFFF, SK_COLOR},
+    {"image_tint_opa", "물들이기", false, 0, 255, SK_PCT},
+    {"bg_grad_color", "끝 색", true, 0, 0xFFFFFF, SK_COLOR},
+    {"bg_grad_dir", "그라데이션", false, 0, 2, SK_GRAD},
+};
+
+const StylePropInfo& stylePropInfo(int p) { return kProps[p]; }
+
+bool styleShown(int p, WType t) {
+    if (!styleApplies(p, t)) return false;
+    switch (p) {
+    case SP_TEXT_COLOR: case SP_TEXT_FONT: case SP_TEXT_OPA: case SP_FACE: case SP_LETTER: case SP_LINE: case SP_TALIGN: case SP_DECOR:
+        return t == WType::Label || t == WType::Button || t == WType::Checkbox || t == WType::Dropdown || t == WType::Roller || t == WType::Textarea || t == WType::Container ||
+               t == WType::Modal || t == WType::Tabview;
+    case SP_IMG_OPA: case SP_IMG_TINT: case SP_IMG_TINT_OPA: return t == WType::Image;
+    default: return true;
+    }
+}
+
+#define XF(key, field, a, b) {key, [](Extra& x) -> int& { return x.field; }, a, b}
+
+const ExtraField kExtraFields[] = {
+    XF("long", longMode, 0, 3), XF("fx", fx, 0, 3), XF("fx_size", fxSize, 1, 12), XF("fx_dx", fxDx, -20, 20), XF("fx_dy", fxDy, -20, 20), XF("fx_color", fxColor, 0, 0xFFFFFF), XF("fx_opa", fxOpa, 0, 255),
+    XF("focus_x", img.focusX, 0, 100), XF("focus_y", img.focusY, 0, 100), XF("blur", img.blur, 0, 40), XF("bright", img.bright, -100, 100), XF("sat", img.sat, -100, 100),
+    XF("shade", img.shade, 0, 100), XF("shade_dir", img.shadeDir, 0, 2), XF("crisp", img.crisp, 0, 1), XF("cut", img.cut, 0, 100),
+    XF("flex", flex, 0, 4), XF("flex_main", flexMain, 0, 5), XF("flex_cross", flexCross, 0, 2), XF("flex_gap", flexGap, 0, 400), XF("grow", grow, 0, 20),
+    XF("tab_pos", tabPos, 0, 4), XF("tab_size", tabSize, 0, 200)};
+
+#undef XF
+
+const int kExtraFieldCount = (int)(sizeof kExtraFields / sizeof kExtraFields[0]);
+
+// ───────────────────────── 움직임 ─────────────────────────
+static const MotionInfo kMotions[MO_COUNT] = {
+    {"fade_in", "나타나기", "HIGENIS_MO_FADE_IN", true, false, false, false, nullptr, 0, 0, 0, 500, ME_OUT},
+    {"slide_in", "밀려오기", "HIGENIS_MO_SLIDE_IN", true, false, false, true, "거리 px", 1, 800, 40, 600, ME_OUT},
+    {"grow", "커지기", "HIGENIS_MO_GROW", true, false, false, false, "시작 크기 %", 0, 99, 60, 500, ME_OVERSHOOT},
+    {"wipe", "펼치기", "HIGENIS_MO_WIPE", true, false, false, true, nullptr, 0, 0, 0, 700, ME_IN_OUT},
+    {"type", "글자 치기", "HIGENIS_MO_TYPE", true, false, false, false, nullptr, 0, 0, 0, 1200, ME_LINEAR},
+    {"fade_out", "사라지기", "HIGENIS_MO_FADE_OUT", false, true, false, false, nullptr, 0, 0, 0, 400, ME_IN_OUT},
+    {"slide_out", "밀려나기", "HIGENIS_MO_SLIDE_OUT", false, true, false, true, "거리 px", 1, 800, 40, 500, ME_IN_OUT},
+    {"shrink", "작아지기", "HIGENIS_MO_SHRINK", false, true, false, false, "끝 크기 %", 0, 99, 60, 400, ME_IN_OUT},
+    {"pulse", "두근두근", "HIGENIS_MO_PULSE", false, false, true, false, "부푸는 %", 1, 50, 6, 700, ME_IN_OUT},
+    {"blink", "깜빡이기", "HIGENIS_MO_BLINK", false, false, true, false, nullptr, 0, 0, 0, 1000, ME_LINEAR},
+    {"spin", "돌기", "HIGENIS_MO_SPIN", false, false, true, false, "각도 °", 1, 3600, 360, 2000, ME_LINEAR},
+};
+
+const MotionInfo& motionInfo(int k) { return kMotions[std::clamp(k, 0, MO_COUNT - 1)]; }
+
+static const char* kEaseKo[ME_COUNT] = {"일정하게", "부드럽게 멈춤", "부드럽게 출발·멈춤", "살짝 넘쳤다 제자리", "통통 튀기"};
+
+static const char* kEaseKey[ME_COUNT] = {"linear", "out", "in_out", "overshoot", "bounce"};
+
+static const char* kEaseMacro[ME_COUNT] = {"HIGENIS_EASE_LINEAR", "HIGENIS_EASE_OUT", "HIGENIS_EASE_IN_OUT", "HIGENIS_EASE_OVERSHOOT", "HIGENIS_EASE_BOUNCE"};
+
+const char* motionEaseKo(int e) { return kEaseKo[std::clamp(e, 0, ME_COUNT - 1)]; }
+
+const char* motionEaseKey(int e) { return kEaseKey[std::clamp(e, 0, ME_COUNT - 1)]; }
+
+const char* motionEaseMacro(int e) { return kEaseMacro[std::clamp(e, 0, ME_COUNT - 1)]; }
+
+const char* motionDirKo(int kind, int dir) {
+    static const char* from[4] = {"왼쪽에서", "오른쪽에서", "위에서", "아래에서"};
+    static const char* to[4] = {"왼쪽으로", "오른쪽으로", "위로", "아래로"};
+    return (kind == MO_SLIDE_OUT ? to : from)[dir & 3];
+}
+
+const char* motionDirMacro(int dir) {
+    static const char* m[4] = {"HIGENIS_DIR_LEFT", "HIGENIS_DIR_RIGHT", "HIGENIS_DIR_UP", "HIGENIS_DIR_DOWN"};
+    return m[dir & 3];
+}
+
+Motion defaultMotion(int kind) {
+    Motion m;
+    const MotionInfo& mi = motionInfo(kind);
+    m.kind = std::clamp(kind, 0, MO_COUNT - 1);
+    m.dur = mi.defDur;
+    m.ease = mi.defEase;
+    m.amount = mi.defAmount;
+    m.dir = kind == MO_WIPE ? 0 : 3;
+    m.repeat = mi.loop;
+    return m;
+}
+
+int motionEnd(const Motion& m) { return m.delay + m.dur; }
+
+bool motionApplies(int kind, WType t) { return kind != MO_TYPE || t == WType::Label; }
+
+int sheetMotionEnd(const Screen& s) {
+    int e = 0;
+    for (auto& w : s.widgets)
+        for (auto& m : w.motions) e = std::max(e, motionEnd(m));
+    return e;
+}
+
+bool radiusOnIndicator(WType t) { return t == WType::Bar || t == WType::Slider; }
+
+bool styleApplies(int p, WType t) {
+    if (p == SP_ARC_COLOR || p == SP_ARC_WIDTH) return t == WType::Arc || t == WType::Spinner;
+    return true;
+}
+
+const int kFontSizes[] = {10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48};
+
+const int kFontSizeCount = 12;
+
+const SymbolInfo kSymbols[] = {
+    {"LV_SYMBOL_HOME", 0xF015, "집"}, {"LV_SYMBOL_POWER", 0xF011, "전원"}, {"LV_SYMBOL_SETTINGS", 0xF013, "설정"},
+    {"LV_SYMBOL_BARS", 0xF0C9, "메뉴"}, {"LV_SYMBOL_LIST", 0xF00B, "목록"}, {"LV_SYMBOL_PLUS", 0xF067, "더하기"},
+    {"LV_SYMBOL_MINUS", 0xF068, "빼기"}, {"LV_SYMBOL_OK", 0xF00C, "확인"}, {"LV_SYMBOL_CLOSE", 0xF00D, "닫기"},
+    {"LV_SYMBOL_WARNING", 0xF071, "주의"}, {"LV_SYMBOL_UP", 0xF077, "위"}, {"LV_SYMBOL_DOWN", 0xF078, "아래"},
+    {"LV_SYMBOL_LEFT", 0xF053, "왼쪽"}, {"LV_SYMBOL_RIGHT", 0xF054, "오른쪽"}, {"LV_SYMBOL_REFRESH", 0xF021, "새로 고침"},
+    {"LV_SYMBOL_LOOP", 0xF079, "반복"}, {"LV_SYMBOL_PLAY", 0xF04B, "재생"}, {"LV_SYMBOL_PAUSE", 0xF04C, "일시 정지"},
+    {"LV_SYMBOL_STOP", 0xF04D, "정지"}, {"LV_SYMBOL_PREV", 0xF048, "이전"}, {"LV_SYMBOL_NEXT", 0xF051, "다음"},
+    {"LV_SYMBOL_EJECT", 0xF052, "꺼내기"}, {"LV_SYMBOL_SHUFFLE", 0xF074, "섞기"}, {"LV_SYMBOL_AUDIO", 0xF001, "음악"},
+    {"LV_SYMBOL_VIDEO", 0xF008, "영상"}, {"LV_SYMBOL_IMAGE", 0xF03E, "그림"}, {"LV_SYMBOL_MUTE", 0xF026, "음소거"},
+    {"LV_SYMBOL_VOLUME_MID", 0xF027, "음량 중간"}, {"LV_SYMBOL_VOLUME_MAX", 0xF028, "음량 크게"}, {"LV_SYMBOL_BELL", 0xF0F3, "알림"},
+    {"LV_SYMBOL_CALL", 0xF095, "전화"}, {"LV_SYMBOL_ENVELOPE", 0xF0E0, "편지"}, {"LV_SYMBOL_WIFI", 0xF1EB, "와이파이"},
+    {"LV_SYMBOL_BLUETOOTH", 0xF293, "블루투스"}, {"LV_SYMBOL_USB", 0xF287, "USB"}, {"LV_SYMBOL_GPS", 0xF124, "위치"},
+    {"LV_SYMBOL_CHARGE", 0xF0E7, "전기"}, {"LV_SYMBOL_BATTERY_FULL", 0xF240, "배터리 가득"}, {"LV_SYMBOL_BATTERY_3", 0xF241, "배터리 3"},
+    {"LV_SYMBOL_BATTERY_2", 0xF242, "배터리 2"}, {"LV_SYMBOL_BATTERY_1", 0xF243, "배터리 1"}, {"LV_SYMBOL_BATTERY_EMPTY", 0xF244, "배터리 없음"},
+    {"LV_SYMBOL_TINT", 0xF043, "물방울"}, {"LV_SYMBOL_EYE_OPEN", 0xF06E, "보기"}, {"LV_SYMBOL_EYE_CLOSE", 0xF070, "숨기기"},
+    {"LV_SYMBOL_FILE", 0xF15B, "파일"}, {"LV_SYMBOL_DIRECTORY", 0xF07B, "폴더"}, {"LV_SYMBOL_SAVE", 0xF0C7, "저장"},
+    {"LV_SYMBOL_COPY", 0xF0C5, "복사"}, {"LV_SYMBOL_PASTE", 0xF0EA, "붙여넣기"}, {"LV_SYMBOL_CUT", 0xF0C4, "자르기"},
+    {"LV_SYMBOL_EDIT", 0xF304, "편집"}, {"LV_SYMBOL_TRASH", 0xF2ED, "휴지통"}, {"LV_SYMBOL_UPLOAD", 0xF093, "올리기"},
+    {"LV_SYMBOL_DOWNLOAD", 0xF019, "내리기"}, {"LV_SYMBOL_DRIVE", 0xF01C, "드라이브"}, {"LV_SYMBOL_SD_CARD", 0xF7C2, "SD 카드"},
+    {"LV_SYMBOL_KEYBOARD", 0xF11C, "자판"}, {"LV_SYMBOL_BACKSPACE", 0xF55A, "지우기"},
+};
+
+const int kSymbolCount = (int)(sizeof kSymbols / sizeof kSymbols[0]);
+
+const SymbolInfo* symbolOf(uint32_t cp) {
+    for (int i = 0; i < kSymbolCount; i++) if (kSymbols[i].cp == cp) return &kSymbols[i];
+    return nullptr;
+}
+
+static const char* kEvLv[] = {"LV_EVENT_CLICKED", "LV_EVENT_PRESSED", "LV_EVENT_RELEASED",
+                              "LV_EVENT_LONG_PRESSED", "LV_EVENT_VALUE_CHANGED", "LV_EVENT_FOCUSED",
+                              "LV_EVENT_DEFOCUSED"};
+
+static const char* kEvKey[] = {"clicked", "pressed", "released", "long_pressed", "value_changed",
+                               "focused", "defocused"};
+
+static const char* kEvKo[] = {"클릭", "누름", "뗌", "길게 누름", "값 변경", "포커스", "포커스 해제"};
+
+const char* eventLv(int e) { return kEvLv[e]; }
+
+static const char* kTrKo[TR_COUNT] = {"없음", "나타나기", "밀기 ←", "밀기 →", "밀기 ↑", "밀기 ↓", "덮기 ←", "덮기 →", "덮기 ↑", "덮기 ↓"};
+
+static const char* kTrKey[TR_COUNT] = {"none", "fade", "move_left", "move_right", "move_top", "move_bottom", "over_left", "over_right", "over_top", "over_bottom"};
+
+static const char* kTrLv[TR_COUNT] = {"LV_SCREEN_LOAD_ANIM_NONE", "LV_SCREEN_LOAD_ANIM_FADE_IN", "LV_SCREEN_LOAD_ANIM_MOVE_LEFT", "LV_SCREEN_LOAD_ANIM_MOVE_RIGHT",
+                                      "LV_SCREEN_LOAD_ANIM_MOVE_TOP", "LV_SCREEN_LOAD_ANIM_MOVE_BOTTOM", "LV_SCREEN_LOAD_ANIM_OVER_LEFT", "LV_SCREEN_LOAD_ANIM_OVER_RIGHT",
+                                      "LV_SCREEN_LOAD_ANIM_OVER_TOP", "LV_SCREEN_LOAD_ANIM_OVER_BOTTOM"};
+
+const char* transKo(int t) { return kTrKo[std::clamp(t, 0, TR_COUNT - 1)]; }
+
+const char* transKey(int t) { return kTrKey[std::clamp(t, 0, TR_COUNT - 1)]; }
+
+const char* transLv(int t) { return kTrLv[std::clamp(t, 0, TR_COUNT - 1)]; }
+
+static const char* kActKo[ACT_COUNT] = {"없음", "보이기", "숨기기", "보이기·숨기기 바꾸기", "켜기", "끄기", "켜기·끄기 바꾸기", "값 정하기", "값 더하기",
+                                        "변수 정하기", "변수 더하기", "변수 0·1 바꾸기"};
+
+static const char* kActKey[ACT_COUNT] = {"none", "show", "hide", "toggle_show", "check", "uncheck", "toggle_check", "set_value", "add_value",
+                                         "var_set", "var_add", "var_toggle"};
+
+const char* actKo(int a) { return kActKo[std::clamp(a, 0, ACT_COUNT - 1)]; }
+
+const char* actKey(int a) { return kActKey[std::clamp(a, 0, ACT_COUNT - 1)]; }
+
+bool actOnVar(int a) { return a == ACT_VAR_SET || a == ACT_VAR_ADD || a == ACT_VAR_TOGGLE; }
+
+bool actUsesVal(int a) { return a == ACT_SET_VALUE || a == ACT_ADD_VALUE || a == ACT_VAR_SET || a == ACT_VAR_ADD; }
+
+const char* eventKey(int e) { return kEvKey[e]; }
+
+const char* eventKo(int e) { return kEvKo[e]; }
+
+static const char* kAlignLv[] = {"LV_ALIGN_TOP_LEFT", "LV_ALIGN_TOP_MID", "LV_ALIGN_TOP_RIGHT",
+                                 "LV_ALIGN_LEFT_MID", "LV_ALIGN_CENTER", "LV_ALIGN_RIGHT_MID",
+                                 "LV_ALIGN_BOTTOM_LEFT", "LV_ALIGN_BOTTOM_MID", "LV_ALIGN_BOTTOM_RIGHT"};
+
+static const char* kAlignKo[] = {"왼쪽 위", "가운데 위", "오른쪽 위", "왼쪽 가운데", "정가운데",
+                                 "오른쪽 가운데", "왼쪽 아래", "가운데 아래", "오른쪽 아래"};
+
+const char* alignLv(int a) { return kAlignLv[a]; }
+
+const char* alignKo(int a) { return kAlignKo[a]; }

@@ -1,0 +1,126 @@
+// 검사: 도면을 내보내기 전에 살핀다
+#include "model.h"
+#include "lint.h"
+#include "lvhost.h"
+#include "fontface.h"
+#include "image.h"
+#include "fontgen.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <set>
+
+// ───────────────────────── 검도 ─────────────────────────
+std::vector<Issue> runLint(const Document& d, const Screen& s, const std::map<int, Rect>& coords) {
+    std::vector<Issue> out;
+    std::set<std::string> names;
+    auto rectOf = [&](int id) -> const Rect* {
+        auto it = coords.find(id);
+        return it == coords.end() ? nullptr : &it->second;
+    };
+    for (auto& w : s.widgets) {
+        const TypeInfo& ti = typeInfo(w.type);
+        if (!validIdent(w.name))
+            out.push_back({w.id, true, "이름이 C 식별자가 아님"});
+        else if (names.count(w.name))
+            out.push_back({w.id, true, "이름 중복"});
+        names.insert(w.name);
+        if (d.langs.size() > 1)
+            if (const std::string* src = trSource(w))
+                if (!src->empty())
+                    for (size_t i = 1; i < d.langs.size(); i++)
+                        if (i - 1 >= w.tr.size() || w.tr[i - 1].empty()) { out.push_back({w.id, false, "번역 없음: " + d.langs[i]}); break; }
+        if (!w.bind.empty() && !findVar(d, w.bind)) out.push_back({w.id, true, "없는 변수 " + w.bind + "에 묶임"});
+        for (auto& e : w.events) {
+            if (e.act == ACT_NONE) continue;
+            if (actOnVar(e.act) ? !findVar(d, e.var) : !findWidget(s, e.target))
+                out.push_back({w.id, true, std::string("이벤트 동작 ") + actKo(e.act) + ": 대상이 없음"});
+        }
+
+        const Rect* r = rectOf(w.id);
+        const Rect* p = rectOf(w.parent);
+        if (r && p && !w.hidden && w.type != WType::TabPage) {   // 안 보이는 탭 페이지는 탭 뷰 옆에 비켜 있다
+            int over = std::max({p->x1 - r->x1, r->x2 - p->x2, p->y1 - r->y1, r->y2 - p->y2});
+            if (over > 0)
+                out.push_back({w.id, true, (w.parent ? "부모 밖으로 " : "화면 밖으로 ") + std::to_string(over) + "px 나감"});
+        }
+        if (r && ti.touch && !w.hidden && !(w.type == WType::Arc && w.checked)) {
+            int m = std::min(rw(*r), rh(*r));
+            int need = (w.type == WType::Slider) ? 0 : 32;
+            if (m < need)
+                out.push_back({w.id, false, "터치 영역 " + std::to_string(m) + "px — 32px 이상 권장"});
+        }
+        // 기본 글꼴에도, 함께 내보낼 한글 글꼴에도 없는 글자
+        // 원형 화면: 네 귀가 원 밖이면 보이지 않는다
+        if (d.round && d.resW == d.resH && r && !w.hidden && w.type != WType::Arc && w.type != WType::Spinner && w.type != WType::Led &&
+            w.type != WType::Modal && w.type != WType::TabPage) {
+            const bool disc = w.type == WType::Container && w.style[ST_DEFAULT][SP_RADIUS].set && w.style[ST_DEFAULT][SP_RADIUS].v * 2 >= std::min(rw(*r), rh(*r));
+            const double c = d.resW * 0.5;
+            const double dx = std::max(std::abs(r->x1 - c), std::abs(r->x2 + 1 - c)), dy = std::max(std::abs(r->y1 - c), std::abs(r->y2 + 1 - c));
+            if (!disc && dx * dx + dy * dy > (c + 1) * (c + 1)) out.push_back({w.id, false, "원형 화면 밖으로 모서리가 잘림"});
+        }
+        if (w.type == WType::Image && !w.hidden) {
+            const bool have = image::find(d, w.text) != nullptr;
+            if (!have && w.text.empty() && w.text2.empty()) out.push_back({w.id, false, "그림이 없음 — 파일을 끌어다 놓거나 불러오세요"});
+            if (have && !image::onSd(w)) {
+                int iw, ih;
+                image::size(d, w, iw, ih);
+                const int kb = iw * ih * (d.depth == 16 ? 2 : 4) / 1024;
+                if (kb > 512) out.push_back({w.id, false, "그림이 플래시 " + std::to_string(kb) + " KB를 차지함 — SD 카드에 두는 것도 좋음"});
+            }
+        }
+        int fsz, fid;
+        resolveFont(s, w, ST_DEFAULT, fsz, fid);
+        const auto* face = fontface::find(d, fid);
+        if (face && !(*face)->file && !renderedTexts(w).empty()) {   // 이 PC에 없는 글꼴
+            bool lack = false;
+            for (const std::string* t : renderedTexts(w)) for (uint32_t cp : fontgen::decode(*t)) if (cp > 0x20 && !fontface::has(**face, cp) && !symbolOf(cp)) lack = true;
+            if (lack) out.push_back({w.id, false, "글꼴 " + (*face)->name + "이(가) 이 PC에 없어 새 글자는 기본 글꼴로 나옴"});
+        }
+        if (w.type == WType::Label && !w.hidden && r && w.x2.fx < 2) {   // 그림 위 글자가 읽히는가
+            const double share = image::hardToRead(d, s, w, coords);
+            if (share > 0.18) out.push_back({w.id, false, "그림 위 글자의 " + std::to_string((int)(share * 100)) + "%가 잘 안 보임 — 글자 꾸밈이나 그늘을 써 보세요"});
+        }
+        std::string missing;
+        std::set<uint32_t> seen;
+        for (const std::string* t : renderedTexts(w))
+            for (uint32_t cp : fontgen::decode(*t))
+                if (cp >= 0x20 && !lvhost::baseHas(cp) && !fontgen::has(cp) && !(face && fontface::has(**face, cp)) && seen.insert(cp).second && seen.size() <= 4)
+                    missing += (missing.empty() ? "" : " ") + fontgen::encode(cp);
+        if (!missing.empty()) out.push_back({w.id, true, "글꼴에 없는 글자: " + missing});
+        for (auto& e : w.events) {
+            if (!validIdent(e.cb) && !(e.cb.empty() && (!e.go.empty() || e.act != ACT_NONE)))   // 이동이나 동작만 하는 이벤트는 콜백이 없어도 된다
+                out.push_back({w.id, true, std::string("이벤트 ") + eventKo(e.code) + ": 콜백 이름이 비었거나 잘못됨"});
+            if (!e.go.empty() && screenByName(d, e.go) < 0)
+                out.push_back({w.id, true, std::string("이벤트 ") + eventKo(e.code) + ": 없는 시트 " + e.go});
+        }
+        if (w.style[ST_DEFAULT][SP_BG_COLOR].set && w.style[ST_DEFAULT][SP_BG_OPA].set &&
+            w.style[ST_DEFAULT][SP_BG_OPA].v == 0)
+            out.push_back({w.id, false, "배경색을 지정했지만 불투명도가 0"});
+    }
+    // 형제끼리 겹침 (컨테이너처럼 다른 것을 담는 것은 제외)
+    auto noOverlap = [&](const Widget& w) {
+        // 시트를 다 덮는 그림은 배경이므로 겹침으로 치지 않는다
+        const bool backdrop = w.type == WType::Image && w.parent == 0 && w.x <= 0 && w.y <= 0 && w.w >= d.resW && w.h >= d.resH;
+        return w.hidden || backdrop || w.type == WType::Container || w.type == WType::Arc || w.type == WType::Modal || w.type == WType::Tabview || w.type == WType::TabPage;
+    };
+    for (size_t i = 0; i < s.widgets.size(); i++) {
+        const Widget& a = s.widgets[i];
+        if (noOverlap(a)) continue;
+        const Rect* ra = rectOf(a.id);
+        if (!ra) continue;
+        for (size_t j = i + 1; j < s.widgets.size(); j++) {
+            const Widget& b = s.widgets[j];
+            if (b.parent != a.parent || noOverlap(b)) continue;
+            const Rect* rb = rectOf(b.id);
+            if (!rb) continue;
+            if (ra->x1 <= rb->x2 && rb->x1 <= ra->x2 && ra->y1 <= rb->y2 && rb->y1 <= ra->y2) {
+                // 아크 위 라벨처럼 의도된 겹침이 흔하므로 권고로만
+                out.push_back({b.id, false, a.name + "와 겹침"});
+            }
+        }
+    }
+    (void)d;
+    std::stable_sort(out.begin(), out.end(), [](const Issue& x, const Issue& y) { return x.error > y.error; });
+    return out;
+}

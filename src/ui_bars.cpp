@@ -240,12 +240,16 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         tooltip("실행 취소 기록 전체 보기 · 눌러서 그 시점으로");
         rx = a.x - px(16);
     }
-    if (platformAgentConnected()) {   // 에이전트가 파이프로 붙어 있다: 고친 것은 히스토리에 그대로 남는다
+    // 에이전트가 파이프로 고치고 있다: 고친 것은 히스토리에 그대로 남는다.
+    // 명령마다 붙었다 끊는 도구(HigenisCli)도 보이게, 마지막 활동 뒤 잠시 남겼다가 흐려진다
+    const double agentIdle = platformAgentIdle();
+    if (agentIdle < kAgentHold) {
+        const float k = (float)ImClamp(kAgentHold - agentIdle, 0.0, 1.0);
         const char* t = "에이전트 연결됨";
         const float tw = textW(F.ui, 14, t);
         const ImVec2 a(rx - tw - px(14), cy - px(9));
-        dl->AddCircleFilled(ImVec2(a.x + px(4), cy), px(3.5f), col::ink);
-        textAt(dl, F.ui, 14, ImVec2(a.x + px(14), a.y), col::ink, t);
+        dl->AddCircleFilled(ImVec2(a.x + px(4), cy), px(3.5f), alpha(col::ink, k));
+        textAt(dl, F.ui, 14, ImVec2(a.x + px(14), a.y), alpha(col::ink, k), t);
         ImGui::SetCursorScreenPos(a);
         ImGui::InvisibleButton("##agent", ImVec2(tw + px(14), px(18)));
         tooltip("다른 프로그램이 파이프로 이 도면을 고치고 있습니다. 고친 것은 히스토리로 되돌릴 수 있습니다.");

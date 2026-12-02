@@ -14,7 +14,7 @@ bool platformOpenFont(std::wstring& path);
 void platformOpenNotices();            // 라이선스 고지 파일을 연다
 bool platformPickFolder(std::wstring& path, const wchar_t* title);
 void platformRequestClose();
-bool platformAgentConnected();          // 에이전트 파이프에 누가 붙어 있는가
+double platformAgentIdle();             // 에이전트 파이프의 마지막 활동 뒤 지난 초(연결 중이면 0)
 std::string platformAgentPipe();        // 파이프 이름(\\.\pipe\…), 꺼져 있으면 빈 글
 bool replaceFile(const std::wstring& from, const std::wstring& to);
 std::wstring utf8ToWide(const std::string& s);

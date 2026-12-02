@@ -356,7 +356,7 @@ void platformUploadCanvas(const uint32_t* px, int w, int h, int k, int slot) {
 void* platformCanvasTexture(int slot) { return g_texs[slot].srv; }
 void platformSetTitle(const std::wstring& t) { SetWindowTextW(g_hwnd, t.c_str()); }
 void platformRequestClose() { g_quit = true; }
-bool platformAgentConnected() { return agentpipe::connected(); }
+double platformAgentIdle() { return agentpipe::idleSeconds(); }
 std::string platformAgentPipe() { return wideToUtf8(agentpipe::pipeName()); }
 std::wstring platformAssetsDir() { return win32::exeDir() + L"\\assets"; }
 bool replaceFile(const std::wstring& from, const std::wstring& to) {

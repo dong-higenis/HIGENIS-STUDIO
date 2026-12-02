@@ -96,7 +96,7 @@ static bool panelSplitter(const char* id, float x, float y0, float y1, float* w,
 bool uiWantsAnimation() {
     return g.now - g.selAnimT < 0.4 || fabsf(g.zoom - g.zoomTarget) > 1e-4f || g.now - g.stampT < 0.5 ||
            g.now - g.toastT < 2.7 || g.now - g.flashSheetT < 0.7 || g.drag != Drag::None || g.now - g.revAnimT < 0.6 ||
-           !g.ghosts.empty() || g.fontsPending || (g.sim && (g.simDown || g.now < g.simBusy));
+           !g.ghosts.empty() || g.fontsPending || (g.sim && (g.simDown || g.now < g.simBusy)) || platformAgentIdle() < kAgentHold;
 }
 
 void uiFrame() {

@@ -269,6 +269,7 @@ const ImFontLoader* vellumFontLoader();
 void uiInit(float dpi, const std::string& assetsDir);
 void uiFrame();
 bool uiWantsAnimation();
+const double kAgentHold = 5.0;   // 에이전트의 마지막 명령 뒤 "에이전트 연결됨"을 남겨 두는 초(마지막 1초는 흐려진다)
 void drawCanvas(ImVec2 pos, ImVec2 size);
 void drawTopBar(ImVec2 pos, ImVec2 size);
 void drawSheetBar(ImVec2 pos, ImVec2 size);   // 도면 바로 위: 시트 탭과 배율

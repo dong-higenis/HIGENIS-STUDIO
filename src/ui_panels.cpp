@@ -615,6 +615,77 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
     }
     ImGui::PopStyleVar(2);
 
+    // 편집 · 보기 · 도움말: 아래 막대와 단축키로만 닿던 기능을 한곳에
+    auto menuButton = [&](const char* label, const char* id, const char* tip) {
+        ImGui::SetCursorScreenPos(ImVec2(x, p.y + px(8)));
+        if (lineButton(label, ImVec2(0, sz.y - px(16)), 2)) ImGui::OpenPopup(id);
+        tooltip(tip);
+        const ImVec2 bmin = ImGui::GetItemRectMin();
+        x = ImGui::GetItemRectMax().x + px(10);
+        ImGui::SetNextWindowPos(ImVec2(bmin.x, p.y + sz.y - 1));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(14), px(10)));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(12), px(7)));
+        const bool open = ImGui::BeginPopup(id);
+        if (open) { ImGui::Dummy(ImVec2(px(220), 0)); pushFont(F.ui, 15); }
+        else ImGui::PopStyleVar(2);
+        return open;
+    };
+    auto menuEnd = [] { ImGui::PopFont(); ImGui::EndPopup(); ImGui::PopStyleVar(2); };
+    if (menuButton("편집", "##edit", "되돌리기 · 복사 · 붙여넣기 · 정렬")) {
+        const bool any = !selection().empty();
+        if (ImGui::MenuItem("되돌리기", "Ctrl+Z", false, g.hist.canUndo())) undo();
+        if (ImGui::MenuItem("다시 진행", "Ctrl+Shift+Z", false, g.hist.canRedo())) redo();
+        ImGui::Separator();
+        if (ImGui::MenuItem("잘라내기", "Ctrl+X", false, any)) copySelected(true);
+        if (ImGui::MenuItem("복사", "Ctrl+C", false, any)) copySelected(false);
+        if (ImGui::MenuItem("붙여넣기", "Ctrl+V", false, !clipEmpty())) pasteClip();
+        if (ImGui::MenuItem("복제", "Ctrl+D", false, any)) duplicateSelected();
+        if (ImGui::MenuItem("삭제", "Del", false, any)) deleteSelected();
+        ImGui::Separator();
+        if (ImGui::MenuItem("모두 선택", "Ctrl+A", false, !curScreen().widgets.empty())) selectAll();
+        if (ImGui::MenuItem("숨기기 · 보이기", "H", false, any)) toggleHideSelected();
+        if (ImGui::MenuItem("잠그기 · 풀기", "L", false, any)) toggleLockSelected();
+        if (ImGui::BeginMenu("정렬", any)) {
+            for (int op = 0; op < AO_COUNT; op++) {
+                if (op == AO_DIST_H || op == AO_SAME_W) ImGui::Separator();
+                if (ImGui::MenuItem(alignOpKo(op), nullptr, false, alignOpReady(op))) alignSelection(op);
+            }
+            ImGui::EndMenu();
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("히스토리…")) g.openRevs = true;
+        menuEnd();
+    }
+    if (menuButton("보기", "##viewmenu", "배율 · 격자 · 어니언 스킨 · 시뮬레이터")) {
+        if (ImGui::MenuItem("화면에 맞추기", "0")) fitView();
+        if (ImGui::BeginMenu("배율")) {
+            pushFont(F.mono, 13);
+            for (int i = 0; i < kScaleCount; i++)
+                if (ImGui::MenuItem(kScaleTxt[i], i == 1 ? "1" : nullptr, i == g.scaleIdx)) setScale(i, canvasCenter());
+            ImGui::PopFont();
+            ImGui::EndMenu();
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("격자에 맞춰 붙이기", "G", g.snapGrid)) g.snapGrid = !g.snapGrid;
+        if (ImGui::MenuItem("장치 픽셀 그대로", "P", g.pixelView)) g.pixelView = !g.pixelView;
+        if (ImGui::MenuItem("어니언 스킨", "T", g.trace)) toggleTrace();
+        if (ImGui::MenuItem("위젯 번호 모두 보기", "N", g.balloons)) g.balloons = !g.balloons;
+        ImGui::Separator();
+        if (ImGui::MenuItem("검사 결과…")) { g.openLint = true; g.lintAnchor = ImVec2(ImGui::GetMainViewport()->Size.x - px(18), ImGui::GetMainViewport()->Size.y - px(34)); }
+        if (ImGui::MenuItem("번역 표…", nullptr, false, g.doc.langs.size() > 1)) g.openTr = true;
+        ImGui::Separator();
+        if (ImGui::MenuItem("시뮬레이터", "F5")) simToggle();
+        menuEnd();
+    }
+    if (menuButton("도움말", "##help", "단축키 · 프로그램 정보")) {
+        if (ImGui::MenuItem("단축키 보기")) { selectWidget(0); g.flashSheetT = g.now; showToast("오른쪽 시트 설정 맨 아래 '단축키'에 있습니다"); }
+        if (ImGui::MenuItem("프로그램 정보…")) g.openAbout = true;
+        menuEnd();
+    }
+    x += px(8);
+    dl->AddLine(ImVec2(x, p.y + px(12)), ImVec2(x, p.y + sz.y - px(12)), col::hair2);
+    x += px(16);
+
     // 도면 이름 + 저장 안 됨 표시
     float pw = textW(F.med, 16, g.doc.project.c_str());
     textAt(dl, F.med, 16, ImVec2(x, cy - px(10)), col::ink, g.doc.project.c_str());
@@ -624,106 +695,6 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
     tooltip(g.dirty ? "저장하지 않은 변경 사항 있음 · 눌러서 도면 설정" : "눌러서 도면 설정", g.dirty ? "Ctrl+S" : nullptr);
     if (g.dirty) dl->AddCircleFilled(ImVec2(x + pw + px(7), cy - px(4)), px(3), col::red);
     x += pw + px(30);
-
-    // 시트 탭
-    Document& d = g.doc;
-    static int renameSheet = -1;
-    static std::string renameBuf;
-    int removeSheet = -1, dupSheet = -1;
-    for (int i = 0; i < (int)d.screens.size(); i++) {
-        ImGui::PushID(i);
-        char num[8];
-        snprintf(num, sizeof num, "%02d", i + 1);
-        float nw = textW(F.mono, 11, num), tw = textW(F.med, 15, d.screens[i].name.c_str());
-        float w = nw + tw + px(26);
-        ImVec2 a(x, p.y), b(x + w, p.y + sz.y);
-        bool on = i == g.screen;
-        if (renameSheet == i) {
-            ImGui::SetCursorScreenPos(ImVec2(x + nw + px(14), cy - px(13)));
-            pushFont(F.med, 15);
-            ImGui::SetKeyboardFocusHere();
-            ImGui::SetNextItemWidth(std::max(tw, px(90)));
-            bool enter = ImGui::InputText("##rn", &renameBuf, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
-            ImGui::PopFont();
-            w = nw + std::max(tw, px(90)) + px(26);
-            b.x = x + w;
-            if (enter || ImGui::IsItemDeactivated()) {
-                std::string nn = ImGui::IsKeyPressed(ImGuiKey_Escape) ? std::string() : identOrWarn(renameBuf);
-                if (!nn.empty() && nn != d.screens[i].name) {
-                    const std::string old = d.screens[i].name;
-                    d.screens[i].name = nn;
-                    renameSheetRefs(d, old, nn);
-                    commit("시트 이름 " + nn);
-                }
-                renameSheet = -1;
-            }
-        } else {
-            ImGui::SetCursorScreenPos(a);
-            if (ImGui::InvisibleButton("##tab", b - a)) switchScreen(i);
-            bool hv = ImGui::IsItemHovered();
-            if (hv && ImGui::IsMouseDoubleClicked(0)) { renameSheet = i; renameBuf = d.screens[i].name; }
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(14), px(10)));
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(12), px(7)));
-            if (ImGui::BeginPopupContextItem("##tabctx")) {
-                pushFont(F.ui, 15);
-                if (ImGui::MenuItem("이름 바꾸기")) { renameSheet = i; renameBuf = d.screens[i].name; }
-                if (ImGui::MenuItem("복제")) dupSheet = i;
-                if (ImGui::MenuItem("삭제", nullptr, false, d.screens.size() > 1)) removeSheet = i;
-                ImGui::PopFont();
-                ImGui::EndPopup();
-            }
-            ImGui::PopStyleVar(2);
-            if (hv) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            tooltip("두 번 눌러 이름 바꾸기 · 오른쪽 클릭 메뉴", "Ctrl+Tab");
-            if (hv && !on) dl->AddRectFilled(a + ImVec2(0, px(6)), b - ImVec2(0, px(6)), col::hover);
-            textAt(dl, F.mono, 11, ImVec2(x + px(12), cy - px(6)), on ? col::red : col::ink3, num);
-            textAt(dl, F.med, 15, ImVec2(x + px(12) + nw + px(6), cy - px(10)), on || hv ? col::ink : col::ink2,
-                   d.screens[i].name.c_str());
-        }
-        if (on) dl->AddRectFilled(ImVec2(a.x + px(6), b.y - px(3)), ImVec2(b.x - px(6), b.y), col::ink);
-        x = b.x;
-        ImGui::PopID();
-    }
-    {
-        ImGui::SetCursorScreenPos(ImVec2(x + px(4), p.y + px(10)));
-        ImVec2 a = ImGui::GetCursorScreenPos();
-        float s = sz.y - px(20);
-        if (ImGui::InvisibleButton("##addsheet", ImVec2(s, s))) {
-            d.screens.push_back({});
-            d.screens.back().name = "screen_" + std::to_string(d.screens.size());
-            g.prevScreen = g.screen;
-            g.screen = (int)d.screens.size() - 1;
-            g.sel = 0;
-            commit(d.screens.back().name + " 시트 추가");
-        }
-        bool hv = ImGui::IsItemHovered();
-        if (hv) { dl->AddRectFilled(a, a + ImVec2(s, s), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
-        ImVec2 c = a + ImVec2(s, s) * 0.5f;
-        dl->AddLine(c - ImVec2(px(5), 0), c + ImVec2(px(5), 0), hv ? col::ink : col::ink2, 1.3f);
-        dl->AddLine(c - ImVec2(0, px(5)), c + ImVec2(0, px(5)), hv ? col::ink : col::ink2, 1.3f);
-        tooltip("시트 추가");
-    }
-    if (dupSheet >= 0) {
-        Screen cp = d.screens[dupSheet];
-        for (auto& w : cp.widgets) {
-            int old = w.id;
-            w.id = d.nextId++;
-            for (auto& c : cp.widgets) if (c.parent == old) c.parent = -w.id;
-        }
-        for (auto& w : cp.widgets) if (w.parent < 0) w.parent = -w.parent;
-        cp.name += "_copy";
-        d.screens.insert(d.screens.begin() + dupSheet + 1, cp);
-        g.screen = dupSheet + 1;
-        g.sel = 0;
-        commit(cp.name + " 시트 복제");
-    }
-    if (removeSheet >= 0) {
-        std::string n = d.screens[removeSheet].name;
-        d.screens.erase(d.screens.begin() + removeSheet);
-        g.screen = std::min(g.screen, (int)d.screens.size() - 1);
-        g.sel = 0;
-        commit(n + " 시트 삭제");
-    }
 
     // 오른쪽: 되돌리기 / 다시 / 내보내기
     float rx = p.x + sz.x - px(18);
@@ -772,6 +743,125 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         tooltip("실행 취소 기록 전체 보기 · 눌러서 그 시점으로");
         rx = a.x - px(16);
     }
+    hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::ink);
+}
+
+// ───────────────────────── 시트 탭 줄(도면 바로 위) ─────────────────────────
+// 위 막대는 프로그램 일(메뉴·되돌리기·시뮬레이터·내보내기), 이 줄은 도면 일(시트·배율)
+void drawSheetBar(ImVec2 p, ImVec2 sz) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, p + sz, col::paper);
+    const float cy = p.y + sz.y * 0.5f;
+    float x = p.x + px(10);
+    if (g.sim) {   // 시뮬레이터: 지금 보이는 시트만 알린다(시트 이동은 이벤트로)
+        const int si = lvhost::simScreen();
+        char num[8];
+        snprintf(num, sizeof num, "%02d", si + 1);
+        textAt(dl, F.mono, 11, ImVec2(x + px(2), cy - px(6)), col::red, num);
+        textAt(dl, F.med, 15, ImVec2(x + px(2) + textW(F.mono, 11, num) + px(6), cy - px(10)), col::ink,
+               si >= 0 && si < (int)g.doc.screens.size() ? g.doc.screens[si].name.c_str() : "");
+    } else {
+        // 시트 탭
+        Document& d = g.doc;
+        static int renameSheet = -1;
+        static std::string renameBuf;
+        int removeSheet = -1, dupSheet = -1;
+        for (int i = 0; i < (int)d.screens.size(); i++) {
+            ImGui::PushID(i);
+            char num[8];
+            snprintf(num, sizeof num, "%02d", i + 1);
+            float nw = textW(F.mono, 11, num), tw = textW(F.med, 15, d.screens[i].name.c_str());
+            float w = nw + tw + px(26);
+            ImVec2 a(x, p.y), b(x + w, p.y + sz.y);
+            bool on = i == g.screen;
+            if (renameSheet == i) {
+                ImGui::SetCursorScreenPos(ImVec2(x + nw + px(14), cy - px(13)));
+                pushFont(F.med, 15);
+                ImGui::SetKeyboardFocusHere();
+                ImGui::SetNextItemWidth(std::max(tw, px(90)));
+                bool enter = ImGui::InputText("##rn", &renameBuf, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+                ImGui::PopFont();
+                w = nw + std::max(tw, px(90)) + px(26);
+                b.x = x + w;
+                if (enter || ImGui::IsItemDeactivated()) {
+                    std::string nn = ImGui::IsKeyPressed(ImGuiKey_Escape) ? std::string() : identOrWarn(renameBuf);
+                    if (!nn.empty() && nn != d.screens[i].name) {
+                        const std::string old = d.screens[i].name;
+                        d.screens[i].name = nn;
+                        renameSheetRefs(d, old, nn);
+                        commit("시트 이름 " + nn);
+                    }
+                    renameSheet = -1;
+                }
+            } else {
+                ImGui::SetCursorScreenPos(a);
+                if (ImGui::InvisibleButton("##tab", b - a)) switchScreen(i);
+                bool hv = ImGui::IsItemHovered();
+                if (hv && ImGui::IsMouseDoubleClicked(0)) { renameSheet = i; renameBuf = d.screens[i].name; }
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(14), px(10)));
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(12), px(7)));
+                if (ImGui::BeginPopupContextItem("##tabctx")) {
+                    pushFont(F.ui, 15);
+                    if (ImGui::MenuItem("이름 바꾸기")) { renameSheet = i; renameBuf = d.screens[i].name; }
+                    if (ImGui::MenuItem("복제")) dupSheet = i;
+                    if (ImGui::MenuItem("삭제", nullptr, false, d.screens.size() > 1)) removeSheet = i;
+                    ImGui::PopFont();
+                    ImGui::EndPopup();
+                }
+                ImGui::PopStyleVar(2);
+                if (hv) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                tooltip("두 번 눌러 이름 바꾸기 · 오른쪽 클릭 메뉴", "Ctrl+Tab");
+                if (hv && !on) dl->AddRectFilled(a + ImVec2(0, px(6)), b - ImVec2(0, px(6)), col::hover);
+                textAt(dl, F.mono, 11, ImVec2(x + px(12), cy - px(6)), on ? col::red : col::ink3, num);
+                textAt(dl, F.med, 15, ImVec2(x + px(12) + nw + px(6), cy - px(10)), on || hv ? col::ink : col::ink2,
+                       d.screens[i].name.c_str());
+            }
+            if (on) dl->AddRectFilled(ImVec2(a.x + px(6), b.y - px(3)), ImVec2(b.x - px(6), b.y), col::ink);
+            x = b.x;
+            ImGui::PopID();
+        }
+        {
+            ImGui::SetCursorScreenPos(ImVec2(x + px(4), p.y + px(5)));
+            ImVec2 a = ImGui::GetCursorScreenPos();
+            float s = sz.y - px(10);
+            if (ImGui::InvisibleButton("##addsheet", ImVec2(s, s))) {
+                d.screens.push_back({});
+                d.screens.back().name = "screen_" + std::to_string(d.screens.size());
+                g.prevScreen = g.screen;
+                g.screen = (int)d.screens.size() - 1;
+                g.sel = 0;
+                commit(d.screens.back().name + " 시트 추가");
+            }
+            bool hv = ImGui::IsItemHovered();
+            if (hv) { dl->AddRectFilled(a, a + ImVec2(s, s), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
+            ImVec2 c = a + ImVec2(s, s) * 0.5f;
+            dl->AddLine(c - ImVec2(px(5), 0), c + ImVec2(px(5), 0), hv ? col::ink : col::ink2, 1.3f);
+            dl->AddLine(c - ImVec2(0, px(5)), c + ImVec2(0, px(5)), hv ? col::ink : col::ink2, 1.3f);
+            tooltip("시트 추가");
+        }
+        if (dupSheet >= 0) {
+            Screen cp = d.screens[dupSheet];
+            for (auto& w : cp.widgets) {
+                int old = w.id;
+                w.id = d.nextId++;
+                for (auto& c : cp.widgets) if (c.parent == old) c.parent = -w.id;
+            }
+            for (auto& w : cp.widgets) if (w.parent < 0) w.parent = -w.parent;
+            cp.name += "_copy";
+            d.screens.insert(d.screens.begin() + dupSheet + 1, cp);
+            g.screen = dupSheet + 1;
+            g.sel = 0;
+            commit(cp.name + " 시트 복제");
+        }
+        if (removeSheet >= 0) {
+            std::string n = d.screens[removeSheet].name;
+            d.screens.erase(d.screens.begin() + removeSheet);
+            g.screen = std::min(g.screen, (int)d.screens.size() - 1);
+            g.sel = 0;
+            commit(n + " 시트 삭제");
+        }
+    }
+    float rx = p.x + sz.x - px(14);
     drawScaleBox(rx, cy);
     hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::ink);
 }
@@ -4345,7 +4435,9 @@ void uiFrame() {
         drawTopBar(o, ImVec2(W, topH));
         drawLeft(o + ImVec2(0, topH), ImVec2(leftW, H - topH - stH));
     }
-    ImVec2 cp = o + ImVec2(leftW, topH), cs(W - leftW - rightW, H - topH - stH);
+    const float shH = px(34);   // 도면 바로 위 시트 탭 줄
+    drawSheetBar(o + ImVec2(leftW, topH), ImVec2(W - leftW - rightW, shH));
+    ImVec2 cp = o + ImVec2(leftW, topH + shH), cs(W - leftW - rightW, H - topH - shH - stH);
     ImGui::SetCursorScreenPos(cp);
     ImGui::BeginChild("##canvaswin", cs, 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     drawCanvas(cp, cs);

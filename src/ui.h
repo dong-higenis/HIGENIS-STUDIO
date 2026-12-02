@@ -250,6 +250,7 @@ void uiFrame();
 bool uiWantsAnimation();
 void drawCanvas(ImVec2 pos, ImVec2 size);
 void drawTopBar(ImVec2 pos, ImVec2 size);
+void drawSheetBar(ImVec2 pos, ImVec2 size);   // 도면 바로 위: 시트 탭과 배율
 void drawLeft(ImVec2 pos, ImVec2 size);
 void drawRight(ImVec2 pos, ImVec2 size);
 void drawStatus(ImVec2 pos, ImVec2 size);

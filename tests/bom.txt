@@ -57,7 +57,7 @@ keyup enter
 wait 3
 
 expect text:btn_schedule 계획
-move 493 24
+move 435 65
 wait 2
 down 0
 wait 1

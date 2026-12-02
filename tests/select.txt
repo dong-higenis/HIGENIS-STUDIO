@@ -186,7 +186,7 @@ wait 3
 expect locked:btn_start 0
 
 # 자에서 끌어 안내선 만들기: 위 자 → 가로선, 왼쪽 자 → 세로선
-move 700 58
+move 700 92
 wait 2
 down 0
 wait 1
@@ -227,7 +227,7 @@ down 0
 wait 1
 dev 470 100
 wait 1
-move 700 58
+move 700 92
 wait 2
 up 0
 wait 3

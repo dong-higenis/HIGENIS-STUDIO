@@ -149,8 +149,6 @@ void drawSimTop(ImVec2 p, ImVec2 sz) {
     ImGui::SetCursorScreenPos(ImVec2(rx - px(150), p.y + px(8)));
     if (lineButton("도면으로 돌아가기", ImVec2(px(150), sz.y - px(16)), 0, nullptr)) exitSim();
     tooltip("시뮬레이터 끝내기", "Esc");
-    rx -= px(150) + px(14);
-    drawScaleBox(rx, cy);
     hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::ink);
 }
 

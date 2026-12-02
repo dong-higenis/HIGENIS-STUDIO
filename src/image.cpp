@@ -465,6 +465,23 @@ static double lum(uint32_t c) {
     auto f = [](double v) { v /= 255; return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); };
     return 0.2126 * f(c >> 16 & 255) + 0.7152 * f(c >> 8 & 255) + 0.0722 * f(c & 255);
 }
+// 검사용으로 줄인 그림. 원본에서 다시 줄이는 일이 무거워(1024×600에 10ms 넘게) 라벨마다 하면 편집이 끊긴다.
+// 최근 몇 장을 기억해 둔다. 그림을 바꾸면 자산이 새 객체가 되므로 예전 것과 섞이지 않는다(화면 스레드에서만 부른다)
+static const std::vector<uint32_t>& fittedForCheck(const std::shared_ptr<const ImageAsset>& a, int W, int H, int fit, const ImageFx& fx) {
+    struct Entry { std::shared_ptr<const ImageAsset> a; int W, H, fit; ImageFx fx; std::vector<uint32_t> px; };
+    static std::vector<Entry> cache;   // 맨 끝이 가장 최근
+    for (size_t i = 0; i < cache.size(); i++) {
+        const Entry& e = cache[i];
+        if (e.a == a && e.W == W && e.H == H && e.fit == fit && e.fx == fx) {
+            std::rotate(cache.begin() + i, cache.begin() + i + 1, cache.end());
+            return cache.back().px;
+        }
+    }
+    if (cache.size() >= 4) cache.erase(cache.begin());
+    cache.push_back({a, W, H, fit, fx, fitted(a, W, H, fit, 1.0, fx)});
+    return cache.back().px;
+}
+
 double hardToRead(const Document& d, const Screen& s, const Widget& w, const std::map<int, Rect>& coords, uint32_t textColor) {
     auto rectOf = [&](int id) -> const Rect* { auto it = coords.find(id); return it == coords.end() ? nullptr : &it->second; };
     const Rect* r = rectOf(w.id);
@@ -484,7 +501,7 @@ double hardToRead(const Document& d, const Screen& s, const Widget& w, const std
         if (x1 <= x0 || y1 <= y0) continue;
         int W, H;
         size(d, im, W, H);
-        const std::vector<uint32_t> px = fitted(*a, W, H, fit(im), 1.0, im.x2.img);
+        const std::vector<uint32_t>& px = fittedForCheck(*a, W, H, fit(im), im.x2.img);
         total = hard = 0;                  // 겹치면 맨 위 그림만
         for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++) {

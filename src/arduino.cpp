@@ -125,6 +125,38 @@ static std::string kb(int bytes) {
     return b;
 }
 
+// ESP32-P4: 큰 그림을 시작할 때 PSRAM으로 옮긴다. 그림은 다시 그릴 때마다 통째로 읽는데,
+// 플래시(QSPI)보다 PSRAM이 훨씬 빨라 큰 배경 위의 움직임이 덜 끊긴다. 작은 그림은 캐시에 잘 들어가므로 그대로 둔다.
+// 옮길 그림의 설명자는 data를 바꿀 수 있게 const를 떼고, 화면 코드의 선언도 맞춘다. 옮긴 그림 이름을 돌려준다
+static const int kRamImageMin = 32 * 1024;
+static std::vector<std::string> moveImagesToRam(std::vector<GenFile>& files) {
+    std::vector<std::string> ids;
+    auto isC = [](const GenFile& f) { return !f.binary && f.name.size() > 2 && f.name.compare(f.name.size() - 2, 2, ".c") == 0; };
+    for (GenFile& f : files) {
+        if (!isC(f) || f.name.compare(0, 4, "img_") != 0 || hexBytes(f.text) < kRamImageMin) continue;
+        const std::string id = f.name.substr(0, f.name.size() - 2);
+        const std::string decl = "\nconst lv_image_dsc_t " + id + " = {";
+        const std::string inc = "#include \"lvgl.h\"\n";
+        const size_t at = f.text.find(decl), ip = f.text.find(inc);
+        if (at == std::string::npos || ip == std::string::npos || ip > at) continue;
+        f.text.replace(at, decl.size(), "\n/* const가 아니다: 시작할 때 data를 PSRAM 사본으로 바꾼다 */\nlv_image_dsc_t " + id + " = {");
+        f.text.insert(ip + inc.size(), "#include <string.h>\n#if defined(ESP32)\n#include <esp_heap_caps.h>\n#endif\n");
+        // 원본은 설명자의 data로 읽는다. map을 직접 쓰면 GCC가 내용을 아는 배열이라 문자열 상수로 한 벌 더 만들어 플래시가 두 배가 된다
+        f.text += "\n/* 시작할 때 higenis_begin()이 부른다. 자리가 없으면 플래시의 것을 그대로 쓴다 */\nvoid higenis_ram_" + id +
+                  "(void)\n{\n#if defined(ESP32)\n    void * p = heap_caps_aligned_alloc(64, " + id + ".data_size, MALLOC_CAP_SPIRAM);\n    if (!p) return;\n"
+                  "    memcpy(p, " + id + ".data, " + id + ".data_size);\n    " + id + ".data = (const uint8_t *)p;\n#endif\n}\n";
+        ids.push_back(id);
+    }
+    for (GenFile& f : files) {   // 화면 코드는 LV_IMAGE_DECLARE(const)로 선언한다
+        if (!isC(f) || f.name.compare(0, 4, "img_") == 0) continue;
+        for (const std::string& id : ids) {
+            const std::string from = "LV_IMAGE_DECLARE(" + id + ");", to = "extern lv_image_dsc_t " + id + ";   /* PSRAM으로 옮기는 그림 */";
+            for (size_t p = 0; (p = f.text.find(from, p)) != std::string::npos; p += to.size()) f.text.replace(p, from.size(), to);
+        }
+    }
+    return ids;
+}
+
 std::vector<GenFile> generateArduino(const Document& in, const std::string& rev) {
     Document d = in;
     d.depth = 16;
@@ -132,6 +164,7 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
     const bool sd = b.sd || usesSd(d);
     const std::string name = sketchName(d);
     std::vector<GenFile> files = generateCode(d, rev);
+    const std::vector<std::string> ramImages = b.driver == 4 ? moveImagesToRam(files) : std::vector<std::string>();
 
     // ui.h 머리말에서 필요한 글꼴을 읽는다
     std::set<int> fonts;
@@ -168,6 +201,7 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
                      (sd ? "bool higenis_sd_ok(void);   /* SD 카드를 찾았는가 */\n" : "") +
                      (dsi ? "void higenis_backlight(uint8_t level);   /* 화면 밝기 0(꺼짐) ~ 255 */\n" : "") +
                      (gt ? "\n/* 여러 손가락: LVGL 위젯은 첫 손가락으로 움직이고, 나머지는 여기서 읽는다 (화면 좌표) */\n#define HIGENIS_TOUCH_MAX 5\nint  higenis_touch_count(void);\nbool higenis_touch_point(int i, int32_t * x, int32_t * y);\n" : "") +
+                     (b.touch == 1 || (b.touch == 2 && b.driver == 0) || gt ? "\n/* 터치 확인: setup()에서 higenis_touch_log = true; 로 켜면 누르고 뗄 때마다 좌표와 눌린 위젯을 시리얼에 찍는다 */\nextern bool higenis_touch_log;\n" : "") +
                      "\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
     const int nw = (b.rotation & 1) ? d.resH : d.resW, nh = (b.rotation & 1) ? d.resW : d.resH;
@@ -380,6 +414,30 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
              "    static lv_fs_drv_t drv;\n    lv_fs_drv_init(&drv);\n    drv.letter = 'S';\n    drv.open_cb = fs_open;\n    drv.close_cb = fs_close;\n    drv.read_cb = fs_read;\n    drv.seek_cb = fs_seek;\n    drv.tell_cb = fs_tell;\n    lv_fs_drv_register(&drv);\n}\n";
     }
 
+    // 터치 확인: 누른 곳과 그 아래 위젯. 입력창이 포커스를 받았는지도 알려 준다(키보드는 그때 나타난다)
+    if (touch)
+        c += "\n/* 터치 확인용(higenis_port.h 참고) */\nbool higenis_touch_log = false;\n"
+             "static const char * obj_kind(lv_obj_t * o)\n{\n    if (!o) return \"빈 곳\";\n"
+             "#if LV_USE_TEXTAREA\n    if (lv_obj_check_type(o, &lv_textarea_class)) return \"입력창\";\n#endif\n"
+             "#if LV_USE_KEYBOARD\n    if (lv_obj_check_type(o, &lv_keyboard_class)) return \"키보드\";\n#endif\n"
+             "#if LV_USE_BUTTON\n    if (lv_obj_check_type(o, &lv_button_class)) return \"버튼\";\n#endif\n"
+             "    return \"다른 위젯\";\n}\n"
+             "static void touch_log_cb(lv_event_t * e)\n{\n    if (!higenis_touch_log) return;\n"
+             "    lv_obj_t * o = (lv_obj_t *)lv_event_get_param(e);\n    lv_point_t p;\n    lv_indev_get_point((lv_indev_t *)lv_event_get_target(e), &p);\n"
+             "    const bool press = lv_event_get_code(e) == LV_EVENT_PRESSED;\n"
+             "    Serial.printf(\"Higenis 터치: %s (%d, %d) %s%s\\n\", press ? \"누름\" : \"뗌\", (int)p.x, (int)p.y, obj_kind(o),\n"
+             "                  o && lv_obj_has_state(o, LV_STATE_FOCUSED) ? \" · 포커스 받음\" : \"\");\n}\n";
+    if (!ramImages.empty()) {
+        c += "\n/* 큰 그림을 PSRAM으로 옮기는 함수(그림 파일에 있다) */\nextern \"C\" {\n";
+        for (const std::string& id : ramImages) c += "void higenis_ram_" + id + "(void);\n";
+        c += "}\n";
+    }
+    std::string ramCalls;
+    if (!ramImages.empty()) {
+        ramCalls = "    /* 큰 그림을 PSRAM으로: 다시 그릴 때마다 읽는데 플래시보다 빠르다 */\n";
+        for (const std::string& id : ramImages) ramCalls += "    higenis_ram_" + id + "();\n";
+    }
+
     c += "\nstatic uint32_t tick_cb(void) { return (uint32_t)millis(); }\n\nstatic void * take(size_t bytes)\n{\n#if defined(ESP32)\n";
     if (dsi)   // DMA2D가 읽으므로 DMA가 닿는 메모리에, 캐시 줄(64바이트)에 맞춰
         c += b.psram ? "    void * p = heap_caps_aligned_alloc(64, bytes, MALLOC_CAP_SPIRAM);\n    return p ? p : heap_caps_aligned_alloc(64, bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);\n"
@@ -387,7 +445,7 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
     else
         c += b.psram ? "    void * p = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM);\n    return p ? p : heap_caps_malloc(bytes, MALLOC_CAP_8BIT);\n"
                      : "    return heap_caps_malloc(bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);\n";
-    c += "#else\n    return malloc(bytes);\n#endif\n}\n\nvoid higenis_begin(void)\n{\n    lv_init();\n    lv_tick_set_cb(tick_cb);\n    screen_begin();\n" + std::string(touch ? "    touch_begin();\n" : "") + (sd ? "    sd_begin();\n" : "") +
+    c += "#else\n    return malloc(bytes);\n#endif\n}\n\nvoid higenis_begin(void)\n{\n    lv_init();\n    lv_tick_set_cb(tick_cb);\n" + ramCalls + "    screen_begin();\n" + std::string(touch ? "    touch_begin();\n" : "") + (sd ? "    sd_begin();\n" : "") +
          (dsi ? "\n    /* 패널은 가로 1024x600. 세로·뒤집힘은 LVGL이 돌린다 */\n    lv_display_t * disp = lv_display_create(LCD_W, LCD_H);\n"
               : "\n    lv_display_t * disp = lv_display_create(SCR_W, SCR_H);\n") +
          "    lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);\n    lv_display_set_flush_cb(disp, flush_cb);\n"
@@ -395,7 +453,8 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
          (b.dbl ? "        if (b1) b2 = take(bytes);   /* 두 번째는 없어도 된다 */\n" : "") +
          "    }\n    if (!b1) {\n        Serial.println(\"Higenis: 버퍼를 만들 메모리가 없습니다\");\n        return;\n    }\n    lv_display_set_buffers(disp, b1, b2, bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);\n" +
          (dsi ? "    screen_attach(disp, bytes);\n" : "");
-    if (touch) c += "\n    lv_indev_t * indev = lv_indev_create();\n    lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);\n    lv_indev_set_read_cb(indev, touch_cb);\n";
+    if (touch) c += "\n    lv_indev_t * indev = lv_indev_create();\n    lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);\n    lv_indev_set_read_cb(indev, touch_cb);\n"
+                    "    lv_indev_add_event_cb(indev, touch_log_cb, LV_EVENT_PRESSED, NULL);\n    lv_indev_add_event_cb(indev, touch_log_cb, LV_EVENT_RELEASED, NULL);\n";
     c += "}\n\nvoid higenis_loop(void)\n{\n    uint32_t wait = lv_timer_handler();\n";
     if (dsi) c += "    static bool lit = false;\n    if (!lit) {   /* 첫 화면을 그린 뒤에 백라이트를 켠다 */\n        lit = true;\n        higenis_backlight(255);\n    }\n";
     c += "    if (wait > 5) wait = 5;\n    delay(wait);\n}\n";
@@ -444,6 +503,8 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
                     : "2. higenis_port.cpp의 flush_cb와 screen_begin을 채우세요(다시 내보내면 덮어쓰므로 따로 보관하세요).\r\n") +
         (gt ? "   터치: 여러 손가락은 higenis_touch_count()와 higenis_touch_point()로 읽습니다. LVGL 위젯은 첫 손가락으로 움직입니다.\r\n" : "") +
         (dsi ? "   밝기: higenis_backlight(0~255).\r\n" : "") +
+        (touch ? "   터치 확인: setup()에 higenis_touch_log = true; 를 넣으면 누르고 뗄 때마다 좌표와 눌린 위젯이 시리얼 모니터에 찍힙니다.\r\n" : "") +
+        (!ramImages.empty() ? "   큰 그림 " + N((int)ramImages.size()) + "개는 시작할 때 PSRAM으로 옮겨 씁니다(플래시보다 빨리 읽어 움직임이 덜 끊깁니다).\r\n" : std::string()) +
         "3. ESP32: 스케치 폴더의 build_opt.h가 LVGL 설정을 대신합니다. 다른 보드: lv_conf.h를 libraries 폴더에 복사하세요.\r\n"
         "   설정이 바뀌면 처음부터 다시 컴파일해야 합니다(IDE를 껐다 켜면 됩니다).\r\n" +
         size +

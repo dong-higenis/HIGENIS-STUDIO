@@ -708,14 +708,12 @@ static void drawMultiProps() {
     if (lineButton("삭제", ImVec2(half, px(32)), 0, "Del")) deleteSelected();
 }
 
-static void drawWidgetProps(Widget& w) {
+// 머리: 위젯 번호, 형식, 이름
+static void propsHeader(Widget& w, float W) {
     Screen& s = curScreen();
     const TypeInfo& ti = typeInfo(w.type);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    float W = ImGui::GetContentRegionAvail().x;
     char b[160];
-
-    // 머리: 부품 번호, 형식, 이름
     {
         ImVec2 hp = ImGui::GetCursorScreenPos();
         char num[8];
@@ -751,9 +749,12 @@ static void drawWidgetProps(Widget& w) {
         }
         tooltip("C 변수 이름이 됩니다");
     }
-    gap(14);
+}
 
-    // 01 치수 (모달은 화면 전체, 탭 페이지는 탭이 정한다)
+// 01 치수 (모달은 화면 전체, 탭 페이지는 탭이 정한다)
+static void propsSize(Widget& w, float W) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    char b[160];
     snprintf(b, sizeof b, "%s 기준", alignKo(w.align));
     if (w.type == WType::Modal || w.type == WType::TabPage) {
         sectionHeader("01", "치수", w.type == WType::Modal ? "화면 전체" : "탭이 정함", false);
@@ -811,336 +812,375 @@ static void drawWidgetProps(Widget& w) {
         }
         ImGui::EndGroup();
     }
-    gap(14);
+}
 
-    // 02 사양
-    if (sectionHeader("02", "설정", ti.key)) {
-        auto textRow = [&](const char* label, std::string* v, const char* note, bool focus, bool sym = false) {
-            fieldLabel(label);
-            if (focus && g.focusName == w.id) { ImGui::SetKeyboardFocusHere(); g.focusName = 0; }
-            int r = fieldText((std::string("##") + label).c_str(), v, ImGui::GetContentRegionAvail().x - (sym ? textW(F.med, 14, "기호") + px(14) : 0.f));
-            handleField(r, w.name + " " + note);
-            if (sym) {
-                ImGui::SameLine(0, px(14));
-                if (symbolPick("##pick", v)) commit(w.name + " 기호");
-            }
-        };
-        auto numRow = [&](const char* label, int* v, int mn, int mx) {
-            fieldLabel(label);
-            int r = scrubInt((std::string("##") + label).c_str(), "", v, mn, mx, ImGui::GetContentRegionAvail().x);
-            char nb[96];
-            snprintf(nb, sizeof nb, "%s %s %d", w.name.c_str(), label, *v);
-            handleField(r, nb);
-        };
-        auto boolRow = [&](const char* label, bool* v) {
-            fieldLabel(label);
-            if (toggleField((std::string("##") + label).c_str(), v)) commit(w.name + " " + label + (*v ? " 켬" : " 끔"));
-        };
-        switch (w.type) {
-        case WType::Label: {
-            fieldLabel("글자");
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - textW(F.med, 14, "기호"));
-            if (symbolPick("##pick", &w.text)) commit(w.name + " 기호");
-            if (g.focusName == w.id) { ImGui::SetKeyboardFocusHere(); g.focusName = 0; }
-            handleField(fieldMultiline("##text", langText(w, &w.text), W, px(54)), w.name + " 글자");
-            drawTextFx(w, W);
-            break;
-        }
-        case WType::Button: textRow("글자", langText(w, &w.text), "글자", true, true); break;
-        case WType::Checkbox: textRow("글자", langText(w, &w.text), "글자", true); boolRow("체크", &w.checked); break;
-        case WType::Switch: boolRow("켜짐", &w.checked); break;
-        case WType::Slider: case WType::Bar: case WType::Arc:
-            numRow("값", &w.value, w.minv, w.maxv);
-            numRow("최소", &w.minv, -100000, w.maxv - 1);
-            numRow("최대", &w.maxv, w.minv + 1, 100000);
-            if (w.type == WType::Arc) boolRow("게이지", &w.checked);
-            break;
-        case WType::Dropdown: case WType::Roller: {
-            fieldLabel("선택지");
-            textAt(dl, F.ui, 14, ImGui::GetCursorScreenPos() + ImVec2(0, px(5)), col::ink3, "한 줄에 하나씩");
-            ImGui::NewLine();
-            handleField(fieldMultiline("##opts", langText(w, &w.text2), W, px(78)), w.name + " 선택지");
-            if (w.type == WType::Roller) numRow("선택", &w.value, 0, 99);
-            break;
-        }
-        case WType::Textarea:
-            textRow("자리표시", langText(w, &w.text2), "자리표시", false);
-            textRow("글자", &w.text, "글자", true);
-            boolRow("한 줄", &w.checked);
-            break;
-        case WType::Led: {
-            fieldLabel("색");
-            int cr = colorField("##led", &w.color, true, w.color, ImGui::GetContentRegionAvail().x);
-            if (cr == 3) w.color = 0x2196F3;
-            handleField(cr == 3 ? 2 : cr, w.name + " 색");
-            boolRow("켜짐", &w.checked);
-            break;
-        }
-        case WType::Image:
-            drawImageProps(w, W);
-            break;
-        case WType::Container: {
-            static const char* flows[] = {"없음 · 자유 배치", "가로로", "세로로", "가로로 · 줄바꿈", "세로로 · 줄바꿈"};
-            static const char* mains[] = {"처음", "가운데", "끝", "사이 같게", "고르게", "둘레 같게"};
-            static const char* crosses[] = {"처음", "가운데", "끝"};
-            auto pick = [&](const char* label, const char* id, const char* const* items, int n, int* v) {
-                fieldLabel(label, *v != 0);
-                pushFont(F.ui, 15);
-                if (comboField(id, items[std::clamp(*v, 0, n - 1)], ImGui::GetContentRegionAvail().x)) {
-                    for (int i = 0; i < n; i++)
-                        if (ImGui::Selectable(items[i], i == *v) && i != *v) { *v = i; commit(w.name + " " + label + " " + items[i]); }
-                    endComboField();
-                }
-                ImGui::PopFont();
-            };
-            pick("배치", "##flex", flows, 5, &w.x2.flex);
-            if (w.x2.flex) {
-                pick(flexRow(w.x2.flex) ? "가로 정렬" : "세로 정렬", "##fmain", mains, 6, &w.x2.flexMain);
-                pick(flexRow(w.x2.flex) ? "세로 정렬" : "가로 정렬", "##fcross", crosses, 3, &w.x2.flexCross);
-                handleField(scrubInt("##fgap", "간격", &w.x2.flexGap, 0, 400, W), w.name + " 배치 간격");
-            }
-            break;
-        }
-        case WType::Keyboard: {
-            static const char* modes[] = {"글자", "숫자"};
-            fieldLabel("모드", w.value != 0);
-            pushFont(F.ui, 15);
-            if (comboField("##kbmode", modes[std::clamp(w.value, 0, 1)], ImGui::GetContentRegionAvail().x)) {
-                for (int i = 0; i < 2; i++)
-                    if (ImGui::Selectable(modes[i], i == w.value) && i != w.value) { w.value = i; commit(w.name + " 모드 " + modes[i]); }
-                endComboField();
-            }
-            fieldLabel("입력창", !w.text.empty());
-            if (comboField("##kbta", w.text.empty() ? "누른 입력창" : w.text.c_str(), ImGui::GetContentRegionAvail().x)) {
-                if (ImGui::Selectable("누른 입력창", w.text.empty()) && !w.text.empty()) { w.text.clear(); commit(w.name + " 입력창 누른 것"); }
-                for (const Widget& t : s.widgets)
-                    if (t.type == WType::Textarea && ImGui::Selectable(t.name.c_str(), t.name == w.text)) { w.text = t.name; commit(w.name + " 입력창 " + t.name); }
-                endComboField();
-            }
-            ImGui::PopFont();
-            boolRow("누를 때만 보이기", &w.checked);
-            tooltip("입력창을 누르면 나타나고, 확인·취소하면 숨습니다 (편집 화면에서는 늘 보임)");
-            bool any = false;
-            for (const Widget& t : s.widgets) any = any || t.type == WType::Textarea;
-            if (!any) noteText("이 시트에 입력창이 없습니다. 입력창을 놓으면 키보드가 거기에 글자를 넣습니다.");
-            break;
-        }
-        case WType::Qrcode: {
-            fieldLabel("내용");
-            handleField(fieldMultiline("##qr", &w.text, W, px(54)), w.name + " 내용");
-            fieldLabel("점 색");
-            int cr = colorField("##qrc", &w.color, true, w.color, ImGui::GetContentRegionAvail().x);
-            if (cr == 3) w.color = 0x000000;
-            handleField(cr == 3 ? 2 : cr, w.name + " 점 색");
-            noteText("가로·세로 중 짧은 쪽이 QR 크기입니다. 밝은 바탕에 어두운 점이어야 잘 읽힙니다.");
-            break;
-        }
-        case WType::Scale:
-            numRow("최소", &w.minv, -100000, w.maxv - 1);
-            numRow("최대", &w.maxv, w.minv + 1, 100000);
-            boolRow("바늘", &w.checked);
-            if (w.checked) {
-                numRow("바늘 값", &w.value, w.minv, w.maxv);
-                fieldLabel("바늘 색");
-                int cr = colorField("##ndl", &w.color, true, w.color, ImGui::GetContentRegionAvail().x);
-                if (cr == 3) w.color = 0xE53935;
-                handleField(cr == 3 ? 2 : cr, w.name + " 바늘 색");
-            }
-            break;
-        case WType::Chart: {
-            static const char* kinds[] = {"선", "막대"};
-            fieldLabel("종류", w.value != 0);
-            pushFont(F.ui, 15);
-            if (comboField("##chk", kinds[std::clamp(w.value, 0, 1)], ImGui::GetContentRegionAvail().x)) {
-                for (int i = 0; i < 2; i++)
-                    if (ImGui::Selectable(kinds[i], i == w.value) && i != w.value) { w.value = i; commit(w.name + " 종류 " + kinds[i]); }
-                endComboField();
-            }
-            ImGui::PopFont();
-            textRow("값", &w.text2, "값", true);
-            tooltip("쉼표나 띄어쓰기로 나눈 숫자 (최대 100개)");
-            numRow("최소", &w.minv, -100000, w.maxv - 1);
-            numRow("최대", &w.maxv, w.minv + 1, 100000);
-            fieldLabel("색");
-            int cr = colorField("##chc", &w.color, true, w.color, ImGui::GetContentRegionAvail().x);
-            if (cr == 3) w.color = 0x2196F3;
-            handleField(cr == 3 ? 2 : cr, w.name + " 색");
-            break;
-        }
-        case WType::Modal:
-            boolRow("바깥 누르면 닫기", &w.checked);
-            tooltip("어두운 곳을 누르면 닫힙니다. 여는 것은 버튼 이벤트의 '보이기'로.");
-            break;
-        case WType::Tabview: {
-            static const char* poss[] = {"위", "아래", "왼쪽", "오른쪽", "없음 · 밀어서 넘기기"};
-            fieldLabel("탭 바 위치", w.x2.tabPos != 0);
-            tooltip("탭 이름 버튼이 늘어선 줄(Tab bar)의 자리");
-            pushFont(F.ui, 15);
-            if (comboField("##tpos", poss[std::clamp(w.x2.tabPos, 0, 4)], ImGui::GetContentRegionAvail().x)) {
-                for (int i = 0; i < 5; i++)
-                    if (ImGui::Selectable(poss[i], i == w.x2.tabPos) && i != w.x2.tabPos) { w.x2.tabPos = i; commit(w.name + " 탭 바 " + poss[i]); }
-                endComboField();
-            }
-            ImGui::PopFont();
-            if (w.x2.tabPos < 4) numRow(w.x2.tabPos < 2 ? "탭 바 높이" : "탭 바 너비", &w.x2.tabSize, 16, 200);
-            std::vector<int> pages;
-            for (const Widget& c : s.widgets) if (c.parent == w.id && c.type == WType::TabPage) pages.push_back(c.id);
-            if (!pages.empty()) {
-                fieldLabel("처음 열릴 탭", w.value != 0);
-                pushFont(F.ui, 15);
-                const Widget* cur = findWidget(s, pages[std::clamp(w.value, 0, (int)pages.size() - 1)]);
-                if (comboField("##tfirst", cur ? cur->text.c_str() : "", ImGui::GetContentRegionAvail().x)) {
-                    for (int k = 0; k < (int)pages.size(); k++) {
-                        const Widget* pg = findWidget(s, pages[k]);
-                        snprintf(b, sizeof b, "%02d  %s", k + 1, pg ? pg->text.c_str() : "");
-                        if (ImGui::Selectable(b, k == w.value) && k != w.value) { w.value = k; commit(w.name + " 처음 열릴 탭 " + std::to_string(k + 1)); }
-                    }
-                    endComboField();
-                }
-                ImGui::PopFont();
-            }
-            gap(6);
-            // 탭 목록: 누르면 그 탭을 골라 도면에 펼치고, 끌어서 순서를 바꾼다
-            const int shown = shownTab(s, w, g.sel);
-            int remove = 0, pick = 0, dragId = 0, dropAt = -1;
-            for (int k = 0; k < (int)pages.size(); k++) {
-                const Widget* pg = findWidget(s, pages[k]);
-                if (!pg) continue;
-                ImGui::PushID(pg->id);
-                const ImVec2 rp = ImGui::GetCursorScreenPos();
-                const float rh = px(26);
-                ImGui::SetNextItemAllowOverlap();
-                if (ImGui::InvisibleButton("##page", ImVec2(W, rh))) pick = pg->id;
-                const bool hv = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem);
-                if (pages.size() > 1 && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
-                    ImGui::SetDragDropPayload("TABPG", &pg->id, sizeof(int));
-                    ImGui::EndDragDropSource();
-                }
-                const bool dragging = ImGui::IsDragDropActive() && ImGui::GetDragDropPayload() &&
-                                      ImGui::GetDragDropPayload()->IsDataType("TABPG");
-                if (dragging && *(const int*)ImGui::GetDragDropPayload()->Data == pg->id)
-                    dl->AddRectFilled(rp, rp + ImVec2(W, rh), alpha(col::blue, 0.18f));
-                if (ImGui::BeginDragDropTarget()) {
-                    const bool below = ImGui::GetIO().MousePos.y > rp.y + rh * 0.5f;
-                    const float ly = below ? rp.y + rh - 1 : rp.y;
-                    dl->AddLine(ImVec2(rp.x + px(24), ly), ImVec2(rp.x + W, ly), col::red, 2.f);
-                    if (const ImGuiPayload* pl = ImGui::AcceptDragDropPayload("TABPG", ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
-                        dragId = *(const int*)pl->Data;
-                        dropAt = k + (below ? 1 : 0);
-                    }
-                    ImGui::EndDragDropTarget();
-                }
-                if (hv && !dragging) dl->AddRectFilled(rp, rp + ImVec2(W, rh), col::hover);
-                snprintf(b, sizeof b, "%02d", k + 1);
-                textAt(dl, F.mono, 11, rp + ImVec2(px(2), px(7)), k == shown ? col::red : col::ink3, b);
-                textAt(dl, k == shown ? F.med : F.ui, 15, rp + ImVec2(px(28), px(4)), col::ink, ellipsize(F.ui, 15, pg->text, W - px(80)).c_str());
-                if (hv && pages.size() > 1) {   // 손잡이: 끌어서 순서 바꾸기
-                    const ImVec2 gc = rp + ImVec2(W - px(40), rh * 0.5f);
-                    for (int gy = -1; gy <= 1; gy++)
-                        for (int gx = 0; gx < 2; gx++) dl->AddCircleFilled(gc + ImVec2(gx * px(4), gy * px(4)), px(1.2f), col::ink3);
-                    if (ImGui::GetIO().MousePos.x > gc.x - px(10) && ImGui::GetIO().MousePos.x < gc.x + px(14)) tooltip("끌어서 순서 바꾸기");
-                }
-                hline(dl, rp.x, rp.x + W, rp.y + rh - 1, col::hair);
-                if (pages.size() > 1) {
-                    ImGui::SetCursorScreenPos(rp + ImVec2(W - px(22), px(2)));
-                    if (ImGui::InvisibleButton("##del", ImVec2(px(22), rh - px(4)))) remove = pg->id;
-                    const bool dh = ImGui::IsItemHovered();
-                    const ImVec2 c = rp + ImVec2(W - px(11), rh * 0.5f);
-                    const float kk = px(3.5f);
-                    dl->AddLine(c - ImVec2(kk, kk), c + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
-                    dl->AddLine(c + ImVec2(-kk, kk), c + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
-                    tooltip("탭 삭제");
-                }
-                ImGui::SetCursorScreenPos(rp + ImVec2(0, rh));
-                ImGui::PopID();
-            }
-            if (textLink("+ 탭 추가")) {   // 목록이 바뀌어 w를 더 쓰지 않는다
-                const std::string nm = w.name;
-                const int id = addWidget(g.doc, s, WType::TabPage, w.id, 0, 0, 0, 0);
-                findWidget(s, id)->text = "Tab " + std::to_string(pages.size() + 1);
-                commit(nm + " 탭 추가");
-                selectWidget(id);
-                return;
-            }
-            if (remove) {
-                const std::string nm = findWidget(s, remove)->text;
-                const int wid = w.id;
-                deleteWidget(s, remove);
-                Widget* tv = findWidget(s, wid);
-                if (tv) tv->value = std::clamp(tv->value, 0, std::max(0, (int)pages.size() - 2));
-                commit("탭 " + nm + " 삭제");
-                return;   // w가 가리키던 자리가 바뀌었다
-            }
-            if (dragId && dropAt >= 0) {
-                // 놓은 자리(빼기 전 기준)를 뺀 뒤의 자리로 바꾼다
-                const int from = (int)(std::find(pages.begin(), pages.end(), dragId) - pages.begin());
-                const int to = dropAt > from ? dropAt - 1 : dropAt;
-                const Widget* dw = findWidget(s, dragId);
-                const std::string nm = dw ? dw->text : "";
-                if (from < (int)pages.size() && moveSiblingTo(s, dragId, to)) { commit("탭 " + nm + " 순서 변경"); return; }
-            }
-            if (pick) { selectWidget(pick); return; }
-            break;
-        }
-        case WType::TabPage: {
-            textRow("이름", langText(w, &w.text), "탭 이름", true);
-            // 같은 탭 뷰의 다른 탭으로 넘겨 보기. 순서는 탭 뷰의 목록에서 끌어서 바꾼다
-            std::vector<int> pages;
-            for (const Widget& c : s.widgets) if (c.parent == w.parent && c.type == WType::TabPage) pages.push_back(c.id);
-            const int at = (int)(std::find(pages.begin(), pages.end(), w.id) - pages.begin());
-            const int tv = w.parent;
-            fieldLabel("탭");
-            int go = 0;
-            if (textLink("‹ 이전", at > 0 ? col::ink : col::hair2) && at > 0) go = pages[at - 1];
+// 02 설정의 한 줄: 이름표와 입력 칸
+struct PropRows {
+    Widget& w;
+    void text(const char* label, std::string* v, const char* note, bool focus, bool sym = false) {
+        fieldLabel(label);
+        if (focus && g.focusName == w.id) { ImGui::SetKeyboardFocusHere(); g.focusName = 0; }
+        int r = fieldText((std::string("##") + label).c_str(), v, ImGui::GetContentRegionAvail().x - (sym ? textW(F.med, 14, "기호") + px(14) : 0.f));
+        handleField(r, w.name + " " + note);
+        if (sym) {
             ImGui::SameLine(0, px(14));
-            snprintf(b, sizeof b, "%d / %d", at + 1, (int)pages.size());
-            pushFont(F.mono, 13);
-            ImGui::TextUnformatted(b);
-            ImGui::PopFont();
-            ImGui::SameLine(0, px(14));
-            if (textLink("다음 ›", at + 1 < (int)pages.size() ? col::ink : col::hair2) && at + 1 < (int)pages.size()) go = pages[at + 1];
-            ImGui::SameLine(0, px(18));
-            if (textLink("탭 뷰")) go = tv;
-            tooltip("탭 목록 보기 · 끌어서 순서 바꾸기");
-            if (go) { selectWidget(go); return; }
-            break;
-        }
-        default: noteText("이 형식은 고유 속성이 없습니다."); break;
-        }
-        if (g.lang > 0 && trSource(w)) {
-            snprintf(b, sizeof b, "%s 번역 편집 중", g.doc.langs[g.lang].c_str());
-            noteText(b);
-        }
-        boolRow("숨김", &w.hidden);
-        if (flexParentOf(s, w)) {   // 배치 안: 남는 자리를 나눠 갖기
-            handleField(scrubInt("##grow", "늘리기", &w.x2.grow, 0, 20, W), w.name + " 늘리기");
-            tooltip("남는 자리를 이 비율로 나눠 갖습니다 (0: 안 늘림)");
-        }
-        if (bindable(w.type)) {
-            fieldLabel("변수", !w.bind.empty());
-            pushFont(F.ui, 15);
-            const bool ok = findVar(g.doc, w.bind) != nullptr;
-            if (comboField("##bind", w.bind.empty() ? "없음" : w.bind.c_str(), ImGui::GetContentRegionAvail().x)) {
-                if (ImGui::Selectable("없음", w.bind.empty())) { w.bind.clear(); commit(w.name + " 변수 풀기"); }
-                for (auto& v : g.doc.vars)
-                    if (ImGui::Selectable(v.name.c_str(), v.name == w.bind)) { w.bind = v.name; commit(w.name + " 변수 " + v.name); }
-                ImGui::Separator();
-                if (ImGui::Selectable("+ 새 변수로 묶기")) {
-                    w.bind = addVarFor(g.doc, w);
-                    commit(w.name + " 변수 " + w.bind);
-                }
-                endComboField();
-            }
-            ImGui::PopFont();
-            if (!w.bind.empty()) {
-                if (!ok) noteText("이 이름의 변수가 없습니다. 시트 속성의 변수에서 만드세요.");
-                else if (w.type == WType::Label) noteText("글자의 %d 자리에 값이 들어갑니다.");
-            }
+            if (symbolPick("##pick", v)) commit(w.name + " 기호");
         }
     }
-    gap(14);
+    void num(const char* label, int* v, int mn, int mx) {
+        fieldLabel(label);
+        int r = scrubInt((std::string("##") + label).c_str(), "", v, mn, mx, ImGui::GetContentRegionAvail().x);
+        char nb[96];
+        snprintf(nb, sizeof nb, "%s %s %d", w.name.c_str(), label, *v);
+        handleField(r, nb);
+    }
+    void flag(const char* label, bool* v) {
+        fieldLabel(label);
+        if (toggleField((std::string("##") + label).c_str(), v)) commit(w.name + " " + label + (*v ? " 켬" : " 끔"));
+    }
+};
 
-    // 03 스타일
+// 컨테이너: 자식 배치(flex)
+static void containerFields(Widget& w, float W) {
+    static const char* flows[] = {"없음 · 자유 배치", "가로로", "세로로", "가로로 · 줄바꿈", "세로로 · 줄바꿈"};
+    static const char* mains[] = {"처음", "가운데", "끝", "사이 같게", "고르게", "둘레 같게"};
+    static const char* crosses[] = {"처음", "가운데", "끝"};
+    auto pick = [&](const char* label, const char* id, const char* const* items, int n, int* v) {
+        fieldLabel(label, *v != 0);
+        pushFont(F.ui, 15);
+        if (comboField(id, items[std::clamp(*v, 0, n - 1)], ImGui::GetContentRegionAvail().x)) {
+            for (int i = 0; i < n; i++)
+                if (ImGui::Selectable(items[i], i == *v) && i != *v) { *v = i; commit(w.name + " " + label + " " + items[i]); }
+            endComboField();
+        }
+        ImGui::PopFont();
+    };
+    pick("배치", "##flex", flows, 5, &w.x2.flex);
+    if (w.x2.flex) {
+        pick(flexRow(w.x2.flex) ? "가로 정렬" : "세로 정렬", "##fmain", mains, 6, &w.x2.flexMain);
+        pick(flexRow(w.x2.flex) ? "세로 정렬" : "가로 정렬", "##fcross", crosses, 3, &w.x2.flexCross);
+        handleField(scrubInt("##fgap", "간격", &w.x2.flexGap, 0, 400, W), w.name + " 배치 간격");
+    }
+}
+
+// 키보드: 모드와 연결할 입력창
+static void keyboardFields(Widget& w, PropRows& row) {
+    Screen& s = curScreen();
+    static const char* modes[] = {"글자", "숫자"};
+    fieldLabel("모드", w.value != 0);
+    pushFont(F.ui, 15);
+    if (comboField("##kbmode", modes[std::clamp(w.value, 0, 1)], ImGui::GetContentRegionAvail().x)) {
+        for (int i = 0; i < 2; i++)
+            if (ImGui::Selectable(modes[i], i == w.value) && i != w.value) { w.value = i; commit(w.name + " 모드 " + modes[i]); }
+        endComboField();
+    }
+    fieldLabel("입력창", !w.text.empty());
+    if (comboField("##kbta", w.text.empty() ? "누른 입력창" : w.text.c_str(), ImGui::GetContentRegionAvail().x)) {
+        if (ImGui::Selectable("누른 입력창", w.text.empty()) && !w.text.empty()) { w.text.clear(); commit(w.name + " 입력창 누른 것"); }
+        for (const Widget& t : s.widgets)
+            if (t.type == WType::Textarea && ImGui::Selectable(t.name.c_str(), t.name == w.text)) { w.text = t.name; commit(w.name + " 입력창 " + t.name); }
+        endComboField();
+    }
+    ImGui::PopFont();
+    row.flag("누를 때만 보이기", &w.checked);
+    tooltip("입력창을 누르면 나타나고, 확인·취소하면 숨습니다 (편집 화면에서는 늘 보임)");
+    bool any = false;
+    for (const Widget& t : s.widgets) any = any || t.type == WType::Textarea;
+    if (!any) noteText("이 시트에 입력창이 없습니다. 입력창을 놓으면 키보드가 거기에 글자를 넣습니다.");
+}
+
+// 탭 뷰: 탭 목록이 바뀌었거나 다른 위젯을 골랐으면 true(w를 더 쓰지 않는다)
+static bool tabviewFields(Widget& w, float W, PropRows& row) {
+    Screen& s = curScreen();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    char b[160];
+    static const char* poss[] = {"위", "아래", "왼쪽", "오른쪽", "없음 · 밀어서 넘기기"};
+    fieldLabel("탭 바 위치", w.x2.tabPos != 0);
+    tooltip("탭 이름 버튼이 늘어선 줄(Tab bar)의 자리");
+    pushFont(F.ui, 15);
+    if (comboField("##tpos", poss[std::clamp(w.x2.tabPos, 0, 4)], ImGui::GetContentRegionAvail().x)) {
+        for (int i = 0; i < 5; i++)
+            if (ImGui::Selectable(poss[i], i == w.x2.tabPos) && i != w.x2.tabPos) { w.x2.tabPos = i; commit(w.name + " 탭 바 " + poss[i]); }
+        endComboField();
+    }
+    ImGui::PopFont();
+    if (w.x2.tabPos < 4) row.num(w.x2.tabPos < 2 ? "탭 바 높이" : "탭 바 너비", &w.x2.tabSize, 16, 200);
+    std::vector<int> pages;
+    for (const Widget& c : s.widgets) if (c.parent == w.id && c.type == WType::TabPage) pages.push_back(c.id);
+    if (!pages.empty()) {
+        fieldLabel("처음 열릴 탭", w.value != 0);
+        pushFont(F.ui, 15);
+        const Widget* cur = findWidget(s, pages[std::clamp(w.value, 0, (int)pages.size() - 1)]);
+        if (comboField("##tfirst", cur ? cur->text.c_str() : "", ImGui::GetContentRegionAvail().x)) {
+            for (int k = 0; k < (int)pages.size(); k++) {
+                const Widget* pg = findWidget(s, pages[k]);
+                snprintf(b, sizeof b, "%02d  %s", k + 1, pg ? pg->text.c_str() : "");
+                if (ImGui::Selectable(b, k == w.value) && k != w.value) { w.value = k; commit(w.name + " 처음 열릴 탭 " + std::to_string(k + 1)); }
+            }
+            endComboField();
+        }
+        ImGui::PopFont();
+    }
+    gap(6);
+    // 탭 목록: 누르면 그 탭을 골라 도면에 펼치고, 끌어서 순서를 바꾼다
+    const int shown = shownTab(s, w, g.sel);
+    int remove = 0, pick = 0, dragId = 0, dropAt = -1;
+    for (int k = 0; k < (int)pages.size(); k++) {
+        const Widget* pg = findWidget(s, pages[k]);
+        if (!pg) continue;
+        ImGui::PushID(pg->id);
+        const ImVec2 rp = ImGui::GetCursorScreenPos();
+        const float rh = px(26);
+        ImGui::SetNextItemAllowOverlap();
+        if (ImGui::InvisibleButton("##page", ImVec2(W, rh))) pick = pg->id;
+        const bool hv = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem);
+        if (pages.size() > 1 && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
+            ImGui::SetDragDropPayload("TABPG", &pg->id, sizeof(int));
+            ImGui::EndDragDropSource();
+        }
+        const bool dragging = ImGui::IsDragDropActive() && ImGui::GetDragDropPayload() &&
+                              ImGui::GetDragDropPayload()->IsDataType("TABPG");
+        if (dragging && *(const int*)ImGui::GetDragDropPayload()->Data == pg->id)
+            dl->AddRectFilled(rp, rp + ImVec2(W, rh), alpha(col::blue, 0.18f));
+        if (ImGui::BeginDragDropTarget()) {
+            const bool below = ImGui::GetIO().MousePos.y > rp.y + rh * 0.5f;
+            const float ly = below ? rp.y + rh - 1 : rp.y;
+            dl->AddLine(ImVec2(rp.x + px(24), ly), ImVec2(rp.x + W, ly), col::red, 2.f);
+            if (const ImGuiPayload* pl = ImGui::AcceptDragDropPayload("TABPG", ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
+                dragId = *(const int*)pl->Data;
+                dropAt = k + (below ? 1 : 0);
+            }
+            ImGui::EndDragDropTarget();
+        }
+        if (hv && !dragging) dl->AddRectFilled(rp, rp + ImVec2(W, rh), col::hover);
+        snprintf(b, sizeof b, "%02d", k + 1);
+        textAt(dl, F.mono, 11, rp + ImVec2(px(2), px(7)), k == shown ? col::red : col::ink3, b);
+        textAt(dl, k == shown ? F.med : F.ui, 15, rp + ImVec2(px(28), px(4)), col::ink, ellipsize(F.ui, 15, pg->text, W - px(80)).c_str());
+        if (hv && pages.size() > 1) {   // 손잡이: 끌어서 순서 바꾸기
+            const ImVec2 gc = rp + ImVec2(W - px(40), rh * 0.5f);
+            for (int gy = -1; gy <= 1; gy++)
+                for (int gx = 0; gx < 2; gx++) dl->AddCircleFilled(gc + ImVec2(gx * px(4), gy * px(4)), px(1.2f), col::ink3);
+            if (ImGui::GetIO().MousePos.x > gc.x - px(10) && ImGui::GetIO().MousePos.x < gc.x + px(14)) tooltip("끌어서 순서 바꾸기");
+        }
+        hline(dl, rp.x, rp.x + W, rp.y + rh - 1, col::hair);
+        if (pages.size() > 1) {
+            ImGui::SetCursorScreenPos(rp + ImVec2(W - px(22), px(2)));
+            if (ImGui::InvisibleButton("##del", ImVec2(px(22), rh - px(4)))) remove = pg->id;
+            const bool dh = ImGui::IsItemHovered();
+            const ImVec2 c = rp + ImVec2(W - px(11), rh * 0.5f);
+            const float kk = px(3.5f);
+            dl->AddLine(c - ImVec2(kk, kk), c + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
+            dl->AddLine(c + ImVec2(-kk, kk), c + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
+            tooltip("탭 삭제");
+        }
+        ImGui::SetCursorScreenPos(rp + ImVec2(0, rh));
+        ImGui::PopID();
+    }
+    if (textLink("+ 탭 추가")) {   // 목록이 바뀌어 w를 더 쓰지 않는다
+        const std::string nm = w.name;
+        const int id = addWidget(g.doc, s, WType::TabPage, w.id, 0, 0, 0, 0);
+        findWidget(s, id)->text = "Tab " + std::to_string(pages.size() + 1);
+        commit(nm + " 탭 추가");
+        selectWidget(id);
+        return true;
+    }
+    if (remove) {
+        const std::string nm = findWidget(s, remove)->text;
+        const int wid = w.id;
+        deleteWidget(s, remove);
+        Widget* tv = findWidget(s, wid);
+        if (tv) tv->value = std::clamp(tv->value, 0, std::max(0, (int)pages.size() - 2));
+        commit("탭 " + nm + " 삭제");
+        return true;   // w가 가리키던 자리가 바뀌었다
+    }
+    if (dragId && dropAt >= 0) {
+        // 놓은 자리(빼기 전 기준)를 뺀 뒤의 자리로 바꾼다
+        const int from = (int)(std::find(pages.begin(), pages.end(), dragId) - pages.begin());
+        const int to = dropAt > from ? dropAt - 1 : dropAt;
+        const Widget* dw = findWidget(s, dragId);
+        const std::string nm = dw ? dw->text : "";
+        if (from < (int)pages.size() && moveSiblingTo(s, dragId, to)) { commit("탭 " + nm + " 순서 변경"); return true; }
+    }
+    if (pick) { selectWidget(pick); return true; }
+    return false;
+}
+
+// 탭 페이지: 다른 탭으로 옮겨 가면 true
+static bool tabPageFields(Widget& w, PropRows& row) {
+    Screen& s = curScreen();
+    char b[160];
+    row.text("이름", langText(w, &w.text), "탭 이름", true);
+    // 같은 탭 뷰의 다른 탭으로 넘겨 보기. 순서는 탭 뷰의 목록에서 끌어서 바꾼다
+    std::vector<int> pages;
+    for (const Widget& c : s.widgets) if (c.parent == w.parent && c.type == WType::TabPage) pages.push_back(c.id);
+    const int at = (int)(std::find(pages.begin(), pages.end(), w.id) - pages.begin());
+    const int tv = w.parent;
+    fieldLabel("탭");
+    int go = 0;
+    if (textLink("‹ 이전", at > 0 ? col::ink : col::hair2) && at > 0) go = pages[at - 1];
+    ImGui::SameLine(0, px(14));
+    snprintf(b, sizeof b, "%d / %d", at + 1, (int)pages.size());
+    pushFont(F.mono, 13);
+    ImGui::TextUnformatted(b);
+    ImGui::PopFont();
+    ImGui::SameLine(0, px(14));
+    if (textLink("다음 ›", at + 1 < (int)pages.size() ? col::ink : col::hair2) && at + 1 < (int)pages.size()) go = pages[at + 1];
+    ImGui::SameLine(0, px(18));
+    if (textLink("탭 뷰")) go = tv;
+    tooltip("탭 목록 보기 · 끌어서 순서 바꾸기");
+    if (go) { selectWidget(go); return true; }
+    return false;
+}
+
+// 02 설정: 형식마다 다른 칸. 위젯 목록이 바뀌어 w를 더 쓸 수 없으면 true
+static bool propsSettings(Widget& w, float W) {
+    Screen& s = curScreen();
+    const TypeInfo& ti = typeInfo(w.type);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    char b[160];
+    if (!sectionHeader("02", "설정", ti.key)) return false;
+    PropRows row{w};
+    switch (w.type) {
+    case WType::Label: {
+        fieldLabel("글자");
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - textW(F.med, 14, "기호"));
+        if (symbolPick("##pick", &w.text)) commit(w.name + " 기호");
+        if (g.focusName == w.id) { ImGui::SetKeyboardFocusHere(); g.focusName = 0; }
+        handleField(fieldMultiline("##text", langText(w, &w.text), W, px(54)), w.name + " 글자");
+        drawTextFx(w, W);
+        break;
+    }
+    case WType::Button: row.text("글자", langText(w, &w.text), "글자", true, true); break;
+    case WType::Checkbox: row.text("글자", langText(w, &w.text), "글자", true); row.flag("체크", &w.checked); break;
+    case WType::Switch: row.flag("켜짐", &w.checked); break;
+    case WType::Slider: case WType::Bar: case WType::Arc:
+        row.num("값", &w.value, w.minv, w.maxv);
+        row.num("최소", &w.minv, -100000, w.maxv - 1);
+        row.num("최대", &w.maxv, w.minv + 1, 100000);
+        if (w.type == WType::Arc) row.flag("게이지", &w.checked);
+        break;
+    case WType::Dropdown: case WType::Roller: {
+        fieldLabel("선택지");
+        textAt(dl, F.ui, 14, ImGui::GetCursorScreenPos() + ImVec2(0, px(5)), col::ink3, "한 줄에 하나씩");
+        ImGui::NewLine();
+        handleField(fieldMultiline("##opts", langText(w, &w.text2), W, px(78)), w.name + " 선택지");
+        if (w.type == WType::Roller) row.num("선택", &w.value, 0, 99);
+        break;
+    }
+    case WType::Textarea:
+        row.text("자리표시", langText(w, &w.text2), "자리표시", false);
+        row.text("글자", &w.text, "글자", true);
+        row.flag("한 줄", &w.checked);
+        break;
+    case WType::Led: {
+        fieldLabel("색");
+        int cr = colorField("##led", &w.color, true, w.color, ImGui::GetContentRegionAvail().x);
+        if (cr == 3) w.color = 0x2196F3;
+        handleField(cr == 3 ? 2 : cr, w.name + " 색");
+        row.flag("켜짐", &w.checked);
+        break;
+    }
+    case WType::Image:
+        drawImageProps(w, W);
+        break;
+    case WType::Container: {
+        containerFields(w, W);
+        break;
+    }
+    case WType::Keyboard:
+        keyboardFields(w, row);
+        break;
+    case WType::Qrcode: {
+        fieldLabel("내용");
+        handleField(fieldMultiline("##qr", &w.text, W, px(54)), w.name + " 내용");
+        fieldLabel("점 색");
+        int cr = colorField("##qrc", &w.color, true, w.color, ImGui::GetContentRegionAvail().x);
+        if (cr == 3) w.color = 0x000000;
+        handleField(cr == 3 ? 2 : cr, w.name + " 점 색");
+        noteText("가로·세로 중 짧은 쪽이 QR 크기입니다. 밝은 바탕에 어두운 점이어야 잘 읽힙니다.");
+        break;
+    }
+    case WType::Scale:
+        row.num("최소", &w.minv, -100000, w.maxv - 1);
+        row.num("최대", &w.maxv, w.minv + 1, 100000);
+        row.flag("바늘", &w.checked);
+        if (w.checked) {
+            row.num("바늘 값", &w.value, w.minv, w.maxv);
+            fieldLabel("바늘 색");
+            int cr = colorField("##ndl", &w.color, true, w.color, ImGui::GetContentRegionAvail().x);
+            if (cr == 3) w.color = 0xE53935;
+            handleField(cr == 3 ? 2 : cr, w.name + " 바늘 색");
+        }
+        break;
+    case WType::Chart: {
+        static const char* kinds[] = {"선", "막대"};
+        fieldLabel("종류", w.value != 0);
+        pushFont(F.ui, 15);
+        if (comboField("##chk", kinds[std::clamp(w.value, 0, 1)], ImGui::GetContentRegionAvail().x)) {
+            for (int i = 0; i < 2; i++)
+                if (ImGui::Selectable(kinds[i], i == w.value) && i != w.value) { w.value = i; commit(w.name + " 종류 " + kinds[i]); }
+            endComboField();
+        }
+        ImGui::PopFont();
+        row.text("값", &w.text2, "값", true);
+        tooltip("쉼표나 띄어쓰기로 나눈 숫자 (최대 100개)");
+        row.num("최소", &w.minv, -100000, w.maxv - 1);
+        row.num("최대", &w.maxv, w.minv + 1, 100000);
+        fieldLabel("색");
+        int cr = colorField("##chc", &w.color, true, w.color, ImGui::GetContentRegionAvail().x);
+        if (cr == 3) w.color = 0x2196F3;
+        handleField(cr == 3 ? 2 : cr, w.name + " 색");
+        break;
+    }
+    case WType::Modal:
+        row.flag("바깥 누르면 닫기", &w.checked);
+        tooltip("어두운 곳을 누르면 닫힙니다. 여는 것은 버튼 이벤트의 '보이기'로.");
+        break;
+    case WType::Tabview:
+        if (tabviewFields(w, W, row)) return true;
+        break;
+    case WType::TabPage:
+        if (tabPageFields(w, row)) return true;
+        break;
+    default: noteText("이 형식은 고유 속성이 없습니다."); break;
+    }
+    if (g.lang > 0 && trSource(w)) {
+        snprintf(b, sizeof b, "%s 번역 편집 중", g.doc.langs[g.lang].c_str());
+        noteText(b);
+    }
+    row.flag("숨김", &w.hidden);
+    if (flexParentOf(s, w)) {   // 배치 안: 남는 자리를 나눠 갖기
+        handleField(scrubInt("##grow", "늘리기", &w.x2.grow, 0, 20, W), w.name + " 늘리기");
+        tooltip("남는 자리를 이 비율로 나눠 갖습니다 (0: 안 늘림)");
+    }
+    if (bindable(w.type)) {
+        fieldLabel("변수", !w.bind.empty());
+        pushFont(F.ui, 15);
+        const bool ok = findVar(g.doc, w.bind) != nullptr;
+        if (comboField("##bind", w.bind.empty() ? "없음" : w.bind.c_str(), ImGui::GetContentRegionAvail().x)) {
+            if (ImGui::Selectable("없음", w.bind.empty())) { w.bind.clear(); commit(w.name + " 변수 풀기"); }
+            for (auto& v : g.doc.vars)
+                if (ImGui::Selectable(v.name.c_str(), v.name == w.bind)) { w.bind = v.name; commit(w.name + " 변수 " + v.name); }
+            ImGui::Separator();
+            if (ImGui::Selectable("+ 새 변수로 묶기")) {
+                w.bind = addVarFor(g.doc, w);
+                commit(w.name + " 변수 " + w.bind);
+            }
+            endComboField();
+        }
+        ImGui::PopFont();
+        if (!w.bind.empty()) {
+            if (!ok) noteText("이 이름의 변수가 없습니다. 시트 속성의 변수에서 만드세요.");
+            else if (w.type == WType::Label) noteText("글자의 %d 자리에 값이 들어갑니다.");
+        }
+    }
+    return false;
+}
+
+// 03 스타일: 상태 탭과 속성 묶음
+static void propsStyle(Widget& w, float W) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    char b[160];
     bool styleOpen;
     {
         const ImVec2 hp = ImGui::GetCursorScreenPos();
@@ -1192,141 +1232,151 @@ static void drawWidgetProps(Widget& w) {
             noteText(b);
         }
     }
-    gap(14);
+}
 
-    // 04 주기 (이벤트)
-    snprintf(b, sizeof b, "%d건", (int)w.events.size());
-    if (sectionHeader("04", "이벤트", b)) {
-        int remove = -1;
-        for (int k = 0; k < (int)w.events.size(); k++) {
-            EventBind& e = w.events[k];
-            ImGui::PushID(k);
-            ImVec2 rp = ImGui::GetCursorScreenPos();
-            char nb[16];
-            snprintf(nb, sizeof nb, "%d.", k + 1);
-            textAt(dl, F.mono, 13, rp + ImVec2(0, px(5)), col::red, nb);
-            ImGui::SetCursorScreenPos(rp + ImVec2(px(24), 0));
+// 이벤트 한 줄: 종류, 콜백, 이동, 전환, 동작. 지우기를 누르면 true
+static bool eventRow(Widget& w, int k, float W) {
+    Screen& s = curScreen();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    bool del = false;
+    EventBind& e = w.events[k];
+    ImGui::PushID(k);
+    ImVec2 rp = ImGui::GetCursorScreenPos();
+    char nb[16];
+    snprintf(nb, sizeof nb, "%d.", k + 1);
+    textAt(dl, F.mono, 13, rp + ImVec2(0, px(5)), col::red, nb);
+    ImGui::SetCursorScreenPos(rp + ImVec2(px(24), 0));
+    pushFont(F.ui, 15);
+    if (comboField("##code", eventKo(e.code), W - px(24) - px(26))) {
+        for (int c = 0; c < EV_COUNT; c++) {
+            char it[64];
+            snprintf(it, sizeof it, "%s  %s", eventKo(c), eventLv(c));
+            if (ImGui::Selectable(it, c == e.code)) { e.code = c; commit(w.name + " 이벤트 " + eventKo(c)); }
+        }
+        endComboField();
+    }
+    ImGui::PopFont();
+    ImGui::SameLine(0, px(4));
+    ImVec2 xp = ImGui::GetCursorScreenPos();
+    if (ImGui::InvisibleButton("##del", ImVec2(px(22), px(26)))) del = true;
+    bool dh = ImGui::IsItemHovered();
+    ImVec2 c = xp + ImVec2(px(11), px(13));
+    float kk = px(3.5f);
+    dl->AddLine(c - ImVec2(kk, kk), c + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
+    dl->AddLine(c + ImVec2(-kk, kk), c + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
+    if (dh) tooltip("이벤트 삭제");
+    ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(24), 0));
+    ImVec2 ap = ImGui::GetCursorScreenPos();
+    textAt(dl, F.mono, 13, ap + ImVec2(0, px(5)), col::ink3, "→");
+    ImGui::SetCursorScreenPos(ap + ImVec2(px(18), 0));
+    pushFont(F.mono, 13);
+    handleField(fieldText("##cb", &e.cb, W - px(24) - px(18), "on_clicked"), w.name + " 콜백 " + e.cb);
+    ImGui::PopFont();
+    if (g.doc.screens.size() > 1 || !e.go.empty()) {   // 다른 시트로 옮겨 가기
+        ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(24), 0));
+        ImVec2 gp = ImGui::GetCursorScreenPos();
+        const char* gl = "이동";
+        textAt(dl, F.ui, 14, gp + ImVec2(0, px(4)), col::ink3, gl);
+        ImGui::SetCursorScreenPos(gp + ImVec2(px(38), 0));
+        pushFont(F.ui, 15);
+        if (comboField("##go", e.go.empty() ? "없음" : e.go.c_str(), W - px(24) - px(38))) {
+            if (ImGui::Selectable("없음", e.go.empty())) { e.go.clear(); commit(w.name + " 이동 없음"); }
+            for (int si = 0; si < (int)g.doc.screens.size(); si++) {
+                if (si == g.screen) continue;
+                char it[96];
+                snprintf(it, sizeof it, "%02d  %s", si + 1, g.doc.screens[si].name.c_str());
+                if (ImGui::Selectable(it, g.doc.screens[si].name == e.go)) { e.go = g.doc.screens[si].name; commit(w.name + " 이동 → " + e.go); }
+            }
+            endComboField();
+        }
+        ImGui::PopFont();
+    }
+    const float lw = W - px(24) - px(38);   // 이름표 오른쪽 칸 너비
+    auto rowLabel = [&](const char* t) {
+        ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(24), 0));
+        ImVec2 tp = ImGui::GetCursorScreenPos();
+        textAt(dl, F.ui, 14, tp + ImVec2(0, px(4)), col::ink3, t);
+        ImGui::SetCursorScreenPos(tp + ImVec2(px(38), 0));
+    };
+    if (!e.go.empty()) {   // 시트를 옮길 때의 전환 효과
+        rowLabel("전환");
+        const float cw = e.anim == TR_NONE ? lw : floorf(lw * 0.58f);
+        pushFont(F.ui, 15);
+        if (comboField("##anim", transKo(e.anim), cw)) {
+            for (int a = 0; a < TR_COUNT; a++)
+                if (ImGui::Selectable(transKo(a), a == e.anim)) { e.anim = a; commit(w.name + " 전환 " + transKo(a)); }
+            endComboField();
+        }
+        ImGui::PopFont();
+        if (e.anim != TR_NONE) {
+            ImGui::SameLine(0, px(8));
+            handleField(scrubInt("##ams", "ms", &e.animMs, 0, 5000, lw - cw - px(8)), w.name + " 전환 시간");
+        }
+    }
+    {   // 코드 없이 하는 동작
+        rowLabel("동작");
+        pushFont(F.ui, 15);
+        if (comboField("##act", actKo(e.act), lw)) {
+            for (int a = 0; a < ACT_COUNT; a++) {
+                if (a == ACT_SHOW || a == ACT_VAR_SET) ImGui::Separator();
+                if (ImGui::Selectable(actKo(a), a == e.act) && a != e.act) {
+                    e.act = a;
+                    if (actOnVar(a) && !findVar(g.doc, e.var) && !g.doc.vars.empty()) e.var = g.doc.vars[0].name;
+                    if (!actOnVar(a) && a != ACT_NONE && !actFits(a, s, e.target)) {
+                        e.target = 0;
+                        for (auto& o : s.widgets) if (actFits(a, s, o.id)) { e.target = o.id; break; }
+                    }
+                    if (a == ACT_ADD_VALUE || a == ACT_VAR_ADD) e.val = e.val ? e.val : 1;
+                    commit(w.name + " 동작 " + actKo(a));
+                }
+            }
+            endComboField();
+        }
+        ImGui::PopFont();
+        if (e.act != ACT_NONE) {
+            ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(62), 0));
+            const bool uv = actUsesVal(e.act);
+            const float tw = uv ? floorf(lw * 0.58f) : lw;
+            const Widget* tg = actOnVar(e.act) ? nullptr : findWidget(s, e.target);
+            const std::string pv = actOnVar(e.act) ? (findVar(g.doc, e.var) ? e.var : std::string("변수 고르기")) : (tg ? tg->name : std::string("위젯 고르기"));
             pushFont(F.ui, 15);
-            if (comboField("##code", eventKo(e.code), W - px(24) - px(26))) {
-                for (int c = 0; c < EV_COUNT; c++) {
-                    char it[64];
-                    snprintf(it, sizeof it, "%s  %s", eventKo(c), eventLv(c));
-                    if (ImGui::Selectable(it, c == e.code)) { e.code = c; commit(w.name + " 이벤트 " + eventKo(c)); }
+            if (comboField("##tgt", pv.c_str(), tw)) {
+                if (actOnVar(e.act)) {
+                    for (auto& v : g.doc.vars)
+                        if (ImGui::Selectable(v.name.c_str(), v.name == e.var)) { e.var = v.name; commit(w.name + " 동작 대상 " + v.name); }
+                    if (!g.doc.vars.empty()) ImGui::Separator();
+                    if (ImGui::Selectable("+ 새 변수")) { e.var = addVar(g.doc, "value"); commit("변수 " + e.var + " 추가"); }
+                } else {
+                    for (auto& o : s.widgets)
+                        if (actFits(e.act, s, o.id)) {
+                            char it[96];
+                            snprintf(it, sizeof it, "%02d  %s", widgetNumber(o.id), o.name.c_str());
+                            if (ImGui::Selectable(it, o.id == e.target)) { e.target = o.id; commit(w.name + " 동작 대상 " + o.name); }
+                        }
                 }
                 endComboField();
             }
             ImGui::PopFont();
-            ImGui::SameLine(0, px(4));
-            ImVec2 xp = ImGui::GetCursorScreenPos();
-            if (ImGui::InvisibleButton("##del", ImVec2(px(22), px(26)))) remove = k;
-            bool dh = ImGui::IsItemHovered();
-            ImVec2 c = xp + ImVec2(px(11), px(13));
-            float kk = px(3.5f);
-            dl->AddLine(c - ImVec2(kk, kk), c + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
-            dl->AddLine(c + ImVec2(-kk, kk), c + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
-            if (dh) tooltip("이벤트 삭제");
-            ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(24), 0));
-            ImVec2 ap = ImGui::GetCursorScreenPos();
-            textAt(dl, F.mono, 13, ap + ImVec2(0, px(5)), col::ink3, "→");
-            ImGui::SetCursorScreenPos(ap + ImVec2(px(18), 0));
-            pushFont(F.mono, 13);
-            handleField(fieldText("##cb", &e.cb, W - px(24) - px(18), "on_clicked"), w.name + " 콜백 " + e.cb);
-            ImGui::PopFont();
-            if (g.doc.screens.size() > 1 || !e.go.empty()) {   // 다른 시트로 옮겨 가기
-                ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(24), 0));
-                ImVec2 gp = ImGui::GetCursorScreenPos();
-                const char* gl = "이동";
-                textAt(dl, F.ui, 14, gp + ImVec2(0, px(4)), col::ink3, gl);
-                ImGui::SetCursorScreenPos(gp + ImVec2(px(38), 0));
-                pushFont(F.ui, 15);
-                if (comboField("##go", e.go.empty() ? "없음" : e.go.c_str(), W - px(24) - px(38))) {
-                    if (ImGui::Selectable("없음", e.go.empty())) { e.go.clear(); commit(w.name + " 이동 없음"); }
-                    for (int si = 0; si < (int)g.doc.screens.size(); si++) {
-                        if (si == g.screen) continue;
-                        char it[96];
-                        snprintf(it, sizeof it, "%02d  %s", si + 1, g.doc.screens[si].name.c_str());
-                        if (ImGui::Selectable(it, g.doc.screens[si].name == e.go)) { e.go = g.doc.screens[si].name; commit(w.name + " 이동 → " + e.go); }
-                    }
-                    endComboField();
-                }
-                ImGui::PopFont();
+            if (uv) {
+                ImGui::SameLine(0, px(8));
+                const bool add = e.act == ACT_ADD_VALUE || e.act == ACT_VAR_ADD;
+                handleField(scrubInt("##aval", add ? "+" : "=", &e.val, -100000, 100000, lw - tw - px(8)), w.name + " 동작 값");
             }
-            const float lw = W - px(24) - px(38);   // 이름표 오른쪽 칸 너비
-            auto rowLabel = [&](const char* t) {
-                ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(24), 0));
-                ImVec2 tp = ImGui::GetCursorScreenPos();
-                textAt(dl, F.ui, 14, tp + ImVec2(0, px(4)), col::ink3, t);
-                ImGui::SetCursorScreenPos(tp + ImVec2(px(38), 0));
-            };
-            if (!e.go.empty()) {   // 시트를 옮길 때의 전환 효과
-                rowLabel("전환");
-                const float cw = e.anim == TR_NONE ? lw : floorf(lw * 0.58f);
-                pushFont(F.ui, 15);
-                if (comboField("##anim", transKo(e.anim), cw)) {
-                    for (int a = 0; a < TR_COUNT; a++)
-                        if (ImGui::Selectable(transKo(a), a == e.anim)) { e.anim = a; commit(w.name + " 전환 " + transKo(a)); }
-                    endComboField();
-                }
-                ImGui::PopFont();
-                if (e.anim != TR_NONE) {
-                    ImGui::SameLine(0, px(8));
-                    handleField(scrubInt("##ams", "ms", &e.animMs, 0, 5000, lw - cw - px(8)), w.name + " 전환 시간");
-                }
-            }
-            {   // 코드 없이 하는 동작
-                rowLabel("동작");
-                pushFont(F.ui, 15);
-                if (comboField("##act", actKo(e.act), lw)) {
-                    for (int a = 0; a < ACT_COUNT; a++) {
-                        if (a == ACT_SHOW || a == ACT_VAR_SET) ImGui::Separator();
-                        if (ImGui::Selectable(actKo(a), a == e.act) && a != e.act) {
-                            e.act = a;
-                            if (actOnVar(a) && !findVar(g.doc, e.var) && !g.doc.vars.empty()) e.var = g.doc.vars[0].name;
-                            if (!actOnVar(a) && a != ACT_NONE && !actFits(a, s, e.target)) {
-                                e.target = 0;
-                                for (auto& o : s.widgets) if (actFits(a, s, o.id)) { e.target = o.id; break; }
-                            }
-                            if (a == ACT_ADD_VALUE || a == ACT_VAR_ADD) e.val = e.val ? e.val : 1;
-                            commit(w.name + " 동작 " + actKo(a));
-                        }
-                    }
-                    endComboField();
-                }
-                ImGui::PopFont();
-                if (e.act != ACT_NONE) {
-                    ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(62), 0));
-                    const bool uv = actUsesVal(e.act);
-                    const float tw = uv ? floorf(lw * 0.58f) : lw;
-                    const Widget* tg = actOnVar(e.act) ? nullptr : findWidget(s, e.target);
-                    const std::string pv = actOnVar(e.act) ? (findVar(g.doc, e.var) ? e.var : std::string("변수 고르기")) : (tg ? tg->name : std::string("위젯 고르기"));
-                    pushFont(F.ui, 15);
-                    if (comboField("##tgt", pv.c_str(), tw)) {
-                        if (actOnVar(e.act)) {
-                            for (auto& v : g.doc.vars)
-                                if (ImGui::Selectable(v.name.c_str(), v.name == e.var)) { e.var = v.name; commit(w.name + " 동작 대상 " + v.name); }
-                            if (!g.doc.vars.empty()) ImGui::Separator();
-                            if (ImGui::Selectable("+ 새 변수")) { e.var = addVar(g.doc, "value"); commit("변수 " + e.var + " 추가"); }
-                        } else {
-                            for (auto& o : s.widgets)
-                                if (actFits(e.act, s, o.id)) {
-                                    char it[96];
-                                    snprintf(it, sizeof it, "%02d  %s", widgetNumber(o.id), o.name.c_str());
-                                    if (ImGui::Selectable(it, o.id == e.target)) { e.target = o.id; commit(w.name + " 동작 대상 " + o.name); }
-                                }
-                        }
-                        endComboField();
-                    }
-                    ImGui::PopFont();
-                    if (uv) {
-                        ImGui::SameLine(0, px(8));
-                        const bool add = e.act == ACT_ADD_VALUE || e.act == ACT_VAR_ADD;
-                        handleField(scrubInt("##aval", add ? "+" : "=", &e.val, -100000, 100000, lw - tw - px(8)), w.name + " 동작 값");
-                    }
-                }
-            }
-            gap(6);
-            ImGui::PopID();
         }
+    }
+    gap(6);
+    ImGui::PopID();
+    return del;
+}
+
+// 04 이벤트
+static void propsEvents(Widget& w, float W) {
+    char b[160];
+    snprintf(b, sizeof b, "%d건", (int)w.events.size());
+    if (sectionHeader("04", "이벤트", b)) {
+        int remove = -1;
+        for (int k = 0; k < (int)w.events.size(); k++)
+            if (eventRow(w, k, W)) remove = k;
         if (remove >= 0) { w.events.erase(w.events.begin() + remove); commit(w.name + " 이벤트 삭제"); }
         if (textLink("+ 이벤트 추가")) {
             int code = (w.type == WType::Button) ? EV_CLICKED : EV_VALUE_CHANGED;
@@ -1334,12 +1384,29 @@ static void drawWidgetProps(Widget& w) {
             commit(w.name + " 이벤트 추가");
         }
     }
-    gap(14);
+}
 
-    // 05 움직임
+// 05 움직임
+static void propsMotion(Widget& w, float W) {
+    char b[160];
     if (w.motions.empty()) snprintf(b, sizeof b, "없음");
     else snprintf(b, sizeof b, "%d개 · %.1f초", (int)w.motions.size(), [&] { int e = 0; for (auto& m : w.motions) e = std::max(e, motionEnd(m)); return e / 1000.0; }());
     if (sectionHeader("05", "움직임", b, true, "도면에는 멈춘 모습이 그려집니다. 움직임은 시뮬레이터(F5)에서 봅니다.")) drawMotions(w, W);
+}
+
+static void drawWidgetProps(Widget& w) {
+    const float W = ImGui::GetContentRegionAvail().x;
+    propsHeader(w, W);
+    gap(14);
+    propsSize(w, W);
+    gap(14);
+    if (propsSettings(w, W)) return;   // 위젯 목록이 바뀌었다
+    gap(14);
+    propsStyle(w, W);
+    gap(14);
+    propsEvents(w, W);
+    gap(14);
+    propsMotion(w, W);
     gap(24);
 }
 

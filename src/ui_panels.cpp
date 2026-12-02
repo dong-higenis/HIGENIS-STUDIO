@@ -734,6 +734,11 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
     }
     if (menuButton("도움말", "##help", "단축키 · 프로그램 정보")) {
         if (ImGui::MenuItem("단축키 보기")) { selectWidget(0); g.flashSheetT = g.now; showToast("오른쪽 시트 설정 맨 아래 '단축키'에 있습니다"); }
+        if (ImGui::MenuItem("에이전트 파이프 이름 복사")) {
+            const std::string pn = platformAgentPipe();
+            if (pn.empty()) showToast("에이전트 파이프가 꺼져 있습니다");
+            else { ImGui::SetClipboardText(pn.c_str()); showToast("복사함 · " + pn + " · HigenisCli help"); }
+        }
         if (ImGui::MenuItem("프로그램 정보…")) g.openAbout = true;
         menuEnd();
     }
@@ -796,6 +801,17 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         dl->AddLine(ImVec2(sx, a.y + px(5)), ImVec2(sx, a.y + h - px(5)), col::hair2);
         textAt(dl, F.mono, 12, ImVec2(sx + px(7), a.y + px(5)), c, rv.c_str());
         tooltip("실행 취소 기록 전체 보기 · 눌러서 그 시점으로");
+        rx = a.x - px(16);
+    }
+    if (platformAgentConnected()) {   // 에이전트가 파이프로 붙어 있다: 고친 것은 히스토리에 그대로 남는다
+        const char* t = "에이전트 연결됨";
+        const float tw = textW(F.ui, 14, t);
+        const ImVec2 a(rx - tw - px(14), cy - px(9));
+        dl->AddCircleFilled(ImVec2(a.x + px(4), cy), px(3.5f), col::ink);
+        textAt(dl, F.ui, 14, ImVec2(a.x + px(14), a.y), col::ink, t);
+        ImGui::SetCursorScreenPos(a);
+        ImGui::InvisibleButton("##agent", ImVec2(tw + px(14), px(18)));
+        tooltip("다른 프로그램이 파이프로 이 도면을 고치고 있습니다. 고친 것은 히스토리로 되돌릴 수 있습니다.");
         rx = a.x - px(16);
     }
     hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::ink);

@@ -245,6 +245,28 @@ LVGL 화면을 **도면 그리듯** 만들고, 그 자리에서 **눌러 보고*
 | `HigenisStudio.exe 도면.hg --export 폴더` | 창 없이 C 코드 내보내기 |
 | `HigenisStudio.exe 도면.hg --arduino 폴더` | 창 없이 아두이노 스케치 생성 |
 | `HigenisStudio.exe --script 파일 --log 파일 --size 1520x940` | 입력을 재생하고 화면을 저장(자체 점검용) |
+| `HigenisCli 명령…` | 열려 있는 Higenis Studio에 명령 보내기(아래 "에이전트 연결") |
+
+### 에이전트 연결
+
+Higenis Studio가 열려 있으면 로컬 파이프 `\\.\pipe\higenis-studio`로 명령을 받습니다. AI 에이전트나 스크립트가 지금 열린 도면을 고치면 화면에 바로 나타나고, 고친 것은 히스토리에 남아 되돌릴 수 있습니다. 위쪽 막대에 `● 에이전트 연결됨`이 보이는 동안 누군가 붙어 있는 것입니다.
+
+```powershell
+.\build\HigenisCli.exe add label lbl_hello - 20 20 160 30
+.\build\HigenisCli.exe set lbl_hello text 안녕하세요
+.\build\HigenisCli.exe get text:lbl_hello
+.\build\HigenisCli.exe shot C:\temp\now.png
+Get-Content 명령.txt | .\build\HigenisCli.exe
+```
+
+PowerShell 5.1에서 한글 명령을 파이프(`|`)로 넘길 때는 먼저 `$OutputEncoding = [Text.UTF8Encoding]::new()`를 실행하세요. 낱말로 넘기는 명령은 그대로 됩니다.
+
+- **읽기**: `get 키[:위젯]`, `list`(지금 시트의 위젯), `sheets`, `doc`(도면 전체 글), `help`.
+- **고치기**: `add`, `set 위젯 항목 값`, `del`, `setst`(스타일), `addevent`, `bind`, `select`, `screen`, `undo`, `redo`, `save` 등 자체 점검 재생과 같은 명령입니다. `help`가 목록을 보여 줍니다.
+- **화면 보기**: `shot 경로.png`는 지금 창을 그림으로 저장한 뒤 답합니다.
+- 답은 결과 줄과 `ok`/`error …` 한 줄입니다. `HigenisCli`는 오류면 끝 코드 1, 프로그램이 열려 있지 않으면 2를 돌려줍니다.
+- 저장하지 않은 변경이 있으면 도면을 통째로 바꾸는 `load`는 거절합니다. 파이프는 이 PC에서 같은 사용자(와 관리자)만 쓸 수 있고 원격 연결은 거부합니다.
+- 창을 둘 이상 열면 두 번째 창부터 이름 뒤에 프로세스 번호가 붙습니다. `도움말 → 에이전트 파이프 이름 복사`로 확인하고 `HigenisCli --pipe 이름 …`으로 보냅니다.
 
 ## 알려진 제한 사항
 
@@ -273,7 +295,7 @@ cd HIGENIS-STUDIO
 .\build.bat
 ```
 
-- 빌드가 끝나면 `build\HigenisStudio.exe`와 `build\assets`가 생성됩니다. 이 두 가지만 있으면 다른 PC에서도 실행됩니다.
+- 빌드가 끝나면 `build\HigenisStudio.exe`와 `build\assets`가 생성됩니다. 이 두 가지만 있으면 다른 PC에서도 실행됩니다. 에이전트용 `build\HigenisCli.exe`는 필요할 때만 함께 두면 됩니다.
 - 이미 받았는데 `third_party\lvgl`이 비어 있다면 `git submodule update --init`을 실행하세요.
 - 테스트는 `.\tests\run.bat`입니다. 창을 띄우지 않고 마우스·키보드 입력을 재생해 결과가 기대와 같은지 확인합니다.
 

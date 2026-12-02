@@ -39,7 +39,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DI
 # ---- Higenis Studio for LVGL ----
 add_executable(vellum WIN32
   src/main.cpp src/model.cpp src/codegen.cpp src/arduino.cpp src/image.cpp src/fontface.cpp src/higenis_fx.c src/fontgen.cpp src/fonthint.cpp src/ui_font.cpp src/lvhost.cpp src/smooth.cpp
-  src/comp.cpp src/ui_kit.cpp src/ui_canvas.cpp src/ui_panels.cpp src/ui_select.cpp src/ui_sim.cpp src/backdrop.cpp src/vellum.rc)
+  src/comp.cpp src/ui_kit.cpp src/ui_canvas.cpp src/ui_panels.cpp src/ui_select.cpp src/ui_sim.cpp src/backdrop.cpp src/agentpipe.cpp src/vellum.rc)
 # 헤더가 바뀌면 반드시 다시 컴파일한다. Ninja의 자동 감지는 cl.exe의 안내문(/showIncludes)을 읽는데,
 # 한국어 Visual Studio에서는 콘솔 코드 페이지에 따라 글자가 달라져 조용히 놓칠 수 있다.
 file(GLOB VELLUM_HDR CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.h)
@@ -54,6 +54,13 @@ target_link_libraries(vellum PRIVATE imgui lvgl d3d11 dxgi d3dcompiler comdlg32 
 if(MSVC)
   target_compile_options(vellum PRIVATE /utf-8 /W3 /permissive-)
   target_compile_definitions(vellum PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+endif()
+# 에이전트가 쓰는 명령줄 도구: 파이프로 명령을 보내고 답을 찍는다
+add_executable(higenis_cli src/cli.cpp)
+set_target_properties(higenis_cli PROPERTIES OUTPUT_NAME "HigenisCli")
+if(MSVC)
+  target_compile_options(higenis_cli PRIVATE /utf-8 /W3)
+  target_compile_definitions(higenis_cli PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 endif()
 add_custom_command(TARGET vellum POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_FILE_DIR:vellum>/assets

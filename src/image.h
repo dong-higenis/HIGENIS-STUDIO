@@ -1,7 +1,7 @@
 // 그림: 파일 읽기(WIC), 크기 맞춤, LVGL 픽셀 형식으로 바꾸기.
 // 미리보기와 내보내기가 같은 데이터를 쓰므로 두 결과의 픽셀이 같다.
 #pragma once
-#include "app.h"
+#include "model.h"
 
 namespace image {
 

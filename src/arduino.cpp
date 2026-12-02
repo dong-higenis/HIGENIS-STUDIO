@@ -1,5 +1,7 @@
 // 아두이노 스케치: 화면 코드 + 보드 연결(화면·터치·SD) + 설정 파일
-#include "app.h"
+#include "model.h"
+#include "export.h"
+#include "platform.h"
 #include "image.h"
 
 #include <algorithm>

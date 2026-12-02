@@ -1,6 +1,9 @@
 // 도면 캔버스: 자, 시트 테두리, 실제 LVGL 화면, 선택·치수선·스냅·측정, 개정 이력표, 표제란
 #include "image.h"
 #include "ui.h"
+#include "docio.h"
+#include "lvhost.h"
+#include "platform.h"
 
 #include <algorithm>
 #include <cmath>

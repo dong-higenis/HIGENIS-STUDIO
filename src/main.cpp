@@ -8,6 +8,9 @@
 #include "agentpipe.h"
 #include "image.h"
 #include "ui.h"
+#include "docio.h"
+#include "lvhost.h"
+#include "platform.h"
 
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"

@@ -1,5 +1,10 @@
 // 모델: 위젯 트리, 데모 도면, 개정 이력, 검도, 저장/불러오기
-#include "app.h"
+#include "model.h"
+#include "history.h"
+#include "lint.h"
+#include "docio.h"
+#include "lvhost.h"
+#include "platform.h"
 #include "fontface.h"
 #include "image.h"
 #include "fontgen.h"

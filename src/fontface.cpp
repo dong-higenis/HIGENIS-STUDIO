@@ -1,5 +1,6 @@
 #include "fontface.h"
 #include "image.h"
+#include "platform.h"
 
 #include <windows.h>
 

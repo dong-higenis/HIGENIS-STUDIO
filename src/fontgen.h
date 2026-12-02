@@ -1,7 +1,7 @@
 // 글꼴 생성: 도면에 쓴 글자 중 기본 글꼴(Montserrat)에 없는 것만 뽑아 LVGL 비트맵 글꼴로 만든다.
 // 미리보기(lvhost)와 내보내기(codegen)가 같은 데이터를 쓰므로 두 결과의 픽셀이 같다.
 #pragma once
-#include "app.h"
+#include "model.h"
 
 namespace fontgen {
 

@@ -1,4 +1,6 @@
 #include "image.h"
+#include "platform.h"
+#include "lvhost.h"
 
 #include <windows.h>
 #include <wincodec.h>

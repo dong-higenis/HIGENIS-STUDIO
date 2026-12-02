@@ -1,5 +1,6 @@
 // LVGL 호스트: 모델 → 실제 LVGL 객체 → 프레임버퍼 → 텍스처
-#include "app.h"
+#include "lvhost.h"
+#include "platform.h"
 #include "fontgen.h"
 #include "fontface.h"
 #include "image.h"

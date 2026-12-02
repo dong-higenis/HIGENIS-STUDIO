@@ -1,6 +1,9 @@
 // ImGui 글꼴 로더: 편집기의 글자도 획을 픽셀에 맞춰 또렷하게 그린다
 #include "fonthint.h"
 #include "ui.h"
+#include "docio.h"
+#include "lvhost.h"
+#include "platform.h"
 
 #include <cmath>
 

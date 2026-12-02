@@ -1,5 +1,4 @@
-// Higenis Studio for LVGL — LVGL 화면 제도판
-// 공용 선언: 데이터 모델, 개정 이력, 검도, 내보내기, LVGL 호스트, 플랫폼
+// Higenis Studio for LVGL — 데이터 모델: 위젯 형식 표, 도면 구조, 트리 조작
 #pragma once
 #include <cstdint>
 #include <map>
@@ -7,7 +6,6 @@
 #include <string>
 #include <vector>
 
-// ───────────────────────── 모델 ─────────────────────────
 enum class WType : int {
     Container, Label, Button, Switch, Checkbox, Slider, Bar, Arc,
     Dropdown, Roller, Textarea, Led, Spinner, Image,
@@ -239,7 +237,7 @@ std::string sanitizeIdent(const std::string& s);
 int  addWidget(Document& d, Screen& s, WType t, int parent, int x, int y, int w, int h);
 void deleteWidget(Screen& s, int id);
 int  duplicateWidget(Document& d, Screen& s, int id);
-void renameSheetRefs(Document& d, const std::string& from, const std::string& to);
+void renameSheetRefs(Document& d, const std::string& from, const std::string& to);   // 시트 이름이 바뀌면 이동 대상도
 const Var* findVar(const Document& d, const std::string& name);
 SharedStyle* findStyle(Document& d, const std::string& name);
 const SharedStyle* findStyle(const Document& d, const std::string& name);
@@ -252,7 +250,7 @@ void renameStyleRefs(Document& d, const std::string& from, const std::string& to
 const NamedColor* paletteOf(const Document& d, int rgb);        // 이 색에 붙인 이름
 std::vector<int*> colorSlots(Document& d, int rgb);              // 이 색을 쓰는 모든 자리(팔레트 색을 바꾸면 함께)
 void renameVarRefs(Document& d, const std::string& from, const std::string& to);
-bool bindable(WType t);
+bool bindable(WType t);                                    // 변수에 묶을 수 있는 형식
 // 모달·탭: 어디에 담을 수 있는가, 편집 화면에서 무엇을 펼쳐 보이는가
 bool canHold(const Screen& s, int parentId, WType child);   // parentId 0: 시트
 inline bool pinned(const Widget& w) { return w.locked || w.type == WType::Modal || w.type == WType::TabPage; }   // 도면에서 끌어 옮기거나 크기를 바꾸지 않는다
@@ -261,7 +259,7 @@ int  tabIndex(const Screen& s, int pageId);                 // 탭 뷰 안에서
 int  shownTab(const Screen& s, const Widget& tabview, int sel);   // 편집 화면에 보일 탭: 고른 위젯이 든 탭, 아니면 처음 탭
 bool editorShown(const Screen& s, int id, int sel);         // 닫힌 모달이나 안 보이는 탭에 들지 않았는가
 std::string editorViewKey(const Screen& s, int sel);        // 위 펼침 상태가 바뀌면 달라진다(다시 그릴 때)
-const Widget* flexParentOf(const Screen& s, const Widget& w);
+const Widget* flexParentOf(const Screen& s, const Widget& w);   // 배치가 자리를 정하는 위젯이면 그 부모
 std::string* trSource(Widget& w);                   // 번역할 글자(라벨·버튼·체크박스 글자, 목록 선택지, 입력창 자리표시). 없으면 nullptr
 const std::string* trSource(const Widget& w);
 Document translatedDoc(const Document& d, int lang); // 그 언어로 글자를 바꾼 사본(미리보기·시뮬레이터용)
@@ -277,145 +275,23 @@ int  insertComponent(Document& d, Screen& s, const std::string& name, int parent
 int  compDiffs(const Document& d, const Screen& s, int rootId);   // 정의와 다른 곳 수(-1: 인스턴스 아님)
 int  pushComponent(Document& d, Screen& s, int rootId);          // 이 인스턴스를 정의로, 다른 인스턴스에 퍼뜨린다
 void revertComponent(Document& d, Screen& s, int rootId);
-void unlinkInstance(Screen& s, int rootId);   // 배치가 자리를 정하는 위젯이면 그 부모
-bool flexRow(int flex);                 // 주축이 가로인가              // 변수에 묶을 수 있는 형식
-std::string bindFormat(const Widget& w);   // 라벨: 값을 넣을 틀("%d" 하나)   // 시트 이름이 바뀌면 이동 대상도
+void unlinkInstance(Screen& s, int rootId);
+bool flexRow(int flex);                 // 주축이 가로인가
+std::string bindFormat(const Widget& w);   // 라벨: 값을 넣을 틀("%d" 하나)
 int  sheetMotionEnd(const Screen& s);   // 시트의 움직임이 모두 끝나는 때(ms)
 int  screenByName(const Document& d, const std::string& name);
 void moveZ(Screen& s, int id, int dir);                    // -2 맨 뒤, -1 뒤로, +1 앞으로, +2 맨 앞
-bool moveSiblingTo(Screen& s, int id, int pos);
-std::vector<int> chartPoints(const std::string& text);      // 차트 값 "20, 45 30" → 20 45 30 (최대 100개)             // 형제 사이에서 pos번째로 옮긴다(하위 트리째). 바뀌면 true
+bool moveSiblingTo(Screen& s, int id, int pos);            // 형제 사이에서 pos번째로 옮긴다(하위 트리째). 바뀌면 true
+std::vector<int> chartPoints(const std::string& text);      // 차트 값 "20, 45 30" → 20 45 30 (최대 100개)
 void resolveFont(const Screen& s, const Widget& w, int state, int& size, int& face);   // 실제로 쓰일 글꼴(지정이 없으면 물려받은 것)
 const char* alignLv(int a);
 const char* alignKo(int a);
 std::vector<const std::string*> renderedTexts(const Widget& w);   // 장치 화면에 실제로 그려지는 글자들
 int  alignAnchor(int a, bool vertical, int parentSize, int size);
 
-// ───────────────────────── 개정 이력 ─────────────────────────
-struct Revision { std::string note; Document doc; int screen = 0; int sel = 0; std::string time; };
-struct History {
-    std::vector<Revision> revs;
-    int cur = -1;
-    int base = 0;        // 오래된 개정을 버려도 기호가 밀리지 않게
-    int saved = 0;       // 파일에 저장된 개정(-1: 없음)
-    std::string label(int i) const;
-    void reset(const Document& d, int screen, int sel, const std::string& note);
-    void commit(const Document& d, int screen, int sel, const std::string& note);
-    bool canUndo() const { return cur > 0; }
-    bool canRedo() const { return cur + 1 < (int)revs.size(); }
-};
-std::string revLabel(int index);   // 0 → A, 25 → Z, 26 → AA
-std::string nowStamp();            // "11-24 18:30"
-std::string todayStamp();          // "2026.11.24"
-
-// ───────────────────────── 검도 / 저장 / 내보내기 ─────────────────────────
+// 위젯이 차지하는 칸(장치 px)
 struct Rect { int x1 = 0, y1 = 0, x2 = -1, y2 = -1; };   // 포함 좌표(장치 px)
 inline int rw(const Rect& r) { return r.x2 - r.x1 + 1; }
 inline int rh(const Rect& r) { return r.y2 - r.y1 + 1; }
 
-struct Issue { int widget = 0; bool error = false; std::string msg; };
-std::vector<Issue> runLint(const Document& d, const Screen& s, const std::map<int, Rect>& coords);
-
-std::string serializeDocument(const Document& d, bool withData = true);   // withData=false: 그림 내용은 주소로만(빠른 비교)
-bool saveDocument(const Document& d, const std::wstring& path, std::string& err);
-bool loadDocument(Document& d, const std::wstring& path, std::string& err);
-
-// 표준도: assets/standards 의 도면들
-struct Standard { std::wstring path; Document doc; };
-std::vector<Standard> loadStandards(const std::wstring& dir);
-
-struct GenFile { std::string name, text; bool binary = false, keep = false; };   // keep: 이미 있으면 덮어쓰지 않는다
-std::string fontLicenseText(const char* oflFile);   // assets/fonts의 OFL 전문(글꼴과 함께 내보낸다)
-std::vector<GenFile> generateCode(const Document& d, const std::string& rev);
-std::vector<GenFile> generateArduino(const Document& d, const std::string& rev);
-std::string sketchName(const Document& d);
-// 아두이노 펌웨어 크기 어림과 도구 > Partition Scheme 추천(ESP32). files는 generateArduino의 결과
-struct FlashPlan {
-    int total = 0, base = 0, images = 0, fonts = 0, builtin = 0;   // 바이트(어림)
-    bool p4 = false;                  // ESP32-P4 보드(플래시 16MB)
-    std::string scheme;               // 고를 Partition Scheme(비면 맞는 것이 없음)
-    int appMax = 0;                   // 그 칸에 들어가는 앱 최대 바이트
-    std::string note;                 // 덧붙일 말
-};
-FlashPlan flashPlan(const Document& d, const std::vector<GenFile>& files);
-bool usesSd(const Document& d);
-const char* boardDriverKo(int d);
-const char* boardTouchKo(int t);
-void boardPresetJC1060(Board& b);
-const char* boardBufKo(int b);
-int boardBufLines(const Document& d);
-int writeFiles(const std::vector<GenFile>& files, const std::wstring& dir, int& kept);   // 쓴 파일 수
-// 이번에 내보내지 않은 옛 파일(.c .h .cpp)을 휴지통으로. 시트·그림 이름이 바뀌면 남아서 컴파일을 깨뜨린다
-int removeStale(const std::vector<GenFile>& files, const std::wstring& dir, std::vector<std::string>* gone = nullptr);
-bool wantsClick(const Widget& w);      // 눌러도 반응이 없는 형식인데 사건을 걸었다
-
-// ───────────────────────── LVGL 호스트 ─────────────────────────
-namespace lvhost {
-void init(int w, int h, int depth);
-void build(const Document& d, int screenIndex, int previewId, int previewState);
-void setMotionTime(int ms);          // 다음 build()만: 움직임을 ms 시점에 멈춘 모습으로 그린다(-1 움직임 없이)
-void manualClock();                  // 입력 재생: 프레임마다 1/60초씩
-void update();                       // 매 프레임: 타이머·애니메이션
-bool takeFrame();                    // 새 픽셀이 있으면 true
-const uint32_t* pixels();            // BGRA
-int  width();
-int  height();
-void setView(float k);               // 매끈하게 보기의 배율(0이면 장치 픽셀 그대로)
-void redraw();
-bool smoothOn();
-const uint32_t* smoothPixels();
-int  smoothWidth();
-int  smoothHeight();
-bool animating();
-const std::map<int, Rect>& coords(); // 위젯 id → 절대 좌표 (0 = 화면)
-Rect contentRect(int id);            // 부모 기준 정렬용 콘텐츠 영역
-// 도면의 첫 시트를 줄인 그림(BGRA). 화면 객체를 새로 만드므로 부른 뒤 build()를 다시 해야 한다
-void thumbnail(const Document& d, int maxW, int maxH, std::vector<uint32_t>& out, int& w, int& h);
-bool baseHas(uint32_t cp);           // LVGL 기본 글꼴(Montserrat)에 있는 글자인가
-int  styleValue(int id, int prop);   // 현재 미리보기 상태에서 실제 적용 값
-
-// 시운전: 도면을 살아 있는 LVGL 화면으로 돌린다
-struct SimEvent {
-    double t = 0;                    // 시운전 시계(초)
-    int screen = 0, widget = 0, code = 0, count = 1;
-    std::string name, cb, go, value;
-    std::string act;                 // 코드 없이 한 동작
-};
-void simStart(const Document& d, int screen);
-bool varValue(const std::string& name, int& out);   // 지금 변수 값(미리보기·시운전)
-std::string objText(int id);                        // 지금 화면의 위젯: 라벨 글자
-int objValue(int id);                               // 지금 화면의 위젯: 값(슬라이더·아크·바·롤러·목록·켬)
-bool objHidden(int id);
-void simStop();
-bool simActive();
-void simShow(int screen);            // 시트를 처음 상태로 띄운다
-int  simScreen();
-void simPointer(int x, int y, bool down);
-void simType(const std::string& utf8);
-enum SimKey { SK_BACK, SK_DEL, SK_ENTER, SK_LEFT, SK_RIGHT, SK_HOME, SK_END };
-void simKey(int k);
-bool simHas(uint32_t cp);            // 장치 글꼴에 담긴 글자인가
-bool simWantsText();                 // 글자를 받을 입력창이 있는가
-void simSpeed(float k);
-double simTime();
-bool simMoving();                    // 애니메이션이나 스크롤이 남았는가
-std::vector<SimEvent>& simLog();
-}
-
-// ───────────────────────── 플랫폼 ─────────────────────────
-void platformUploadCanvas(const uint32_t* bgra, int w, int h, int prescale, int slot = 0);   // 0 화면, 1 비침, 2 표준도 견본, 3 그림 견본, 4 글꼴 견본
-void* platformCanvasTexture(int slot = 0);
-std::wstring platformAssetsDir();
-void platformSetTitle(const std::wstring& t);
-bool platformSaveDialog(std::wstring& path);
-bool platformOpenDialog(std::wstring& path);
-bool platformOpenImage(std::wstring& path);
-bool platformOpenFont(std::wstring& path);
-void platformOpenNotices();            // 라이선스 고지 파일을 연다
-bool platformPickFolder(std::wstring& path, const wchar_t* title);
-void platformRequestClose();
-bool platformAgentConnected();          // 에이전트 파이프에 누가 붙어 있는가
-std::string platformAgentPipe();        // 파이프 이름(\\.\pipe\…), 꺼져 있으면 빈 글
-bool replaceFile(const std::wstring& from, const std::wstring& to);
-std::wstring utf8ToWide(const std::string& s);
-std::string  wideToUtf8(const std::wstring& s);
+bool wantsClick(const Widget& w);      // 눌러도 반응이 없는 형식인데 이벤트를 걸었다

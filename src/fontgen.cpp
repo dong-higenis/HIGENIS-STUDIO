@@ -1,5 +1,6 @@
 // 글꼴 생성: TTF → LVGL fmt_txt 4bpp 글리프
 #include "fontgen.h"
+#include "lvhost.h"
 
 #include <algorithm>
 #include <cmath>

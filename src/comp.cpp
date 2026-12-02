@@ -1,5 +1,5 @@
 // 컴포넌트: 위젯 묶음을 정의로 두고 여러 곳에 넣는다. 한 곳을 고쳐 반영하면 다른 곳이 따라온다(직접 고친 곳은 지킨다)
-#include "app.h"
+#include "model.h"
 
 #include <algorithm>
 #include <functional>

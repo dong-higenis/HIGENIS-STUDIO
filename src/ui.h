@@ -1,7 +1,10 @@
 // UI 공용: 도면 팔레트, 글꼴, 앱 상태, 제도 도구
 #pragma once
 #define IMGUI_DEFINE_MATH_OPERATORS
-#include "app.h"
+#include "model.h"
+#include "history.h"
+#include "lint.h"
+#include "export.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "imgui_stdlib.h"
@@ -176,9 +179,9 @@ bool saveCurrent(bool saveAs);
 void openExportDialog();
 void dropFile(const std::wstring& path, ImVec2 screen);   // 창에 놓은 파일
 void showToast(const std::string& t);
-const Document& viewDoc();
+const Document& viewDoc();      // 미리보기·시뮬레이터가 쓰는 도면(고른 언어로 바꾼 것)
 void compMenuItems(ImVec2 dev);   // 오른쪽 클릭 메뉴: 컴포넌트 만들기·넣기
-void compIcon(ImDrawList* dl, ImVec2 c, float s, ImU32 col);      // 미리보기·시뮬레이터가 쓰는 도면(고른 언어로 바꾼 것)
+void compIcon(ImDrawList* dl, ImVec2 c, float s, ImU32 col);
 std::string* langText(Widget& w, std::string* base);   // 고른 언어로 고칠 글자
 void deleteSelected();
 void duplicateSelected();

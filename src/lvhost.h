@@ -1,0 +1,56 @@
+// Higenis Studio for LVGL — LVGL 호스트: 미리보기와 시뮬레이터
+#pragma once
+#include <map>
+#include "model.h"
+
+namespace lvhost {
+void init(int w, int h, int depth);
+void build(const Document& d, int screenIndex, int previewId, int previewState);
+void setMotionTime(int ms);          // 다음 build()만: 움직임을 ms 시점에 멈춘 모습으로 그린다(-1 움직임 없이)
+void manualClock();                  // 입력 재생: 프레임마다 1/60초씩
+void update();                       // 매 프레임: 타이머·애니메이션
+bool takeFrame();                    // 새 픽셀이 있으면 true
+const uint32_t* pixels();            // BGRA
+int  width();
+int  height();
+void setView(float k);               // 매끈하게 보기의 배율(0이면 장치 픽셀 그대로)
+void redraw();
+bool smoothOn();
+const uint32_t* smoothPixels();
+int  smoothWidth();
+int  smoothHeight();
+bool animating();
+const std::map<int, Rect>& coords(); // 위젯 id → 절대 좌표 (0 = 화면)
+Rect contentRect(int id);            // 부모 기준 정렬용 콘텐츠 영역
+// 도면의 첫 시트를 줄인 그림(BGRA). 화면 객체를 새로 만드므로 부른 뒤 build()를 다시 해야 한다
+void thumbnail(const Document& d, int maxW, int maxH, std::vector<uint32_t>& out, int& w, int& h);
+bool baseHas(uint32_t cp);           // LVGL 기본 글꼴(Montserrat)에 있는 글자인가
+int  styleValue(int id, int prop);   // 현재 미리보기 상태에서 실제 적용 값
+
+// 시운전: 도면을 살아 있는 LVGL 화면으로 돌린다
+struct SimEvent {
+    double t = 0;                    // 시운전 시계(초)
+    int screen = 0, widget = 0, code = 0, count = 1;
+    std::string name, cb, go, value;
+    std::string act;                 // 코드 없이 한 동작
+};
+void simStart(const Document& d, int screen);
+bool varValue(const std::string& name, int& out);   // 지금 변수 값(미리보기·시운전)
+std::string objText(int id);                        // 지금 화면의 위젯: 라벨 글자
+int objValue(int id);                               // 지금 화면의 위젯: 값(슬라이더·아크·바·롤러·목록·켬)
+bool objHidden(int id);
+void simStop();
+bool simActive();
+void simShow(int screen);            // 시트를 처음 상태로 띄운다
+int  simScreen();
+void simPointer(int x, int y, bool down);
+void simType(const std::string& utf8);
+enum SimKey { SK_BACK, SK_DEL, SK_ENTER, SK_LEFT, SK_RIGHT, SK_HOME, SK_END };
+void simKey(int k);
+bool simHas(uint32_t cp);            // 장치 글꼴에 담긴 글자인가
+bool simWantsText();                 // 글자를 받을 입력창이 있는가
+void simSpeed(float k);
+double simTime();
+bool simMoving();                    // 애니메이션이나 스크롤이 남았는가
+std::vector<SimEvent>& simLog();
+}

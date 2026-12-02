@@ -4,6 +4,9 @@
 #include "fontgen.h"
 #include "image.h"
 #include "ui.h"
+#include "docio.h"
+#include "lvhost.h"
+#include "platform.h"
 
 #include <algorithm>
 #include <cmath>

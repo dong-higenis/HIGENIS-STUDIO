@@ -1,7 +1,7 @@
 // 글꼴 고르기: 함께 들어 있는 글꼴과 PC에 설치된 글꼴.
 // 도면에는 쓴 글자의 윤곽만 담으므로 글꼴 파일이 없는 PC에서도 그대로 보인다.
 #pragma once
-#include "app.h"
+#include "model.h"
 #include "fontgen.h"
 #include "fonthint.h"
 

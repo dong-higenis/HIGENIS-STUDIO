@@ -1,5 +1,8 @@
 // 시운전: 도면을 살아 있는 LVGL 화면으로 돌려 실제로 눌러 본다
 #include "ui.h"
+#include "docio.h"
+#include "lvhost.h"
+#include "platform.h"
 
 #include <algorithm>
 #include <cmath>

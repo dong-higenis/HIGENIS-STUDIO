@@ -1,5 +1,7 @@
 // 내보내기: 도면 → LVGL v9 C 코드
-#include "app.h"
+#include "export.h"
+#include "history.h"
+#include "platform.h"
 #include "fontgen.h"
 #include "fontface.h"
 #include "image.h"

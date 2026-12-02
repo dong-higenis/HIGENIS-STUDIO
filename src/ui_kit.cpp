@@ -1,6 +1,9 @@
 // UI 키트: 글꼴, ImGui 스타일, 제도 도구(치수선·개정 구름·도장), 컨트롤
 #include "fontgen.h"
 #include "ui.h"
+#include "docio.h"
+#include "lvhost.h"
+#include "platform.h"
 
 #include <cmath>
 #include <cstdio>

@@ -908,3 +908,23 @@ bool comboField(const char* id, const char* preview, float width) {
     }
     return open;
 }
+
+// ───────────────────────── 패널 도우미 ─────────────────────────
+void gap(float h) { ImGui::Dummy(ImVec2(1, px(h))); }
+
+// 보조 설명 글(줄바꿈)
+void noteText(const char* t) {
+    pushFont(F.ui, 14);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col::ink2));
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextUnformatted(t);
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+}
+
+// 입력 칸의 결과: 1 편집 중(아직 개정 아님), 2 확정(개정으로 남긴다)
+void handleField(int r, const std::string& note) {
+    if (r == 1) { g.needsBuild = true; g.live = true; g.liveNote = note; g.liveSel = g.sel; }
+    if (r == 2) commit(note);
+}

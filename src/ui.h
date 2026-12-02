@@ -185,6 +185,21 @@ void compIcon(ImDrawList* dl, ImVec2 c, float s, ImU32 col);
 std::string* langText(Widget& w, std::string* base);   // 고른 언어로 고칠 글자
 void deleteSelected();
 void duplicateSelected();
+void syncPreview();              // 매 프레임: 도면 텍스처를 지금 도면·보기와 맞춘다
+std::string identOrWarn(const std::string& in);   // C 이름으로 다듬는다. 쓸 수 없으면 알리고 빈 문자열
+void resetTo(const Document& d, const std::wstring& path, const char* note);   // 도면을 통째로 바꾸고 히스토리를 새로
+void doAction(int a);            // requestAction의 동작을 확인 없이
+struct Standard;
+const std::vector<Standard>& standards();
+void regenerateExport();         // 내보낼 파일을 다시 만든다(g.genMode)
+void drawExportDialog(ImGuiViewport* vp);
+// 그림·배경 (editor.cpp)
+void sizeToImage(Widget& w, const ImageAsset& a, double maxFrac);
+void importImage(Widget& w);     // 파일을 골라 그림 위젯에 넣는다
+int  backdropWidget(const Screen& s);   // 시트 배경 그림 위젯(없으면 0)
+void applyBackdrop(int k);
+void removeBackdrop();
+void backdropSwatch(ImDrawList* dl, int k, ImVec2 a, ImVec2 b);
 // 여러 위젯 선택 (ui_select.cpp)
 std::vector<int> selection();          // sel이 앞, 이어서 함께 고른 위젯
 std::vector<int> selectionRoots();     // 조상이 함께 골리지 않은 것만, 부품표 순서
@@ -244,6 +259,9 @@ int   fieldMultiline(const char* id, std::string* s, float width, float height);
 bool  comboField(const char* id, const char* preview, float width);
 void  endComboField();   // comboField가 열렸을 때 EndCombo 대신
 void  tooltip(const char* text, const char* shortcut = nullptr);
+void  gap(float h);                      // 세로 빈칸
+void  noteText(const char* t);           // 보조 설명 글(줄바꿈)
+void  handleField(int r, const std::string& note);   // 입력 칸 결과 r: 1 편집 중, 2 확정
 void  styleImGui();
 
 // ── 화면 영역 ──

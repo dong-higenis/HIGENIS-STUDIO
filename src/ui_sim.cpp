@@ -13,8 +13,6 @@ size_t g_seen = 0;       // 기록에 새 줄이 생겼는지
 double g_newT = -10;
 int g_seenCount = 0;
 
-void gap(float h) { ImGui::Dummy(ImVec2(1, px(h))); }
-
 void jump(int i) {
     lvhost::simShow(i);
     g.simBusy = g.now + 1.0;

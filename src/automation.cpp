@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <sstream>
 #include <unordered_map>
 
 namespace {
@@ -224,6 +225,77 @@ void styleCmd(Arg c, Arg a) {
     }
 }
 
+// 이름이나 번호 하나를 고른다. 빈 칸·"-"는 그대로 두고 true, 알 수 없으면 false
+static bool pickIndex(const std::string& s, int count, const char* (*key)(int), int& out) {
+    if (s.empty() || s == "-") return true;
+    for (int i = 0; i < count; i++) if (s == key(i)) { out = i; return true; }
+    char* e = nullptr;
+    const long v = strtol(s.c_str(), &e, 10);
+    if (*e || v < 0 || v >= count) return false;
+    out = (int)v;
+    return true;
+}
+static bool pickNumber(const std::string& s, int& out) {
+    if (s.empty() || s == "-") return true;
+    char* e = nullptr;
+    const long v = strtol(s.c_str(), &e, 10);
+    if (*e) return false;
+    out = (int)v;
+    return true;
+}
+static const char* motionKey(int k) { return motionInfo(k).key; }
+static const char* dirKey(int d) { static const char* k[4] = {"left", "right", "up", "down"}; return k[d & 3]; }
+
+// 움직임 더하기: addmotion 위젯 종류 [지연ms 길이ms 가속 방향 정도 되풀이]
+//   빈 칸·"-"는 속성 패널과 같은 기본값. 가속 linear·out·in_out·overshoot·bounce, 방향 left·right·up·down, 되풀이 0·1
+void addMotionCmd(Arg c, Arg a) {
+    std::istringstream in(a);
+    std::string n, k, f[6];
+    in >> n >> k;
+    for (auto& s : f) in >> s;
+    Widget* w = nullptr;
+    for (auto& o : curScreen().widgets) if (o.name == n) w = &o;
+    if (!w) { g_cmdErr = "no widget " + n; return; }
+    int kind = -1;
+    if (!pickIndex(k, MO_COUNT, motionKey, kind) || kind < 0) {
+        g_cmdErr = "unknown motion '" + k + "' (fade_in slide_in grow wipe type fade_out slide_out shrink pulse blink spin)";
+        return;
+    }
+    if (!motionApplies(kind, w->type)) { g_cmdErr = std::string(motionInfo(kind).key) + " is only for labels"; return; }
+    Motion m = defaultMotion(kind);
+    int rep = m.repeat ? 1 : 0;
+    if (!pickNumber(f[0], m.delay) || !pickNumber(f[1], m.dur)) { g_cmdErr = "delay and length are ms numbers"; return; }
+    if (!pickIndex(f[2], ME_COUNT, motionEaseKey, m.ease)) { g_cmdErr = "unknown ease '" + f[2] + "' (linear out in_out overshoot bounce)"; return; }
+    if (!pickIndex(f[3], 4, dirKey, m.dir)) { g_cmdErr = "unknown direction '" + f[3] + "' (left right up down)"; return; }
+    if (!pickNumber(f[4], m.amount) || !pickNumber(f[5], rep)) { g_cmdErr = "amount and repeat are numbers"; return; }
+    const MotionInfo& mi = motionInfo(kind);
+    m.delay = std::max(0, m.delay);
+    m.dur = std::clamp(m.dur, 1, 60000);
+    if (mi.amountKo) m.amount = std::clamp(m.amount, mi.amountMin, mi.amountMax);
+    m.repeat = rep != 0;
+    w->motions.push_back(m);
+    commit(w->name + " 움직임 " + mi.ko);
+}
+
+// 움직임 지우기: delmotion 위젯 번호(1부터, 패널의 순서)|all
+void delMotionCmd(Arg c, Arg a) {
+    char n[64] = "", which[16] = "";
+    sscanf(a.c_str(), "%63s %15s", n, which);
+    Widget* w = nullptr;
+    for (auto& o : curScreen().widgets) if (o.name == n) w = &o;
+    if (!w) { g_cmdErr = std::string("no widget ") + n; return; }
+    if (!strcmp(which, "all")) {
+        if (w->motions.empty()) return;
+        w->motions.clear();
+        commit(w->name + " 움직임 모두 삭제");
+        return;
+    }
+    const int i = atoi(which);
+    if (i < 1 || i > (int)w->motions.size()) { g_cmdErr = "delmotion " + w->name + " 1-" + std::to_string(w->motions.size()) + " or all"; return; }
+    w->motions.erase(w->motions.begin() + (i - 1));
+    commit(w->name + " 움직임 삭제");
+}
+
 // 명령 한 줄 실행(재생·에이전트 공용). 모르는 명령이면 false
 bool runCommand(const std::string& c, const std::string& a) {
     static const std::unordered_map<std::string, Command> kCommands = {
@@ -288,6 +360,8 @@ bool runCommand(const std::string& c, const std::string& a) {
             for (auto& w : curScreen().widgets) if (w.name == n && !w.events.empty())
                 for (int i = 0; i < TR_COUNT; i++) if (!strcmp(k, transKey(i))) { w.events[0].anim = i; w.events[0].animMs = ms; commit("전환"); }
         }},
+        {"addmotion", addMotionCmd},
+        {"delmotion", delMotionCmd},
         {"align", [](Arg c, Arg a) { alignSelection(atoi(a.c_str())); }},   // 정렬·간격·크기 맞추기(AlignOp 번호)
         {"add", [](Arg c, Arg a) {   // add 형식키 이름 부모(-: 시트) x y w h
             char tk[32] = "", n[64] = "", pn[64] = ""; int x = 0, y = 0, ww = 100, hh = 40;
@@ -453,6 +527,9 @@ const char* kAgentHelp =
     "  형식: container label button switch checkbox slider bar arc dropdown roller textarea led spinner image modal tabview keyboard qrcode scale chart\n"
     "  setst 위젯 속성 값(bg_color bg_opa radius text_color bg_grad_color bg_grad_dir …) · setx 위젯 키 값\n"
     "  addevent 위젯 사건 동작 대상 값 · addvar 이름 처음 최소 최대 · bind 위젯 변수 · addcolor 이름 RRGGBB\n"
+    "  addmotion 위젯 종류 [지연ms 길이ms 가속 방향 정도 되풀이] (빈 칸·- 기본값) · delmotion 위젯 번호|all\n"
+    "    종류 fade_in slide_in grow wipe type fade_out slide_out shrink pulse blink spin\n"
+    "    가속 linear out in_out overshoot bounce · 방향 left right up down · 되풀이 0 1\n"
     "  select 위젯 · screen 번호 · addstandard 번호 · undo · redo · save 경로\n"
     "화면: shot 경로.png (지금 창을 그림으로) · wait 프레임 · move/dev/down/up/keydown/keyup/text (입력 흉내)";
 
@@ -518,7 +595,7 @@ std::string agentLine(const std::string& ln, bool& yieldFrame) {
     static const char* inputs[] = {"move", "dev", "down", "up", "wheel", "keydown", "keyup", "text", "click"};
     for (const char* k : inputs) if (c == k) yieldFrame = true;
     // 첫 낱말이 위젯 이름인 명령은 없는 이름을 알려 준다
-    static const char* byWidget[] = {"settext", "setst", "setx", "select", "bind", "addevent", "setanim", "setgo", "setface", "link", "pushstyle", "revertstyle", "newstyle", "mkcomp", "pushcomp", "revertcomp", "unlinkcomp", "settr"};
+    static const char* byWidget[] = {"settext", "setst", "setx", "select", "bind", "addevent", "setanim", "setgo", "setface", "link", "pushstyle", "revertstyle", "newstyle", "mkcomp", "pushcomp", "revertcomp", "unlinkcomp", "settr", "addmotion", "delmotion"};
     for (const char* k : byWidget)
         if (c == k) {
             const std::string n = a.substr(0, a.find(' '));

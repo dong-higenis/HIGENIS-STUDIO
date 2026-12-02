@@ -6,6 +6,18 @@ expect next home/2000
 expect motions:lbl_hello 2
 expect motions:box 3
 expect errors 0
+addmotion lbl_hello pulse 2000 - - - 10 1
+addmotion lbl_hello slide_in 0 400 overshoot left 30
+addmotion lbl_hello nope
+addmotion lbl_hello fade_in 0 400 sideways
+wait 2
+expect motions:lbl_hello 4
+delmotion lbl_hello 4
+delmotion lbl_hello 3
+delmotion lbl_hello 9
+wait 2
+expect motions:lbl_hello 2
+expect motions:box 3
 motiont 300
 wait 5
 expect sheet intro

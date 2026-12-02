@@ -262,7 +262,8 @@ Get-Content 명령.txt | .\build\HigenisCli.exe
 PowerShell 5.1에서 한글 명령을 파이프(`|`)로 넘길 때는 먼저 `$OutputEncoding = [Text.UTF8Encoding]::new()`를 실행하세요. 낱말로 넘기는 명령은 그대로 됩니다.
 
 - **읽기**: `get 키[:위젯]`, `list`(지금 시트의 위젯), `sheets`, `doc`(도면 전체 글), `help`.
-- **고치기**: `add`, `set 위젯 항목 값`, `del`, `setst`(스타일), `addevent`, `bind`, `select`, `screen`, `undo`, `redo`, `save` 등 자체 점검 재생과 같은 명령입니다. `help`가 목록을 보여 줍니다.
+- **고치기**: `add`, `set 위젯 항목 값`, `del`, `setst`(스타일), `addevent`, `bind`, `addmotion`, `delmotion`, `select`, `screen`, `undo`, `redo`, `save` 등 자체 점검 재생과 같은 명령입니다. `help`가 목록을 보여 줍니다.
+- **움직임**: `addmotion 위젯 종류 [지연ms 길이ms 가속 방향 정도 되풀이]`. 빈 칸이나 `-`는 속성 패널의 기본값입니다. 예: `addmotion card grow 250 700 overshoot - 92`, `addmotion led_now pulse 2500 900 in_out - 35 1`. `delmotion 위젯 번호`(패널 순서, 1부터)나 `delmotion 위젯 all`로 지웁니다.
 - **화면 보기**: `shot 경로.png`는 지금 창을 그림으로 저장한 뒤 답합니다.
 - 답은 결과 줄과 `ok`/`error …` 한 줄입니다. `HigenisCli`는 오류면 끝 코드 1, 프로그램이 열려 있지 않으면 2를 돌려줍니다.
 - 저장하지 않은 변경이 있으면 도면을 통째로 바꾸는 `load`는 거절합니다. 파이프는 이 PC에서 같은 사용자(와 관리자)만 쓸 수 있고 원격 연결은 거부합니다.

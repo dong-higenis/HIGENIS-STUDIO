@@ -97,8 +97,8 @@ struct Extra {
     int flexMain = 0, flexCross = 0;  // 주축: 처음 가운데 끝 사이 고르게 둘레 / 교차축: 처음 가운데 끝
     int flexGap = 8;                  // 위젯 사이 간격
     int grow = 0;                     // 배치 안에서 남는 자리를 나눠 갖는 몫
-    int tabPos = 0;                   // 탭 뷰: 탭 막대 0 위, 1 아래, 2 왼쪽, 3 오른쪽, 4 없음(밀어서 넘기기)
-    int tabSize = 40;                 // 탭 뷰: 탭 막대 두께
+    int tabPos = 0;                   // 탭 뷰: 탭 바 위치 0 위, 1 아래, 2 왼쪽, 3 오른쪽, 4 없음(밀어서 넘기기)
+    int tabSize = 40;                 // 탭 뷰: 탭 바 두께(위·아래면 높이, 왼쪽·오른쪽이면 너비)
     ImageFx img;
 };
 struct ExtraField { const char* key; int& (*get)(Extra&); int minv, maxv; };
@@ -279,6 +279,7 @@ std::string bindFormat(const Widget& w);   // 라벨: 값을 넣을 틀("%d" 하
 int  sheetMotionEnd(const Screen& s);   // 시트의 움직임이 모두 끝나는 때(ms)
 int  screenByName(const Document& d, const std::string& name);
 void moveZ(Screen& s, int id, int dir);                    // -2 맨 뒤, -1 뒤로, +1 앞으로, +2 맨 앞
+bool moveSiblingTo(Screen& s, int id, int pos);             // 형제 사이에서 pos번째로 옮긴다(하위 트리째). 바뀌면 true
 void resolveFont(const Screen& s, const Widget& w, int state, int& size, int& face);   // 실제로 쓰일 글꼴(지정이 없으면 물려받은 것)
 const char* alignLv(int a);
 const char* alignKo(int a);

@@ -1,0 +1,88 @@
+# 탭 목록 끌어서 순서 바꾸기, 탭 페이지 이전·다음, 도면 위 글자 고치기, 부품표 숨기기·잠금
+wait 5
+standard 0
+wait 8
+add tabview tv_main - 300 140 170 120
+wait 4
+select tv_main
+wait 6
+expect index:tab_1 17
+# Tab 1 행을 Tab 3 아래로 끈다
+move 1260 467
+wait 3
+down 0
+wait 2
+move 1260 480
+wait 2
+move 1260 515
+wait 2
+move 1260 524
+wait 3
+up 0
+wait 4
+expect index:tab_1 19
+expect index:tab_2 17
+expect note 탭 Tab 1 순서 변경
+# 탭 페이지 설정: 다음 ›
+select tab_2
+wait 5
+move 1418 277
+wait 3
+down 0
+up 0
+wait 4
+expect sel tab_3
+
+# 라벨을 두 번 누르면 그 자리에서 고친다. Esc는 취소
+dev 42 27
+wait 2
+down 0
+up 0
+wait 2
+down 0
+up 0
+wait 5
+text 취소
+wait 2
+keydown escape
+keyup escape
+wait 4
+expect text:lbl_room 거실
+dev 42 27
+wait 2
+down 0
+up 0
+wait 2
+down 0
+up 0
+wait 5
+text 안방
+wait 2
+keydown enter
+keyup enter
+wait 4
+expect text:lbl_room 안방
+expect note lbl_room 글자
+
+# 부품표: 행에 올리면 나오는 숨기기·잠금이 한 번에 눌린다
+move 100 552
+wait 3
+move 222 552
+wait 3
+down 0
+wait 2
+up 0
+wait 4
+expect hidden:lbl_room 1
+down 0
+wait 2
+up 0
+wait 4
+expect hidden:lbl_room 0
+move 180 552
+wait 3
+down 0
+wait 2
+up 0
+wait 4
+expect locked:lbl_room 1

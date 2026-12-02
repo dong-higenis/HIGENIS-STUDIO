@@ -545,7 +545,19 @@ void moveZ(Screen& s, int id, int dir) {
     if (dir == 1) target = std::min((int)sib.size() - 1, pos + 1);
     if (dir == -2) target = 0;
     if (dir == 2) target = (int)sib.size() - 1;
-    if (target == pos) return;
+    moveSiblingTo(s, id, target);
+}
+
+bool moveSiblingTo(Screen& s, int id, int target) {
+    int i = widgetIndex(s, id);
+    if (i < 0) return false;
+    int p = s.widgets[i].parent;
+    std::vector<int> sib;  // 같은 부모의 형제 시작 인덱스
+    for (int k = 0; k < (int)s.widgets.size(); k++)
+        if (s.widgets[k].parent == p) sib.push_back(k);
+    int pos = (int)(std::find(sib.begin(), sib.end(), i) - sib.begin());
+    target = std::clamp(target, 0, (int)sib.size() - 1);
+    if (target == pos) return false;
     // 하위 트리 묶음 단위로 재배열
     std::vector<std::vector<Widget>> blocks;
     for (int k : sib) blocks.emplace_back(s.widgets.begin() + k, s.widgets.begin() + subtreeEnd(s, k));
@@ -559,6 +571,7 @@ void moveZ(Screen& s, int id, int dir) {
     // 형제 사이에 끼어 있던 다른 항목은 없음(전위 순서) → 그대로 교체
     s.widgets.erase(s.widgets.begin() + start, s.widgets.begin() + end);
     s.widgets.insert(s.widgets.begin() + start, flat.begin(), flat.end());
+    return true;
 }
 
 // ───────────────────────── 데모 도면 ─────────────────────────

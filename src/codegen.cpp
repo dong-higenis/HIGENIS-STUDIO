@@ -528,7 +528,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
             else c += "    " + v + " = " + ti.creator + "(" + var(w.parent) + ");\n";
             switch (w.type) {
             case WType::Tabview:
-                if (w.x2.tabPos >= 4) c += "    lv_obj_add_flag(lv_tabview_get_tab_bar(" + v + "), LV_OBJ_FLAG_HIDDEN); /* 탭 막대 없이 밀어서 넘기기 */\n";
+                if (w.x2.tabPos >= 4) c += "    lv_obj_add_flag(lv_tabview_get_tab_bar(" + v + "), LV_OBJ_FLAG_HIDDEN); /* 탭 바 없이 밀어서 넘기기 */\n";
                 else {
                     static const char* pos[] = {"TOP", "BOTTOM", "LEFT", "RIGHT"};
                     if (w.x2.tabPos) c += std::string("    lv_tabview_set_tab_bar_position(") + v + ", LV_DIR_" + pos[std::clamp(w.x2.tabPos, 0, 3)] + ");\n";
@@ -733,7 +733,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
         {
             std::string tc;
             for (auto& w : s.widgets) {
-                if (w.type == WType::Tabview && w.value > 0) tc += "    lv_tabview_set_active(" + var(w.id) + ", " + std::to_string(w.value) + ", LV_ANIM_OFF); /* 처음 탭 */\n";
+                if (w.type == WType::Tabview && w.value > 0) tc += "    lv_tabview_set_active(" + var(w.id) + ", " + std::to_string(w.value) + ", LV_ANIM_OFF); /* 처음 열릴 탭 */\n";
                 if (w.type == WType::Modal) tc += "    lv_obj_move_foreground(" + var(w.id) + "); /* 모달은 늘 맨 위 */\n";
             }
             if (!tc.empty()) c += "\n" + tc;

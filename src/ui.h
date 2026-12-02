@@ -80,6 +80,9 @@ struct App {
     // 화면 상태
     bool needsBuild = true;
     int focusName = 0;
+    int inlineEdit = 0;          // 도면 위에서 바로 글자를 고치는 위젯
+    bool inlineFocus = false;
+    std::string inlineBuf;
     int renameId = 0;
     std::string renameBuf;
     bool openExport = false, openLint = false, openRevs = false, openStd = false;

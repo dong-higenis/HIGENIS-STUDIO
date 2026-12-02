@@ -752,19 +752,24 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         rx -= s + px(2);
     }
     rx -= px(12);
-    // REV 칸: 지금 개정. 누르면 이력 전체
+    // 히스토리: 글자로 이름을 밝히고 지금 개정(REV)을 옆 칸에. 누르면 전체 목록
     {
         std::string rv = "REV " + g.hist.label(g.hist.cur);
-        float w = textW(F.mono, 12, rv.c_str()) + px(16), h = px(22);
+        const float lw = textW(F.ui, 14, "히스토리"), vw = textW(F.mono, 12, rv.c_str());
+        float w = lw + vw + px(30), h = px(24);
         ImVec2 a = ImFloor(ImVec2(rx - w, cy - h * 0.5f));
         ImGui::SetCursorScreenPos(a);
         if (ImGui::InvisibleButton("##revbox", ImVec2(w, h))) g.openRevs = true;
         bool hv = ImGui::IsItemHovered();
         if (hv) { dl->AddRectFilled(a, a + ImVec2(w, h), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
         float fresh = 1.f - (float)ImClamp((g.now - g.revAnimT) / 0.8, 0.0, 1.0);
-        dl->AddRect(a, a + ImVec2(w, h), fresh > 0 ? col::red : col::ink);
-        textAt(dl, F.mono, 12, a + ImVec2(px(8), px(4)), fresh > 0 ? col::red : col::ink, rv.c_str());
-        tooltip("히스토리 전체 보기");
+        const ImU32 c = fresh > 0 ? col::red : col::ink;
+        dl->AddRect(a, a + ImVec2(w, h), c);
+        textAt(dl, F.ui, 14, a + ImVec2(px(8), px(3)), hv ? col::ink : col::ink2, "히스토리");
+        const float sx = a.x + lw + px(15);
+        dl->AddLine(ImVec2(sx, a.y + px(5)), ImVec2(sx, a.y + h - px(5)), col::hair2);
+        textAt(dl, F.mono, 12, ImVec2(sx + px(7), a.y + px(5)), c, rv.c_str());
+        tooltip("실행 취소 기록 전체 보기 · 눌러서 그 시점으로");
         rx = a.x - px(16);
     }
     drawScaleBox(rx, cy);
@@ -965,12 +970,19 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
             bool on = isSelected(w.id);
             ImGui::SetNextItemAllowOverlap();
             ImGui::InvisibleButton("##row", ImVec2(RW, rowH));
-            bool hv = ImGui::IsItemHovered();
+            // 행 위 숨기기·잠금 버튼에 마우스가 있어도 행은 계속 '올라와 있음'이어야 버튼이 사라졌다 나타나지 않는다
+            const bool rowHv = ImGui::IsItemHovered();
+            bool hv = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem);
+            {   // 숨기기·잠금을 누르고 있는 동안에도(그 버튼이 활성) 버튼을 계속 그린다
+                const ImGuiID act = ImGui::GetActiveID();
+                if (!hv && act && (act == ImGui::GetID("##hide") || act == ImGui::GetID("##lock")))
+                    hv = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+            }
             if (ImGui::IsItemClicked()) {
                 if (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyShift) toggleSelected(w.id);
                 else setSelection({w.id});
             }
-            if (hv && ImGui::IsMouseDoubleClicked(0)) { g.renameId = w.id; g.renameBuf = w.name; }
+            if (rowHv && ImGui::IsMouseDoubleClicked(0)) { g.renameId = w.id; g.renameBuf = w.name; }
             if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
                 ImGui::SetDragDropPayload("BOM", &w.id, sizeof(int));
                 ImGui::EndDragDropSource();
@@ -1034,7 +1046,7 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
                 }
             } else {
                 ImU32 nc = on ? col::red : w.hidden ? col::ink3 : col::ink;
-                std::string nm = ellipsize(F.ui, 15, w.name, RW - (nx - rp.x) - px(58));
+                std::string nm = ellipsize(F.ui, 15, w.name, RW - (nx - rp.x) - (hv ? px(86) : px(58)));
                 textAt(bl, on ? F.med : F.ui, 15, ImVec2(nx, rp.y + px(4)), nc, nm.c_str());
                 if (w.hidden) {
                     float tw = textW(F.ui, 15, nm.c_str());
@@ -2575,35 +2587,36 @@ static void drawWidgetProps(Widget& w) {
             break;
         case WType::Tabview: {
             static const char* poss[] = {"위", "아래", "왼쪽", "오른쪽", "없음 · 밀어서 넘기기"};
-            fieldLabel("탭 막대", w.x2.tabPos != 0);
+            fieldLabel("탭 바 위치", w.x2.tabPos != 0);
+            tooltip("탭 이름 버튼이 늘어선 줄(Tab bar)의 자리");
             pushFont(F.ui, 15);
             if (comboField("##tpos", poss[std::clamp(w.x2.tabPos, 0, 4)], ImGui::GetContentRegionAvail().x)) {
                 for (int i = 0; i < 5; i++)
-                    if (ImGui::Selectable(poss[i], i == w.x2.tabPos) && i != w.x2.tabPos) { w.x2.tabPos = i; commit(w.name + " 탭 막대 " + poss[i]); }
+                    if (ImGui::Selectable(poss[i], i == w.x2.tabPos) && i != w.x2.tabPos) { w.x2.tabPos = i; commit(w.name + " 탭 바 " + poss[i]); }
                 endComboField();
             }
             ImGui::PopFont();
-            if (w.x2.tabPos < 4) numRow("막대 두께", &w.x2.tabSize, 16, 200);
+            if (w.x2.tabPos < 4) numRow(w.x2.tabPos < 2 ? "탭 바 높이" : "탭 바 너비", &w.x2.tabSize, 16, 200);
             std::vector<int> pages;
             for (const Widget& c : s.widgets) if (c.parent == w.id && c.type == WType::TabPage) pages.push_back(c.id);
             if (!pages.empty()) {
-                fieldLabel("처음 탭", w.value != 0);
+                fieldLabel("처음 열릴 탭", w.value != 0);
                 pushFont(F.ui, 15);
                 const Widget* cur = findWidget(s, pages[std::clamp(w.value, 0, (int)pages.size() - 1)]);
                 if (comboField("##tfirst", cur ? cur->text.c_str() : "", ImGui::GetContentRegionAvail().x)) {
                     for (int k = 0; k < (int)pages.size(); k++) {
                         const Widget* pg = findWidget(s, pages[k]);
                         snprintf(b, sizeof b, "%02d  %s", k + 1, pg ? pg->text.c_str() : "");
-                        if (ImGui::Selectable(b, k == w.value) && k != w.value) { w.value = k; commit(w.name + " 처음 탭 " + std::to_string(k + 1)); }
+                        if (ImGui::Selectable(b, k == w.value) && k != w.value) { w.value = k; commit(w.name + " 처음 열릴 탭 " + std::to_string(k + 1)); }
                     }
                     endComboField();
                 }
                 ImGui::PopFont();
             }
             gap(6);
-            // 탭 목록: 누르면 그 탭을 골라 도면에 펼친다
+            // 탭 목록: 누르면 그 탭을 골라 도면에 펼치고, 끌어서 순서를 바꾼다
             const int shown = shownTab(s, w, g.sel);
-            int remove = 0, pick = 0;
+            int remove = 0, pick = 0, dragId = 0, dropAt = -1;
             for (int k = 0; k < (int)pages.size(); k++) {
                 const Widget* pg = findWidget(s, pages[k]);
                 if (!pg) continue;
@@ -2612,11 +2625,35 @@ static void drawWidgetProps(Widget& w) {
                 const float rh = px(26);
                 ImGui::SetNextItemAllowOverlap();
                 if (ImGui::InvisibleButton("##page", ImVec2(W, rh))) pick = pg->id;
-                const bool hv = ImGui::IsItemHovered();
-                if (hv) dl->AddRectFilled(rp, rp + ImVec2(W, rh), col::hover);
+                const bool hv = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem);
+                if (pages.size() > 1 && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
+                    ImGui::SetDragDropPayload("TABPG", &pg->id, sizeof(int));
+                    ImGui::EndDragDropSource();
+                }
+                const bool dragging = ImGui::IsDragDropActive() && ImGui::GetDragDropPayload() &&
+                                      ImGui::GetDragDropPayload()->IsDataType("TABPG");
+                if (dragging && *(const int*)ImGui::GetDragDropPayload()->Data == pg->id)
+                    dl->AddRectFilled(rp, rp + ImVec2(W, rh), alpha(col::blue, 0.18f));
+                if (ImGui::BeginDragDropTarget()) {
+                    const bool below = ImGui::GetIO().MousePos.y > rp.y + rh * 0.5f;
+                    const float ly = below ? rp.y + rh - 1 : rp.y;
+                    dl->AddLine(ImVec2(rp.x + px(24), ly), ImVec2(rp.x + W, ly), col::red, 2.f);
+                    if (const ImGuiPayload* pl = ImGui::AcceptDragDropPayload("TABPG", ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
+                        dragId = *(const int*)pl->Data;
+                        dropAt = k + (below ? 1 : 0);
+                    }
+                    ImGui::EndDragDropTarget();
+                }
+                if (hv && !dragging) dl->AddRectFilled(rp, rp + ImVec2(W, rh), col::hover);
                 snprintf(b, sizeof b, "%02d", k + 1);
                 textAt(dl, F.mono, 11, rp + ImVec2(px(2), px(7)), k == shown ? col::red : col::ink3, b);
                 textAt(dl, k == shown ? F.med : F.ui, 15, rp + ImVec2(px(28), px(4)), col::ink, ellipsize(F.ui, 15, pg->text, W - px(80)).c_str());
+                if (hv && pages.size() > 1) {   // 손잡이: 끌어서 순서 바꾸기
+                    const ImVec2 gc = rp + ImVec2(W - px(40), rh * 0.5f);
+                    for (int gy = -1; gy <= 1; gy++)
+                        for (int gx = 0; gx < 2; gx++) dl->AddCircleFilled(gc + ImVec2(gx * px(4), gy * px(4)), px(1.2f), col::ink3);
+                    if (ImGui::GetIO().MousePos.x > gc.x - px(10) && ImGui::GetIO().MousePos.x < gc.x + px(14)) tooltip("끌어서 순서 바꾸기");
+                }
                 hline(dl, rp.x, rp.x + W, rp.y + rh - 1, col::hair);
                 if (pages.size() > 1) {
                     ImGui::SetCursorScreenPos(rp + ImVec2(W - px(22), px(2)));
@@ -2648,20 +2685,40 @@ static void drawWidgetProps(Widget& w) {
                 commit("탭 " + nm + " 삭제");
                 return;   // w가 가리키던 자리가 바뀌었다
             }
+            if (dragId && dropAt >= 0) {
+                // 놓은 자리(빼기 전 기준)를 뺀 뒤의 자리로 바꾼다
+                const int from = (int)(std::find(pages.begin(), pages.end(), dragId) - pages.begin());
+                const int to = dropAt > from ? dropAt - 1 : dropAt;
+                const Widget* dw = findWidget(s, dragId);
+                const std::string nm = dw ? dw->text : "";
+                if (from < (int)pages.size() && moveSiblingTo(s, dragId, to)) { commit("탭 " + nm + " 순서 변경"); return; }
+            }
             if (pick) { selectWidget(pick); return; }
             break;
         }
-        case WType::TabPage:
+        case WType::TabPage: {
             textRow("이름", langText(w, &w.text), "탭 이름", true);
-            fieldLabel("순서");
-            {
-                const std::string nm = w.name;
-                const int id = w.id;
-                if (textLink("← 앞으로")) { moveZ(s, id, -1); commit(nm + " 탭 순서"); return; }
-                ImGui::SameLine(0, px(16));
-                if (textLink("뒤로 →")) { moveZ(s, id, +1); commit(nm + " 탭 순서"); return; }
-            }
+            // 같은 탭 뷰의 다른 탭으로 넘겨 보기. 순서는 탭 뷰의 목록에서 끌어서 바꾼다
+            std::vector<int> pages;
+            for (const Widget& c : s.widgets) if (c.parent == w.parent && c.type == WType::TabPage) pages.push_back(c.id);
+            const int at = (int)(std::find(pages.begin(), pages.end(), w.id) - pages.begin());
+            const int tv = w.parent;
+            fieldLabel("탭");
+            int go = 0;
+            if (textLink("‹ 이전", at > 0 ? col::ink : col::hair2) && at > 0) go = pages[at - 1];
+            ImGui::SameLine(0, px(14));
+            snprintf(b, sizeof b, "%d / %d", at + 1, (int)pages.size());
+            pushFont(F.mono, 13);
+            ImGui::TextUnformatted(b);
+            ImGui::PopFont();
+            ImGui::SameLine(0, px(14));
+            if (textLink("다음 ›", at + 1 < (int)pages.size() ? col::ink : col::hair2) && at + 1 < (int)pages.size()) go = pages[at + 1];
+            ImGui::SameLine(0, px(18));
+            if (textLink("탭 뷰")) go = tv;
+            tooltip("탭 목록 보기 · 끌어서 순서 바꾸기");
+            if (go) { selectWidget(go); return; }
             break;
+        }
         default: noteText("이 형식은 고유 속성이 없습니다."); break;
         }
         if (g.lang > 0 && trSource(w)) {
@@ -3384,9 +3441,9 @@ static bool drawBoard() {
         if (toggleField((std::string("##f") + label).c_str(), &on)) { *v = on ? 1 : 0; done(label); }
     };
 
-    // 알려진 보드는 한 번에 채운다
+    // 고른 보드의 핀·해상도를 한 번에 채운다
     fieldLabel("보드");
-    if (comboField("##preset", "알려진 보드로 채우기…", W - px(96))) {
+    if (comboField("##preset", "Select a Board…", W - px(96))) {
         if (ImGui::Selectable("CYD  ·  ESP32-2432S028 (2.8인치 320×240)")) {
             const int keepBuf = bd.buf, keepDbl = bd.dbl, keepPer = bd.period;
             bd = Board();

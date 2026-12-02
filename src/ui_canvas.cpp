@@ -472,6 +472,63 @@ void setScale(int idx, ImVec2 anchor) {
 }
 
 // ───────────────────────── 캔버스 ─────────────────────────
+// ── 도면 위에서 바로 글자 고치기(라벨·버튼·체크박스) ──
+static bool inlineEditable(const Widget& w) {
+    return w.type == WType::Label || w.type == WType::Button || w.type == WType::Checkbox;
+}
+
+// 고치는 칸의 화면 자리. 고칠 것이 없거나 위젯이 사라졌으면 끝낸다
+static bool inlineEditRect(ImVec2& a, ImVec2& b) {
+    if (!g.inlineEdit) return false;
+    const Widget* w = findWidget(curScreen(), g.inlineEdit);
+    const Rect* r = rectOf(g.inlineEdit);
+    if (!w || !r || g.sim || g.sel != g.inlineEdit) { g.inlineEdit = 0; return false; }
+    scrRect(*r, a, b);
+    b.x = std::max(b.x, a.x + px(120));
+    b.y = std::max(b.y, a.y + px(30));
+    return true;
+}
+
+static void drawInlineEdit(ImDrawList* dl) {
+    ImVec2 a, b;
+    if (!inlineEditRect(a, b)) return;
+    Screen& s = curScreen();
+    Widget* w = findWidget(s, g.inlineEdit);
+    int fs, ff;
+    resolveFont(s, *w, ST_DEFAULT, fs, ff);
+    const float size = std::clamp(fs * Z / g.S, 11.f, 72.f);
+    dl->AddRectFilled(a - ImVec2(px(2), px(2)), b + ImVec2(px(2), px(2)), IM_COL32(255, 255, 255, 240));
+    dl->AddRect(a - ImVec2(px(2), px(2)), b + ImVec2(px(2), px(2)), col::red, 0, 1.5f);
+    ImGui::SetCursorScreenPos(a);
+    if (g.inlineFocus) { ImGui::SetKeyboardFocusHere(); g.inlineFocus = false; }
+    pushFont(F.ui, size);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col::ink));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(3), px(2)));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.f);
+    // Enter 확정, Ctrl+Enter 줄바꿈, Esc 취소, 바깥을 누르면 확정
+    const bool enter = ImGui::InputTextMultiline("##inline", &g.inlineBuf, b - a,
+                                                 ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine |
+                                                 ImGuiInputTextFlags_NoHorizontalScroll);
+    if (ImGui::IsItemActivated())   // 여러 줄 칸은 AutoSelectAll을 따르지 않으므로 직접 모두 고른다
+        if (ImGuiInputTextState* st = ImGui::GetInputTextState(ImGui::GetItemID())) st->SelectAll();
+    const bool done = enter || ImGui::IsItemDeactivated();
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(2);
+    ImGui::PopFont();
+    tooltip("Enter 확정 · Ctrl+Enter 줄바꿈 · Esc 취소");
+    if (!done) return;
+    if (!ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        std::string* t = langText(*w, &w->text);
+        if (*t != g.inlineBuf) {
+            *t = g.inlineBuf;
+            g.needsBuild = true;
+            commit(w->name + " 글자");
+        }
+    }
+    g.inlineEdit = 0;
+}
+
 void drawCanvas(ImVec2 pos, ImVec2 size) {
     ImGuiIO& io = ImGui::GetIO();
     C0 = pos;
@@ -531,8 +588,12 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
     ImGui::SetNextItemAllowOverlap();
     ImGui::InvisibleButton("##canvas", size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+    // 도면 위 글자 고치기 칸: 그 안을 누르는 것은 칸의 몫
+    ImVec2 inA, inB;
+    const bool inlineOn = inlineEditRect(inA, inB);
+    const bool inInline = inlineOn && m.x >= inA.x && m.y >= inA.y && m.x < inB.x && m.y < inB.y;
     const bool canvasHover = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
-                             m.x > FR0.x && m.y > FR0.y && m.x < FR1.x && m.y < FR1.y && !inHud(m);
+                             m.x > FR0.x && m.y > FR0.y && m.x < FR1.x && m.y < FR1.y && !inHud(m) && !inInline;
     const bool space = ImGui::IsKeyDown(ImGuiKey_Space) && !io.WantTextInput && !lvhost::simWantsText();
     const bool alt = !g.sim && (io.KeyAlt || g.fakeAlt);
 
@@ -658,7 +719,11 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
             g.moved = false;
         }
     }
-    if (canvasHover && ImGui::IsMouseDoubleClicked(0) && g.sel && g.armed < 0 && !multi) g.focusName = g.sel;
+    if (canvasHover && ImGui::IsMouseDoubleClicked(0) && g.sel && g.armed < 0 && !multi) {
+        const Widget* dw = selWidget();
+        if (dw && !g.sim && inlineEditable(*dw)) { g.inlineEdit = dw->id; g.inlineFocus = true; g.inlineBuf = *langText(*selWidget(), &selWidget()->text); }
+        else g.focusName = g.sel;
+    }
     if (canvasHover && !g.sim && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && g.drag == Drag::None) {
         int hit = hitTest(md, false);
         if (!isSelected(hit)) setSelection({hit});
@@ -1365,6 +1430,7 @@ void drawCanvas(ImVec2 pos, ImVec2 size) {
     }
     drawRevTable(dl, revP, revW, revRows);
     drawTitleBlock(dl, tbP, tbW, tbMini);
+    drawInlineEdit(dl);
 
     dl->PopClipRect();
     drawRulers(dl);

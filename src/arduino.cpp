@@ -26,7 +26,7 @@ const char* boardDriverKo(int d) {
     return k[std::clamp(d, 0, 4)];
 }
 const char* boardTouchKo(int t) {
-    static const char* k[] = {"없음", "XPT2046 (핀 직접)", "TFT_eSPI 내장", "GT911 (I²C · 다섯 손가락)"};
+    static const char* k[] = {"없음", "XPT2046 (핀 직접)", "TFT_eSPI 내장", "GT911 (I²C · 멀티터치 최대 5 point)"};
     return k[std::clamp(t, 0, 3)];
 }
 // JC1060P470 (ESP32-P4, 7인치 1024×600, GT911, TF 카드): 제조사 회로도 기준
@@ -322,7 +322,7 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
         }
         // 칩이 내는 좌표 공간(돌리기 전). 칩에 적힌 해상도가 이와 다르면 늘려 맞춘다
         const int tw = dsi ? pw : (b.tswap ? nh : nw), th = dsi ? ph_ : (b.tswap ? nw : nh);
-        c += "\n/* GT911 정전식 터치 (I²C). 다섯 손가락까지 읽는다 */\n#define TP_SDA " + N(b.tsda) + "\n#define TP_SCL " + N(b.tscl) + "\n#define TP_RST " + N(b.trst) + "\n#define TP_INT " + N(b.tint) + "\n"
+        c += "\n/* GT911 정전식 터치 (I²C). 멀티터치 최대 5 point */\n#define TP_SDA " + N(b.tsda) + "\n#define TP_SCL " + N(b.tscl) + "\n#define TP_RST " + N(b.trst) + "\n#define TP_INT " + N(b.tint) + "\n"
              "#define TP_W " + N(tw) + "   /* 칩 좌표를 이 크기로 늘린다 */\n#define TP_H " + N(th) + "\n\n"
              "static uint8_t tp_addr = 0;   /* 0x5D 또는 0x14, 시작할 때 찾는다 */\nstatic uint8_t tp_n = 0;\nstatic int32_t tp_x[HIGENIS_TOUCH_MAX], tp_y[HIGENIS_TOUCH_MAX];\n"
              "static int32_t tp_xmax = TP_W, tp_ymax = TP_H;   /* 칩에 적힌 해상도(0x8048). 화면과 다를 수 있다(JC1060P470은 800x480) */\n\n"

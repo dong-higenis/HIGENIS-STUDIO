@@ -34,7 +34,7 @@ void size(const Document& d, const Widget& w, int& W, int& H);       // 실제�
 std::string sdPath(const Document& d, const Widget& w);               // "/higenis/logo_120x32.bin"
 std::string ident(const Document& d, const Widget& w);                // "img_logo_120x32"
 // 라벨 글자가 아래 그림과 구별되지 않는 넓이의 비율(그림 위가 아니거나 판이 있으면 0)
-double hardToRead(const Document& d, const Screen& s, const Widget& w, const std::map<int, Rect>& coords);
+double hardToRead(const Document& d, const Screen& s, const Widget& w, const std::map<int, Rect>& coords, uint32_t textColor);
 inline bool onSd(const Widget& w) { return w.value == 1; }
 inline int fit(const Widget& w) { return w.minv >= 0 && w.minv < FIT_COUNT ? w.minv : 0; }
 

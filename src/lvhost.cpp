@@ -989,7 +989,7 @@ void simKey(int k) {
     }
 }
 bool simHas(uint32_t cp) {
-    if (baseHas(cp)) return true;
+    if (fontgen::builtinHas(cp)) return true;
     for (const KrFont& k : g_kr) if (k.on && std::find(k.cps.begin(), k.cps.end(), cp) != k.cps.end()) return true;
     return false;
 }
@@ -1031,10 +1031,6 @@ void thumbnail(const Document& d, int maxW, int maxH, std::vector<uint32_t>& out
     }
 }
 
-bool baseHas(uint32_t cp) {
-    lv_font_glyph_dsc_t g = {};
-    return lv_font_montserrat_14.get_glyph_dsc(&lv_font_montserrat_14, &g, cp, 0);
-}
 
 int styleValue(int id, int prop) {
     auto it = g_objs.find(id);

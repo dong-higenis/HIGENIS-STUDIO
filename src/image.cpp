@@ -1,6 +1,5 @@
 #include "image.h"
 #include "platform.h"
-#include "lvhost.h"
 
 #include <windows.h>
 #include <wincodec.h>
@@ -466,13 +465,13 @@ static double lum(uint32_t c) {
     auto f = [](double v) { v /= 255; return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); };
     return 0.2126 * f(c >> 16 & 255) + 0.7152 * f(c >> 8 & 255) + 0.0722 * f(c & 255);
 }
-double hardToRead(const Document& d, const Screen& s, const Widget& w, const std::map<int, Rect>& coords) {
+double hardToRead(const Document& d, const Screen& s, const Widget& w, const std::map<int, Rect>& coords, uint32_t textColor) {
     auto rectOf = [&](int id) -> const Rect* { auto it = coords.find(id); return it == coords.end() ? nullptr : &it->second; };
     const Rect* r = rectOf(w.id);
     if (!r || w.text.empty()) return 0;
     const StyleVal& bo = w.style[ST_DEFAULT][SP_BG_OPA];
     if (bo.set && bo.v >= 110) return 0;   // 글자 밑에 판이 있다
-    const uint32_t tc = (uint32_t)lvhost::styleValue(w.id, SP_TEXT_COLOR);
+    const uint32_t tc = textColor;
     const double lt = lum(tc);
     long total = 0, hard = 0;
     for (const Widget& im : s.widgets) {

@@ -115,7 +115,7 @@ void rebuildNow() {
     lvhost::setMotionTime(g.motionT);
     lvhost::build(viewDoc(), g.screen, g.sel, g.editState);
     g_viewKey = editorViewKey(curScreen(), g.sel);
-    g.issues = runLint(g.doc, curScreen(), lvhost::coords());
+    g.issues = runLint(g.doc, curScreen(), LintView{lvhost::coords(), lvhost::styleValue});
     if (lvhost::takeFrame()) uploadCanvas();
     g.needsBuild = false;
 }

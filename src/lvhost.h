@@ -24,7 +24,6 @@ const std::map<int, Rect>& coords(); // 위젯 id → 절대 좌표 (0 = 화면)
 Rect contentRect(int id);            // 부모 기준 정렬용 콘텐츠 영역
 // 도면의 첫 시트를 줄인 그림(BGRA). 화면 객체를 새로 만드므로 부른 뒤 build()를 다시 해야 한다
 void thumbnail(const Document& d, int maxW, int maxH, std::vector<uint32_t>& out, int& w, int& h);
-bool baseHas(uint32_t cp);           // LVGL 기본 글꼴(Montserrat)에 있는 글자인가
 int  styleValue(int id, int prop);   // 현재 미리보기 상태에서 실제 적용 값
 
 // 시운전: 도면을 살아 있는 LVGL 화면으로 돌린다

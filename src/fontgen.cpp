@@ -1,6 +1,6 @@
 // 글꼴 생성: TTF → LVGL fmt_txt 4bpp 글리프
 #include "fontgen.h"
-#include "lvhost.h"
+#include "lvgl.h"
 
 #include <algorithm>
 #include <cmath>
@@ -155,7 +155,12 @@ const Raster& raster(bool kr, int devSize, float scale, uint32_t cp, int subX) {
     return g_rast.emplace(key, std::move(r)).first->second;
 }
 
-static bool extra(uint32_t cp) { return cp >= 0x20 && !lvhost::baseHas(cp) && has(cp); }
+bool builtinHas(uint32_t cp) {
+    lv_font_glyph_dsc_t g = {};
+    return lv_font_montserrat_14.get_glyph_dsc(&lv_font_montserrat_14, &g, cp, 0);
+}
+
+static bool extra(uint32_t cp) { return cp >= 0x20 && !builtinHas(cp) && has(cp); }
 
 int countExtra(const std::string& s) {
     std::set<uint32_t> u;

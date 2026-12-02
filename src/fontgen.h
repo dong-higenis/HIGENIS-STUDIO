@@ -8,6 +8,7 @@ namespace fontgen {
 bool load(const std::wstring& path);          // IBM Plex Sans KR (TTF)
 std::vector<char>& data();                    // 읽어 둔 TTF (화면 글꼴과 함께 쓴다)
 bool has(uint32_t cp);                        // 이 글꼴로 만들 수 있는 글자인가
+bool builtinHas(uint32_t cp);                 // LVGL 기본 글꼴(Montserrat)에 있는 글자인가
 
 struct Glyph {
     uint32_t cp = 0;

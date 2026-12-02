@@ -1,7 +1,6 @@
 // 검사: 도면을 내보내기 전에 살핀다
 #include "model.h"
 #include "lint.h"
-#include "lvhost.h"
 #include "fontface.h"
 #include "image.h"
 #include "fontgen.h"
@@ -11,7 +10,8 @@
 #include <set>
 
 // ───────────────────────── 검도 ─────────────────────────
-std::vector<Issue> runLint(const Document& d, const Screen& s, const std::map<int, Rect>& coords) {
+std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& view) {
+    const std::map<int, Rect>& coords = view.coords;
     std::vector<Issue> out;
     std::set<std::string> names;
     auto rectOf = [&](int id) -> const Rect* {
@@ -78,14 +78,14 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const std::map<in
             if (lack) out.push_back({w.id, false, "글꼴 " + (*face)->name + "이(가) 이 PC에 없어 새 글자는 기본 글꼴로 나옴"});
         }
         if (w.type == WType::Label && !w.hidden && r && w.x2.fx < 2) {   // 그림 위 글자가 읽히는가
-            const double share = image::hardToRead(d, s, w, coords);
+            const double share = image::hardToRead(d, s, w, coords, (uint32_t)view.styleValue(w.id, SP_TEXT_COLOR));
             if (share > 0.18) out.push_back({w.id, false, "그림 위 글자의 " + std::to_string((int)(share * 100)) + "%가 잘 안 보임 — 글자 꾸밈이나 그늘을 써 보세요"});
         }
         std::string missing;
         std::set<uint32_t> seen;
         for (const std::string* t : renderedTexts(w))
             for (uint32_t cp : fontgen::decode(*t))
-                if (cp >= 0x20 && !lvhost::baseHas(cp) && !fontgen::has(cp) && !(face && fontface::has(**face, cp)) && seen.insert(cp).second && seen.size() <= 4)
+                if (cp >= 0x20 && !fontgen::builtinHas(cp) && !fontgen::has(cp) && !(face && fontface::has(**face, cp)) && seen.insert(cp).second && seen.size() <= 4)
                     missing += (missing.empty() ? "" : " ") + fontgen::encode(cp);
         if (!missing.empty()) out.push_back({w.id, true, "글꼴에 없는 글자: " + missing});
         for (auto& e : w.events) {

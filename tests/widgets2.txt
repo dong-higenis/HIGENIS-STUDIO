@@ -1,0 +1,93 @@
+# 버튼 매트릭스, 달력, 캔버스, 선, 목록, 스핀박스, 표, 스팬, 애니 이미지, 이미지 버튼: 편집 화면, 내보낸 코드, 시뮬레이터
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 6
+add buttonmatrix bm_1 - 0 0 150 100
+add calendar cal_1 - 150 0 170 170
+add canvas cv_1 - 330 0 60 40
+add line line_1 - 330 50 120 60
+add list list_1 - 0 110 140 150
+add spinbox sbx_1 - 330 120 110 40
+add table tbl_1 - 150 180 170 80
+add span span_1 - 330 170 140 40
+add button btn_up - 400 0 70 40
+wait 6
+expect widgets 9
+expect errors 0
+expect objvalue:sbx_1 0
+expect objtext:sbx_1 0000
+
+# 그림: 이미지를 놓고, 같은 그림을 애니 이미지와 이미지 버튼에
+drop 900 700 @img/photo.jpg
+wait 6
+add animimg aimg_1 - 400 220 60 40
+add imagebutton ibtn_1 - 440 120 40 40
+wait 4
+set aimg_1 text2 photo
+set ibtn_1 text photo
+wait 6
+expect errors 0
+
+# 스핀박스: 버튼으로 5씩 올리기
+addevent btn_up clicked add_value sbx_1 5
+setx sbx_1 decimals 1
+wait 6
+expect errors 0
+
+# 내보낸 코드
+expect gencode:lv_buttonmatrix_set_map 1
+expect gencode:higenis_calendar_setup 1
+expect gencode:LV_CANVAS_BUF_SIZE(60, 1
+expect gencode:lv_line_set_points 1
+expect gencode:higenis_list_add_text 1
+expect gencode:LV_SYMBOL_WIFI 1
+expect gencode:lv_spinbox_set_digit_format 1
+expect gencode:lv_spinbox_get_value 1
+expect gencode:lv_table_set_cell_value 1
+expect gencode:higenis_span_add 1
+expect gencode:lv_font_montserrat_28 1
+expect gencode:LV_FONT_MONTSERRAT_28 1
+expect gencode:lv_animimg_set_src 1
+expect gencode:lv_imagebutton_set_src 1
+expect gencode:img_photo_60x40 1
+expect gencode:img_photo_40x40 1
+expect gencode:higenis_widgets.h 1
+expect gencode:lv_list_create 0
+expect gencode:LV_USE_SPINBOX 1
+
+# 저장하고 다시 열면 그대로
+save @tmp_widgets2.hg
+wait 4
+load @tmp_widgets2.hg
+wait 8
+expect widgets 12
+expect text2:aimg_1 photo
+expect text:ibtn_1 photo
+expect errors 0
+
+# 시뮬레이터: 버튼으로 스핀박스 올리기, 버튼 매트릭스의 5 누르기
+keydown f5
+keyup f5
+wait 10
+expect sim 1
+dev 435 20
+wait 2
+down 0
+wait 2
+up 0
+wait 4
+expect objvalue:sbx_1 5
+dev 75 37
+wait 2
+down 0
+wait 2
+up 0
+wait 4
+expect simlast bm_1/value_changed///5
+keydown f5
+keyup f5
+wait 6
+expect sim 0

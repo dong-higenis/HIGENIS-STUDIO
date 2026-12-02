@@ -275,8 +275,8 @@ void copySelected(bool cut) {
         if (const Rect* r = absRect(id)) c.abs[id] = *r;
     }
     for (const Widget& w : c.ws) {
-        if (w.type == WType::Image)
-            if (const auto* a = image::find(g.doc, w.text)) c.images.push_back(*a);
+        for (const std::string& n : imageNames(w))
+            if (const auto* a = image::find(g.doc, n)) c.images.push_back(*a);
         for (int st = 0; st < ST_COUNT; st++)
             if (w.style[st][SP_FACE].set)
                 if (const auto* f = fontface::find(g.doc, w.style[st][SP_FACE].v)) c.fonts.push_back(*f);

@@ -144,6 +144,105 @@ static void drawCutout(ImDrawList* dl, WType t, ImVec2 c, ImU32 line, ImU32 hole
         dl->AddLine(c - ImVec2(20 * u, 14 * u), c + ImVec2(20 * u, 14 * u), alpha(line, 0.45f));
         dl->AddLine(c + ImVec2(-20 * u, 14 * u), c + ImVec2(20 * u, -14 * u), alpha(line, 0.45f));
         break;
+    case WType::AnimImg:   // 겹친 그림 석 장
+        for (int k = 2; k >= 0; k--) {
+            const ImVec2 o = c + ImVec2((k - 1) * 5.f * u, (1 - k) * 4.f * u);
+            dl->AddRectFilled(o - ImVec2(15 * u, 10 * u), o + ImVec2(15 * u, 10 * u), hole);
+            dl->AddRect(o - ImVec2(15 * u, 10 * u), o + ImVec2(15 * u, 10 * u), k ? alpha(line, 0.55f) : line);
+        }
+        dl->AddTriangle(c + ImVec2(-8 * u, -1 * u), c + ImVec2(-8 * u, 9 * u), c + ImVec2(1 * u, 4 * u), line);
+        break;
+    case WType::ButtonMatrix:   // 3×3 버튼
+        for (int k = 0; k < 9; k++) {
+            const ImVec2 o = c + ImVec2((k % 3 - 1) * 14.f * u, (k / 3 - 1) * 9.f * u);
+            dl->AddRectFilled(o - ImVec2(6 * u, 3.5f * u), o + ImVec2(6 * u, 3.5f * u), hole, 1.5f * u);
+            dl->AddRect(o - ImVec2(6 * u, 3.5f * u), o + ImVec2(6 * u, 3.5f * u), line, 1.5f * u);
+        }
+        break;
+    case WType::Calendar: {   // 머리와 날짜 칸
+        R(40 * u, 30 * u, 2 * u);
+        dl->AddLine(c + ImVec2(-20 * u, -8 * u), c + ImVec2(20 * u, -8 * u), line);
+        for (int k = 0; k < 15; k++)
+            dl->AddRectFilled(c + ImVec2(-16 * u + (k % 5) * 7.5f * u, -4 * u + (k / 5) * 6 * u), c + ImVec2(-13 * u + (k % 5) * 7.5f * u, -2 * u + (k / 5) * 6 * u), k == 7 ? line : alpha(line, 0.5f));
+        break;
+    }
+    case WType::Canvas:   // 판 위의 붓질
+        R(40 * u, 28 * u);
+        dl->AddBezierCubic(c + ImVec2(-14 * u, 6 * u), c + ImVec2(-6 * u, -12 * u), c + ImVec2(4 * u, 14 * u), c + ImVec2(14 * u, -6 * u), line, 1.6f);
+        break;
+    case WType::ImageButton:   // 둥근 버튼 안의 그림
+        R(42 * u, 20 * u, 6 * u);
+        dl->AddTriangle(c + ImVec2(-10 * u, 6 * u), c + ImVec2(-3 * u, -4 * u), c + ImVec2(4 * u, 6 * u), alpha(line, 0.7f));
+        dl->AddCircle(c + ImVec2(9 * u, -3 * u), 2.5f * u, alpha(line, 0.7f), 12);
+        break;
+    case WType::Line:   // 꺾은선과 끝점
+        dl->AddLine(c + ImVec2(-20 * u, 8 * u), c + ImVec2(-6 * u, -8 * u), line, 1.6f);
+        dl->AddLine(c + ImVec2(-6 * u, -8 * u), c + ImVec2(6 * u, 6 * u), line, 1.6f);
+        dl->AddLine(c + ImVec2(6 * u, 6 * u), c + ImVec2(20 * u, -10 * u), line, 1.6f);
+        dl->AddCircleFilled(c + ImVec2(-20 * u, 8 * u), 2 * u, line);
+        dl->AddCircleFilled(c + ImVec2(20 * u, -10 * u), 2 * u, line);
+        break;
+    case WType::List:   // 줄 넷, 맨 앞 점
+        R(36 * u, 30 * u, 2 * u);
+        for (int k = 0; k < 4; k++) {
+            const float y = c.y - 10.5f * u + k * 7 * u;
+            dl->AddCircleFilled(ImVec2(c.x - 12 * u, y), 1.5f * u, line);
+            dl->AddLine(ImVec2(c.x - 8 * u, y), ImVec2(c.x + 13 * u, y), alpha(line, 0.6f));
+        }
+        break;
+    case WType::Menu: {   // 머리와 목록, 오른쪽 화살표
+        R(40 * u, 30 * u, 2 * u);
+        dl->AddLine(c + ImVec2(-20 * u, -8 * u), c + ImVec2(20 * u, -8 * u), line);
+        for (int k = 0; k < 3; k++) {
+            const float y = c.y - 2 * u + k * 6.5f * u;
+            dl->AddLine(ImVec2(c.x - 15 * u, y), ImVec2(c.x + 6 * u, y), alpha(line, 0.6f));
+            dl->AddLine(ImVec2(c.x + 11 * u, y - 2 * u), ImVec2(c.x + 13 * u, y), line);
+            dl->AddLine(ImVec2(c.x + 13 * u, y), ImVec2(c.x + 11 * u, y + 2 * u), line);
+        }
+        break;
+    }
+    case WType::Msgbox: {   // 제목, 글, 버튼 둘
+        R(42 * u, 28 * u, 3 * u);
+        dl->AddLine(c + ImVec2(-15 * u, -8 * u), c + ImVec2(2 * u, -8 * u), line, 1.4f);
+        dl->AddLine(c + ImVec2(-15 * u, -2 * u), c + ImVec2(15 * u, -2 * u), alpha(line, 0.5f));
+        dl->AddRect(c + ImVec2(-2 * u, 4 * u), c + ImVec2(7 * u, 10 * u), line, 1.5f * u);
+        dl->AddRect(c + ImVec2(9 * u, 4 * u), c + ImVec2(18 * u, 10 * u), line, 1.5f * u);
+        break;
+    }
+    case WType::Span: {   // 크기가 다른 글자
+        const float w1 = textW(F.med, 15, "A"), w2 = textW(F.med, 24, "a");
+        textAt(dl, F.med, 15, c + ImVec2(-(w1 + w2) * 0.5f, -px(4)), alpha(line, 0.7f), "A");
+        textAt(dl, F.med, 24, c + ImVec2(-(w1 + w2) * 0.5f + w1, -px(16)), line, "a");
+        dl->AddLine(c + ImVec2(-(w1 + w2) * 0.5f, px(12)), c + ImVec2((w1 + w2) * 0.5f, px(12)), alpha(line, 0.5f));
+        break;
+    }
+    case WType::Spinbox:   // 숫자 칸과 위아래
+        R(34 * u, 18 * u, 2 * u);
+        textAt(dl, F.mono, 12, c + ImVec2(-14 * u, -px(8)), line, "042");
+        dl->AddTriangle(c + ImVec2(21 * u, -2 * u), c + ImVec2(27 * u, -2 * u), c + ImVec2(24 * u, -7 * u), line);
+        dl->AddTriangle(c + ImVec2(21 * u, 2 * u), c + ImVec2(27 * u, 2 * u), c + ImVec2(24 * u, 7 * u), line);
+        break;
+    case WType::Table:   // 격자
+        R(42 * u, 26 * u);
+        dl->AddRectFilled(c + ImVec2(-21 * u, -13 * u) + ImVec2(1, 1), c + ImVec2(21 * u, -6 * u), alpha(line, 0.2f));
+        for (int k = 1; k < 4; k++) dl->AddLine(c + ImVec2(-21 * u, -13 * u + k * 6.5f * u), c + ImVec2(21 * u, -13 * u + k * 6.5f * u), alpha(line, 0.55f));
+        for (int k = 1; k < 3; k++) dl->AddLine(c + ImVec2(-21 * u + k * 14 * u, -13 * u), c + ImVec2(-21 * u + k * 14 * u, 13 * u), alpha(line, 0.55f));
+        break;
+    case WType::Tileview:   // 화면 한 장과 옆 타일, 넘기는 화살표
+        dl->AddRect(c + ImVec2(4 * u, -10 * u), c + ImVec2(24 * u, 10 * u), alpha(line, 0.45f), 2 * u);
+        dl->AddRectFilled(c + ImVec2(-20 * u, -12 * u), c + ImVec2(2 * u, 12 * u), hole, 2 * u);
+        dl->AddRect(c + ImVec2(-20 * u, -12 * u), c + ImVec2(2 * u, 12 * u), line, 2 * u);
+        dl->AddLine(c + ImVec2(-12 * u, 0), c + ImVec2(-4 * u, 0), line);
+        dl->AddLine(c + ImVec2(-7 * u, -3 * u), c + ImVec2(-4 * u, 0), line);
+        dl->AddLine(c + ImVec2(-7 * u, 3 * u), c + ImVec2(-4 * u, 0), line);
+        break;
+    case WType::Win:   // 머리 띠와 닫기
+        R(42 * u, 28 * u, 2 * u);
+        dl->AddRectFilled(c + ImVec2(-21 * u, -14 * u) + ImVec2(1, 1), c + ImVec2(21 * u, -6 * u), alpha(line, 0.25f));
+        dl->AddLine(c + ImVec2(-21 * u, -6 * u), c + ImVec2(21 * u, -6 * u), line);
+        dl->AddLine(c + ImVec2(14 * u, -12 * u), c + ImVec2(18 * u, -8 * u), line);
+        dl->AddLine(c + ImVec2(18 * u, -12 * u), c + ImVec2(14 * u, -8 * u), line);
+        break;
     default: break;
     }
 }
@@ -165,14 +264,24 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
         std::vector<int> pal;   // 목록에 나오는 형식(탭 페이지는 탭에서 만든다)
         for (int k = 0; k < (int)WType::Count; k++) if (inPalette((WType)k)) pal.push_back(k);
         int n = (int)pal.size();
-        int rows = (n + cols - 1) / cols;
+        // 판은 일곱 줄까지 보이고 나머지는 휠(또는 위아래 표시)로 한 줄씩 넘긴다. 맨 끝 칸에는 각인
+        const int rows = (n + 1 + cols - 1) / cols, shownRows = std::min(rows, 7);
+        static int top = 0;
+        top = std::clamp(top, 0, rows - shownRows);
         float cw = (W - pad * 2) / cols;
-        float H = rows * cellH + pad * 2;
+        float H = shownRows * cellH + pad * 2;
         dl->AddRectFilled(pp, pp + ImVec2(W, H), col::plate, px(3));
         dl->AddRect(pp, pp + ImVec2(W, H), col::hair2, px(3));
+        if (rows > shownRows && ImGui::IsMouseHoveringRect(pp, pp + ImVec2(W, H)) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) {
+            const float wh = ImGui::GetIO().MouseWheel;
+            if (wh < 0) top = std::min(top + 1, rows - shownRows);
+            if (wh > 0) top = std::max(top - 1, 0);
+        }
+        auto cellAt = [&](int i) { return pp + ImVec2(pad + (i % cols) * cw, pad + (i / cols - top) * cellH); };
+        auto cellShown = [&](int i) { return i / cols >= top && i / cols < top + shownRows; };
         // 템플릿 자의 인쇄 문구
-        {   // 남는 칸에 각인
-            ImVec2 e = pp + ImVec2(pad + 2 * cw, pad + (rows - 1) * cellH);
+        if (cellShown(n)) {   // 남는 칸에 각인
+            ImVec2 e = cellAt(n);
             float w1 = textW(F.mono, 11, "LVGL v9"), w2 = textW(F.ui, 14, "위젯 세트");
             dl->AddCircle(e + ImVec2(cw * 0.5f, px(13)), px(4), col::hair2, 16);
             textAt(dl, F.mono, 11, e + ImVec2((cw - w1) * 0.5f, px(23)), col::ink3, "LVGL v9");
@@ -183,10 +292,11 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
             vline(dl, x, pp.y + 1, pp.y + tl, alpha(col::ink3, k % 5 == 0 ? 0.75f : 0.45f));
         }
         for (int i = 0; i < n; i++) {
+            if (!cellShown(i)) continue;
             const int ty = pal[i];
             WType t = (WType)ty;
             const TypeInfo& ti = typeInfo(t);
-            ImVec2 a = pp + ImVec2(pad + (i % cols) * cw, pad + (i / cols) * cellH);
+            ImVec2 a = cellAt(i);
             ImGui::SetCursorScreenPos(a);
             ImGui::PushID(ty);
             ImGui::InvisibleButton("##tpl", ImVec2(cw, cellH));
@@ -201,13 +311,36 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
             ImU32 line = armed ? col::red : hv ? col::ink : col::ink2;
             ImU32 hole = armed ? IM_COL32(0xF8, 0xEC, 0xE6, 255) : col::sheet;
             drawCutout(dl, t, a + ImVec2(cw * 0.5f, px(23)), line, hole);
-            float lw = textW(F.ui, 14, ti.ko);
-            textAt(dl, F.ui, 14, a + ImVec2((cw - lw) * 0.5f, px(40)), armed ? col::red : hv ? col::ink : col::ink2, ti.ko);
+            const int fs = textW(F.ui, 14, ti.ko) <= cw - px(6) ? 14 : 12;   // 긴 이름은 작게, 그래도 길면 줄여서
+            const std::string lab = ellipsize(F.ui, fs, ti.ko, cw - px(4));
+            float lw = textW(F.ui, fs, lab.c_str());
+            textAt(dl, F.ui, fs, a + ImVec2((cw - lw) * 0.5f, px(fs == 14 ? 40 : 41)), armed ? col::red : hv ? col::ink : col::ink2, lab.c_str());
             if (hv && g.drag == Drag::None) {
                 char tip[128];
                 snprintf(tip, sizeof tip, "%s · 끌어서 놓거나, 누른 뒤 시트에 그리기", ti.creator);
                 tooltip(tip);
             }
+        }
+        if (rows > shownRows) {   // 오른쪽 가장자리의 위치 표시와 한 줄씩 넘기는 화살표
+            const float tx = pp.x + W - px(4), ty0 = pp.y + px(22), ty1 = pp.y + H - px(22);
+            vline(dl, tx, ty0, ty1, col::hair2);
+            const float k0 = (float)top / rows, k1 = (float)(top + shownRows) / rows;
+            dl->AddLine(ImVec2(tx, ty0 + (ty1 - ty0) * k0), ImVec2(tx, ty0 + (ty1 - ty0) * k1), col::ink2, px(2));
+            auto arrow = [&](const char* id, float y, bool up, bool on) {
+                const ImVec2 a(pp.x + W - px(16), y);
+                ImGui::SetCursorScreenPos(a);
+                const bool hit = ImGui::InvisibleButton(id, ImVec2(px(16), px(18))) && on;
+                const bool hv = ImGui::IsItemHovered() && on;
+                const ImVec2 c = a + ImVec2(px(8), px(9));
+                const float s = px(4);
+                const ImU32 cl = !on ? col::hair2 : hv ? col::red : col::ink2;
+                if (up) dl->AddTriangleFilled(c + ImVec2(-s, s * 0.5f), c + ImVec2(s, s * 0.5f), c + ImVec2(0, -s * 0.7f), cl);
+                else dl->AddTriangleFilled(c + ImVec2(-s, -s * 0.5f), c + ImVec2(s, -s * 0.5f), c + ImVec2(0, s * 0.7f), cl);
+                if (hv) { ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); tooltip(up ? "위 줄 · 휠로도" : "아래 줄 · 휠로도"); }
+                return hit;
+            };
+            if (arrow("##palup", pp.y + px(2), true, top > 0)) top--;
+            if (arrow("##paldn", pp.y + H - px(20), false, top < rows - shownRows)) top++;
         }
         ImGui::SetCursorScreenPos(pp);
         ImGui::Dummy(ImVec2(W, H + px(14)));
@@ -257,7 +390,7 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
             }
             if (ImGui::BeginDragDropTarget()) {
                 float fy = (ImGui::GetIO().MousePos.y - rp.y) / rowH;
-                bool canIn = typeInfo(w.type).canParent && w.type != WType::Tabview;
+                bool canIn = typeInfo(w.type).canParent && !isPager(w.type);
                 int mode = fy < 0.3f ? 0 : (fy > 0.7f || !canIn) ? 1 : 2;
                 if (mode == 2) bl->AddRect(rp, rp + ImVec2(RW, rowH), col::red);
                 else {

@@ -319,7 +319,7 @@ bool addStandardSheet(int i) {
         if (image::find(g.doc, a->name)) {   // 이름이 겹치면 바꿔서 담는다
             auto c = std::make_shared<ImageAsset>(*a);
             for (int k = 2; image::find(g.doc, c->name) || image::find(t, c->name); k++) c->name = a->name + "_" + std::to_string(k);
-            for (auto& w : s.widgets) if (w.type == WType::Image && w.text == a->name) w.text = c->name;
+            for (auto& w : s.widgets) renameImageRefs(w, a->name, c->name);
             g.doc.images.push_back(c);
         } else g.doc.images.push_back(a);
     }
@@ -541,7 +541,7 @@ bool moveSubtree(Screen& s, int id, int target, int mode) {
     {   // 모달은 시트에, 탭 페이지는 자기 탭 뷰에만
         const Widget* tw = findWidget(s, target);
         if (!tw || !canHold(s, mode == 2 ? target : tw->parent, s.widgets[i].type)) return false;
-        if (s.widgets[i].type == WType::TabPage && (mode == 2 ? target : tw->parent) != s.widgets[i].parent) return false;
+        if (isPage(s.widgets[i].type) && (mode == 2 ? target : tw->parent) != s.widgets[i].parent) return false;
     }
     auto it = lvhost::coords().find(id);
     bool haveAbs = it != lvhost::coords().end();

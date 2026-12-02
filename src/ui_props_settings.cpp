@@ -324,41 +324,52 @@ static void keyboardFields(Widget& w, PropRows& row) {
     if (!any) noteText("이 시트에 입력창이 없습니다. 입력창을 놓으면 키보드가 거기에 글자를 넣습니다.");
 }
 
-// 탭 뷰: 탭 목록이 바뀌었거나 다른 위젯을 골랐으면 true(w를 더 쓰지 않는다)
+// 탭 뷰·메뉴·타일 뷰: 페이지 목록이 바뀌었거나 다른 위젯을 골랐으면 true(w를 더 쓰지 않는다)
 static bool tabviewFields(Widget& w, float W, PropRows& row) {
     Screen& s = curScreen();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     char b[160];
-    static const char* poss[] = {"위", "아래", "왼쪽", "오른쪽", "없음 · 밀어서 넘기기"};
-    fieldLabel("탭 바 위치", w.x2.tabPos != 0);
-    tooltip("탭 이름 버튼이 늘어선 줄(Tab bar)의 자리");
-    pushFont(F.ui, 15);
-    if (comboField("##tpos", poss[std::clamp(w.x2.tabPos, 0, 4)], ImGui::GetContentRegionAvail().x)) {
-        for (int i = 0; i < 5; i++)
-            if (ImGui::Selectable(poss[i], i == w.x2.tabPos) && i != w.x2.tabPos) { w.x2.tabPos = i; commit(w.name + " 탭 바 " + poss[i]); }
-        endComboField();
+    const std::string pk = pageKo(w.type);   // 탭, 페이지, 타일
+    if (w.type == WType::Tabview) {
+        static const char* poss[] = {"위", "아래", "왼쪽", "오른쪽", "없음 · 밀어서 넘기기"};
+        fieldLabel("탭 바 위치", w.x2.tabPos != 0);
+        tooltip("탭 이름 버튼이 늘어선 줄(Tab bar)의 자리");
+        pushFont(F.ui, 15);
+        if (comboField("##tpos", poss[std::clamp(w.x2.tabPos, 0, 4)], ImGui::GetContentRegionAvail().x)) {
+            for (int i = 0; i < 5; i++)
+                if (ImGui::Selectable(poss[i], i == w.x2.tabPos) && i != w.x2.tabPos) { w.x2.tabPos = i; commit(w.name + " 탭 바 " + poss[i]); }
+            endComboField();
+        }
+        ImGui::PopFont();
+        if (w.x2.tabPos < 4) row.num(w.x2.tabPos < 2 ? "탭 바 높이" : "탭 바 너비", &w.x2.tabSize, 16, 200);
+    } else if (w.type == WType::Menu) {
+        row.text("제목", langText(w, &w.text), "제목", true);
+        row.flag("옆 목록", &w.checked);
+        tooltip("켜면 목록이 왼쪽에 늘 있고 오른쪽에 페이지가 뜹니다. 끄면 목록 → 페이지 → 뒤로");
+        row.num("머리 높이", &w.x2.tabSize, 16, 200);
+    } else {
+        row.flag("세로로 넘기기", &w.checked);
+        tooltip("켜면 타일이 위아래로, 끄면 좌우로 이어집니다");
     }
-    ImGui::PopFont();
-    if (w.x2.tabPos < 4) row.num(w.x2.tabPos < 2 ? "탭 바 높이" : "탭 바 너비", &w.x2.tabSize, 16, 200);
-    std::vector<int> pages;
-    for (const Widget& c : s.widgets) if (c.parent == w.id && c.type == WType::TabPage) pages.push_back(c.id);
-    if (!pages.empty()) {
-        fieldLabel("처음 열릴 탭", w.value != 0);
+    const std::vector<int> pages = pagesOf(s, w.id);
+    if (!pages.empty() && w.type != WType::Menu) {
+        const std::string lab = "처음 보일 " + pk;
+        fieldLabel(lab.c_str(), w.value != 0);
         pushFont(F.ui, 15);
         const Widget* cur = findWidget(s, pages[std::clamp(w.value, 0, (int)pages.size() - 1)]);
         if (comboField("##tfirst", cur ? cur->text.c_str() : "", ImGui::GetContentRegionAvail().x)) {
             for (int k = 0; k < (int)pages.size(); k++) {
                 const Widget* pg = findWidget(s, pages[k]);
                 snprintf(b, sizeof b, "%02d  %s", k + 1, pg ? pg->text.c_str() : "");
-                if (ImGui::Selectable(b, k == w.value) && k != w.value) { w.value = k; commit(w.name + " 처음 열릴 탭 " + std::to_string(k + 1)); }
+                if (ImGui::Selectable(b, k == w.value) && k != w.value) { w.value = k; commit(w.name + " " + lab + " " + std::to_string(k + 1)); }
             }
             endComboField();
         }
         ImGui::PopFont();
     }
     gap(6);
-    // 탭 목록: 누르면 그 탭을 골라 도면에 펼치고, 끌어서 순서를 바꾼다
-    const int shown = shownTab(s, w, g.sel);
+    // 페이지 목록: 누르면 그 페이지를 골라 도면에 펼치고, 끌어서 순서를 바꾼다
+    const int shown = shownPage(s, w, g.sel);
     int remove = 0, pick = 0, dragId = 0, dropAt = -1;
     for (int k = 0; k < (int)pages.size(); k++) {
         const Widget* pg = findWidget(s, pages[k]);
@@ -406,16 +417,16 @@ static bool tabviewFields(Widget& w, float W, PropRows& row) {
             const float kk = px(3.5f);
             dl->AddLine(c - ImVec2(kk, kk), c + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
             dl->AddLine(c + ImVec2(-kk, kk), c + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
-            tooltip("탭 삭제");
+            tooltip((pk + " 삭제").c_str());
         }
         ImGui::SetCursorScreenPos(rp + ImVec2(0, rh));
         ImGui::PopID();
     }
-    if (textLink("+ 탭 추가")) {   // 목록이 바뀌어 w를 더 쓰지 않는다
+    if (textLink(("+ " + pk + " 추가").c_str())) {   // 목록이 바뀌어 w를 더 쓰지 않는다
         const std::string nm = w.name;
-        const int id = addWidget(g.doc, s, WType::TabPage, w.id, 0, 0, 0, 0);
-        findWidget(s, id)->text = "Tab " + std::to_string(pages.size() + 1);
-        commit(nm + " 탭 추가");
+        const int id = addWidget(g.doc, s, pageType(w.type), w.id, 0, 0, 0, 0);
+        findWidget(s, id)->text = std::string(w.type == WType::Tabview ? "Tab " : w.type == WType::Tileview ? "Tile " : "Page ") + std::to_string(pages.size() + 1);
+        commit(nm + " " + pk + " 추가");
         selectWidget(id);
         return true;
     }
@@ -425,7 +436,7 @@ static bool tabviewFields(Widget& w, float W, PropRows& row) {
         deleteWidget(s, remove);
         Widget* tv = findWidget(s, wid);
         if (tv) tv->value = std::clamp(tv->value, 0, std::max(0, (int)pages.size() - 2));
-        commit("탭 " + nm + " 삭제");
+        commit(pk + " " + nm + " 삭제");
         return true;   // w가 가리키던 자리가 바뀌었다
     }
     if (dragId && dropAt >= 0) {
@@ -434,23 +445,26 @@ static bool tabviewFields(Widget& w, float W, PropRows& row) {
         const int to = dropAt > from ? dropAt - 1 : dropAt;
         const Widget* dw = findWidget(s, dragId);
         const std::string nm = dw ? dw->text : "";
-        if (from < (int)pages.size() && moveSiblingTo(s, dragId, to)) { commit("탭 " + nm + " 순서 변경"); return true; }
+        if (from < (int)pages.size() && moveSiblingTo(s, dragId, to)) { commit(pk + " " + nm + " 순서 변경"); return true; }
     }
     if (pick) { selectWidget(pick); return true; }
     return false;
 }
 
-// 탭 페이지: 다른 탭으로 옮겨 가면 true
+// 탭 페이지·메뉴 페이지·타일: 다른 페이지로 옮겨 가면 true
 static bool tabPageFields(Widget& w, PropRows& row) {
     Screen& s = curScreen();
     char b[160];
-    row.text("이름", langText(w, &w.text), "탭 이름", true);
-    // 같은 탭 뷰의 다른 탭으로 넘겨 보기. 순서는 탭 뷰의 목록에서 끌어서 바꾼다
-    std::vector<int> pages;
-    for (const Widget& c : s.widgets) if (c.parent == w.parent && c.type == WType::TabPage) pages.push_back(c.id);
+    const Widget* holder = findWidget(s, w.parent);
+    const WType ht = holder ? holder->type : WType::Tabview;
+    const std::string pk = pageKo(ht);
+    if (w.type == WType::Tile) row.text("이름", &w.text, "타일 이름", true);   // 화면에는 나오지 않는다(부품표용)
+    else row.text(w.type == WType::MenuPage ? "제목" : "이름", langText(w, &w.text), w.type == WType::MenuPage ? "페이지 제목" : "탭 이름", true);
+    // 같은 담는 위젯의 다른 페이지로 넘겨 보기. 순서는 담는 위젯의 목록에서 끌어서 바꾼다
+    const std::vector<int> pages = pagesOf(s, w.parent);
     const int at = (int)(std::find(pages.begin(), pages.end(), w.id) - pages.begin());
     const int tv = w.parent;
-    fieldLabel("탭");
+    fieldLabel(pk.c_str());
     int go = 0;
     if (textLink("‹ 이전", at > 0 ? col::ink : col::hair2) && at > 0) go = pages[at - 1];
     ImGui::SameLine(0, px(14));
@@ -461,9 +475,256 @@ static bool tabPageFields(Widget& w, PropRows& row) {
     ImGui::SameLine(0, px(14));
     if (textLink("다음 ›", at + 1 < (int)pages.size() ? col::ink : col::hair2) && at + 1 < (int)pages.size()) go = pages[at + 1];
     ImGui::SameLine(0, px(18));
-    if (textLink("탭 뷰")) go = tv;
-    tooltip("탭 목록 보기 · 끌어서 순서 바꾸기");
+    if (textLink(typeInfo(ht).ko)) go = tv;
+    tooltip((pk + " 목록 보기 · 끌어서 순서 바꾸기").c_str());
     if (go) { selectWidget(go); return true; }
+    return false;
+}
+
+// 그림 하나 고르기: 도면의 그림이나 파일. none이 있으면 맨 위에 '없음' 항목. 바뀌면 true(되돌리기 기록은 부른 쪽이)
+static bool imagePick(const char* id, std::string* name, const char* none, const char* empty = "고르기") {
+    bool changed = false;
+    pushFont(F.ui, 15);
+    const auto* cur = name->empty() ? nullptr : image::find(g.doc, *name);
+    const std::string shown = name->empty() ? std::string(none ? none : empty) : cur ? (*cur)->file : *name + " (도면에 없음)";
+    if (comboField(id, shown.c_str(), ImGui::GetContentRegionAvail().x)) {
+        if (none && ImGui::Selectable(none, name->empty()) && !name->empty()) { name->clear(); changed = true; }
+        for (auto& x : g.doc.images)
+            if (ImGui::Selectable((x->file + "##" + x->name).c_str(), x->name == *name) && x->name != *name) { *name = x->name; changed = true; }
+        if (!g.doc.images.empty()) ImGui::Separator();
+        if (ImGui::Selectable("파일에서 불러오기…")) {
+            std::wstring p;
+            std::string err;
+            if (platformOpenImage(p)) {
+                if (auto a = image::load(p, g.doc, err)) { g.doc.images.push_back(a); *name = a->name; changed = true; }
+                else showToast("불러올 수 없음 · " + err);
+            }
+        }
+        endComboField();
+    }
+    ImGui::PopFont();
+    return changed;
+}
+
+static void fitField(Widget& w) {
+    fieldLabel("맞추기", w.minv != 0);
+    const char* fits[image::FIT_COUNT];
+    for (int i = 0; i < image::FIT_COUNT; i++) fits[i] = image::fitKo(i);
+    int f = image::fit(w);
+    if (segTabs("##fit", fits, image::FIT_COUNT, &f) && f != w.minv) { w.minv = f; commit(w.name + " 맞추기 " + fits[f]); }
+}
+
+static void colorRow(Widget& w, const char* label, const char* id, int* v, int def) {
+    fieldLabel(label);
+    int cr = colorField(id, v, true, *v, ImGui::GetContentRegionAvail().x);
+    if (cr == 3) *v = def;
+    handleField(cr == 3 ? 2 : cr, w.name + " " + label);
+}
+
+static void multiRow(Widget& w, const char* label, const char* hint, std::string* v, float W, float h, const char* note) {
+    fieldLabel(label);
+    if (hint) {
+        textAt(ImGui::GetWindowDrawList(), F.ui, 14, ImGui::GetCursorScreenPos() + ImVec2(0, px(5)), col::ink3, hint);
+        ImGui::NewLine();
+    }
+    handleField(fieldMultiline((std::string("##") + label).c_str(), v, W, px(h)), w.name + " " + note);
+}
+
+// 스팬: 조각마다 글자, 색, 크기, 밑줄
+static void spanFields(Widget& w, float W) {
+    std::vector<SpanPart> parts = spanParts(w);
+    int live = 0;   // handleField: 1 편집 중, 2 확정
+    std::string note;
+    int remove = -1;
+    auto mark = [&](int r, const char* n) { if (r) { live = std::max(live, r); note = n; } };
+    for (int i = 0; i < (int)parts.size(); i++) {
+        SpanPart& p = parts[i];
+        ImGui::PushID(i);
+        char b[48];
+        snprintf(b, sizeof b, "조각 %d", i + 1);
+        fieldLabel(b, p.color >= 0 || p.size > 0 || p.decor > 0);
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - textW(F.med, 14, "빼기"));
+        if (parts.size() > 1 && textLink("빼기", col::ink2)) remove = i;
+        mark(fieldText("##st", &p.text, W, "글자"), "스팬 글자");
+        // 색: 켜면 고른 색, 끄면 위젯의 글자색을 물려받는다
+        bool own = p.color >= 0;
+        auto tag = [](const char* t) {   // 토글 앞의 작은 이름표
+            const ImVec2 q = ImGui::GetCursorScreenPos();
+            textAt(ImGui::GetWindowDrawList(), F.ui, 13, q + ImVec2(0, px(5)), col::ink3, t);
+            ImGui::Dummy(ImVec2(textW(F.ui, 13, t) + px(4), px(1)));
+            ImGui::SameLine(0, 0);
+        };
+        tag("색");
+        if (toggleField("##own", &own)) { p.color = own ? 0xE53935 : -1; mark(2, "스팬 색"); }
+        tooltip("조각만의 색 (끄면 위젯 글자색)");
+        ImGui::SameLine(0, px(10));
+        if (own) {
+            const int cr = colorField("##sc", &p.color, true, p.color, W * 0.36f);
+            if (cr == 3) p.color = 0xE53935;
+            mark(cr == 3 ? 2 : cr, "스팬 색");
+            ImGui::SameLine(0, px(8));
+        }
+        std::string sz = p.size ? std::to_string(p.size) + " px" : "크기 그대로";
+        if (comboField("##ssz", sz.c_str(), ImGui::GetContentRegionAvail().x - px(44) - textW(F.ui, 13, "밑줄"))) {
+            if (ImGui::Selectable("크기 그대로", p.size == 0) && p.size) { p.size = 0; mark(2, "스팬 크기"); }
+            for (int k = 0; k < kFontSizeCount; k++)
+                if (ImGui::Selectable((std::to_string(kFontSizes[k]) + " px").c_str(), p.size == kFontSizes[k]) && p.size != kFontSizes[k]) { p.size = kFontSizes[k]; mark(2, "스팬 크기"); }
+            endComboField();
+        }
+        ImGui::SameLine(0, px(8));
+        tag("밑줄");
+        bool ul = (p.decor & 1) != 0;
+        if (toggleField("##ul", &ul)) { p.decor = (p.decor & ~1) | (ul ? 1 : 0); mark(2, "스팬 밑줄"); }
+        tooltip("밑줄");
+        ImGui::PopID();
+        gap(4);
+    }
+    if (textLink("+ 조각 추가")) { parts.push_back({"Text", -1, 0, 0}); mark(2, "스팬 조각 추가"); }
+    if (remove >= 0) { parts.erase(parts.begin() + remove); mark(2, "스팬 조각 빼기"); }
+    if (live) {
+        setSpanParts(w, parts);
+        handleField(live, w.name + " " + note);
+    }
+    noteText("조각마다 색과 크기를 달리 한 글자입니다. 글꼴은 위젯 스타일을 따릅니다.");
+}
+
+// 01~05 밖의 새 위젯들. 위젯 목록이 바뀌었으면 true
+static bool moreFields(Widget& w, float W, PropRows& row) {
+    switch (w.type) {
+    case WType::AnimImg: {
+        Screen& s = curScreen();
+        (void)s;
+        std::vector<std::string> names = imageNames(w);
+        fieldLabel("그림", !names.empty());
+        int remove = -1;
+        for (int k = 0; k < (int)names.size(); k++) {
+            const auto* a = image::find(g.doc, names[k]);
+            char b[160];
+            snprintf(b, sizeof b, "%02d  %s", k + 1, a ? (*a)->file.c_str() : (names[k] + " (도면에 없음)").c_str());
+            ImGui::PushID(k);
+            const ImVec2 rp = ImGui::GetCursorScreenPos();
+            textAt(ImGui::GetWindowDrawList(), F.ui, 14, rp + ImVec2(0, px(4)), a ? col::ink : col::red, ellipsize(F.ui, 14, b, W - px(40)).c_str());
+            ImGui::SetCursorScreenPos(rp + ImVec2(W - textW(F.med, 14, "빼기"), px(2)));
+            if (textLink("빼기", col::ink2)) remove = k;
+            ImGui::SetCursorScreenPos(rp + ImVec2(0, px(24)));
+            ImGui::PopID();
+        }
+        std::string add;
+        if (imagePick("##aimgadd", &add, nullptr, "+ 그림 더하기") && !add.empty()) {
+            names.push_back(add);
+            std::string t;
+            for (auto& n : names) t += (t.empty() ? "" : "\n") + n;
+            w.text2 = t;
+            commit(w.name + " 그림 더하기");
+        }
+        if (remove >= 0) {
+            names.erase(names.begin() + remove);
+            std::string t;
+            for (auto& n : names) t += (t.empty() ? "" : "\n") + n;
+            w.text2 = t;
+            commit(w.name + " 그림 빼기");
+        }
+        fitField(w);
+        row.num("한 바퀴 ms", &w.x2.animMs, 50, 60000);
+        row.flag("계속 되풀이", &w.checked);
+        noteText("편집 화면에서는 첫 장에 멈춰 있고, 시뮬레이터와 장치에서 차례로 바뀝니다. 그림은 모두 위젯 크기로 줄여 플래시에 넣습니다.");
+        break;
+    }
+    case WType::ImageButton:
+        fieldLabel("평소 그림", !w.text.empty());
+        if (imagePick("##ibrel", &w.text, nullptr)) commit(w.name + " 평소 그림");
+        fieldLabel("눌린 그림", !w.text2.empty());
+        if (imagePick("##ibpr", &w.text2, "평소 그림 그대로")) commit(w.name + " 눌린 그림");
+        fitField(w);
+        noteText("그림은 위젯 크기로 줄여 플래시에 넣습니다.");
+        break;
+    case WType::ButtonMatrix:
+        multiRow(w, "버튼", "한 줄이 한 줄, 버튼 사이는 |", &w.text2, W, 96, "버튼");
+        row.flag("하나만 켜기", &w.checked);
+        tooltip("누른 버튼 하나만 켜진 채로 남습니다(라디오 버튼처럼)");
+        break;
+    case WType::Calendar: {
+        row.text("오늘", &w.text, "오늘", true);
+        Ymd t;
+        if (!parseDate(w.text, t)) noteText("날짜는 2026-12-02처럼 적습니다.");
+        multiRow(w, "표시할 날", "띄어쓰기나 줄로 나눈 날짜", &w.text2, W, 54, "표시할 날");
+        fieldLabel("머리", w.x2.calHeader != 1);
+        const char* heads[3] = {"없음", "화살표", "드롭다운"};
+        int h = std::clamp(w.x2.calHeader, 0, 2);
+        if (segTabs("##calh", heads, 3, &h) && h != w.x2.calHeader) { w.x2.calHeader = h; commit(w.name + " 머리 " + heads[h]); }
+        row.flag("요일 한글", &w.checked);
+        break;
+    }
+    case WType::Canvas:
+        colorRow(w, "바탕색", "##cvbg", &w.color, 0xFFFFFF);
+        noteText("그리기는 사용자 코드에서: lv_canvas_init_layer → lv_draw_… → lv_canvas_finish_layer. 버퍼는 RAM에 둡니다.");
+        break;
+    case WType::Line: {
+        row.text("점", &w.text2, "점", true);
+        tooltip("x,y를 띄어쓰기로 나눠 적습니다: 0,50 40,10 80,40 (위젯 왼쪽 위가 0,0)");
+        row.num("두께", &w.value, 1, 40);
+        colorRow(w, "색", "##lncol", &w.color, 0x2196F3);
+        row.flag("둥근 끝", &w.checked);
+        const std::vector<LinePt> pts = linePoints(w.text2);
+        if (!pts.empty() && textLink("점에 맞춰 크기")) {
+            int mx = 1, my = 1;
+            for (const LinePt& p : pts) { mx = std::max(mx, p.x); my = std::max(my, p.y); }
+            w.w = mx + std::max(1, w.value);
+            w.h = my + std::max(1, w.value);
+            w.autoSize = false;
+            commit(w.name + " 점에 맞춰 크기");
+        }
+        break;
+    }
+    case WType::List: {
+        fieldLabel("항목");
+        std::string sym;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - textW(F.med, 14, "기호"));
+        if (symbolPick("##lsym", &sym)) {
+            if (!w.text2.empty() && w.text2.back() != '\n') w.text2 += '\n';
+            w.text2 += sym + " ";
+            commit(w.name + " 기호 항목");
+        }
+        tooltip("기호로 시작하는 새 항목 (맨 앞 기호는 아이콘이 됩니다)");
+        textAt(ImGui::GetWindowDrawList(), F.ui, 14, ImGui::GetCursorScreenPos() + ImVec2(0, px(5)), col::ink3, "한 줄에 하나씩 · '# '로 시작하면 소제목");
+        ImGui::NewLine();
+        handleField(fieldMultiline("##items", &w.text2, W, px(110)), w.name + " 항목");
+        noteText("항목을 누르면 목록의 클릭 이벤트가 불립니다. 콜백에서 lv_event_get_target(e)이 누른 항목입니다.");
+        break;
+    }
+    case WType::Msgbox: {
+        row.text("제목", &w.text, "제목", true);
+        multiRow(w, "내용", nullptr, &w.text2, W, 54, "내용");
+        multiRow(w, "버튼", "한 줄에 하나씩", &w.text3, W, 54, "버튼");
+        row.flag("닫기 버튼", &w.checked);
+        bool bc = w.x2.btnClose != 0;
+        fieldLabel("버튼 누르면 숨기기");
+        if (toggleField("##mbclose", &bc)) { w.x2.btnClose = bc ? 1 : 0; commit(w.name + " 버튼 누르면 숨기기 " + (bc ? "켬" : "끔")); }
+        noteText("아래 버튼을 누르면 메시지 상자의 클릭 이벤트가 불립니다. 닫으면 지우지 않고 숨기므로 '보이기' 동작으로 다시 엽니다.");
+        break;
+    }
+    case WType::Span: spanFields(w, W); break;
+    case WType::Spinbox:
+        row.num("값", &w.value, w.minv, w.maxv);
+        row.num("최소", &w.minv, -999999999, w.maxv - 1);
+        row.num("최대", &w.maxv, w.minv + 1, 999999999);
+        row.num("자리 수", &w.x2.digits, 1, 10);
+        row.num("소수 자리", &w.x2.decimals, 0, std::max(0, std::clamp(w.x2.digits, 1, 10) - 1));
+        row.flag("끝에서 돌아가기", &w.checked);
+        noteText("값은 정수로 다룹니다. 소수 2자리면 1234가 12.34로 보입니다. 버튼 이벤트의 '값 더하기'로 올리고 내립니다.");
+        break;
+    case WType::Table:
+        multiRow(w, "칸", "한 줄이 한 행, 칸 사이는 |", &w.text2, W, 110, "칸");
+        noteText("열 너비는 위젯 너비를 똑같이 나눕니다.");
+        break;
+    case WType::Win:
+        row.text("제목", langText(w, &w.text), "제목", true);
+        row.flag("닫기 버튼", &w.checked);
+        row.num("머리 높이", &w.x2.tabSize, 16, 200);
+        noteText("안에 놓은 위젯은 머리 아래 내용 칸에 들어갑니다. 닫기는 창을 숨깁니다.");
+        break;
+    default: noteText("이 형식은 고유 속성이 없습니다."); break;
+    }
     return false;
 }
 
@@ -571,13 +832,15 @@ bool propsSettings(Widget& w, float W) {
         row.flag("바깥 누르면 닫기", &w.checked);
         tooltip("어두운 곳을 누르면 닫힙니다. 여는 것은 버튼 이벤트의 '보이기'로.");
         break;
-    case WType::Tabview:
+    case WType::Tabview: case WType::Menu: case WType::Tileview:
         if (tabviewFields(w, W, row)) return true;
         break;
-    case WType::TabPage:
+    case WType::TabPage: case WType::MenuPage: case WType::Tile:
         if (tabPageFields(w, row)) return true;
         break;
-    default: noteText("이 형식은 고유 속성이 없습니다."); break;
+    default:
+        if (moreFields(w, W, row)) return true;
+        break;
     }
     if (g.lang > 0 && trSource(w)) {
         snprintf(b, sizeof b, "%s 번역 편집 중", g.doc.langs[g.lang].c_str());

@@ -36,9 +36,53 @@ std::string valueText(const Widget& w, lv_obj_t* o) {
     case WType::Roller: lv_roller_get_selected_str(o, b, sizeof b); break;
     case WType::Textarea: return lv_textarea_get_text(o);
     case WType::Tabview: snprintf(b, sizeof b, "%d번째 탭", (int)lv_tabview_get_tab_active(o) + 1); break;
+    case WType::Tileview: {
+        lv_obj_t* t = lv_tileview_get_tile_active(o);
+        snprintf(b, sizeof b, "%d번째 타일", t ? (int)lv_obj_get_index(t) + 1 : 0);
+        break;
+    }
+    case WType::ButtonMatrix: {
+        const uint32_t k = lv_buttonmatrix_get_selected_button(o);
+        const char* t = k == LV_BUTTONMATRIX_BUTTON_NONE ? nullptr : lv_buttonmatrix_get_button_text(o, k);
+        return t ? t : "";
+    }
+    case WType::Calendar: {
+        lv_calendar_date_t dt;
+        if (lv_calendar_get_pressed_date(o, &dt) == LV_RESULT_OK) snprintf(b, sizeof b, "%04d-%02d-%02d", (int)dt.year, (int)dt.month, (int)dt.day);
+        break;
+    }
+    case WType::Spinbox: {
+        const int dec = std::clamp(w.x2.decimals, 0, 9);
+        const int32_t v = lv_spinbox_get_value(o);
+        if (!dec) snprintf(b, sizeof b, "%d", (int)v);
+        else {
+            int p = 1;
+            for (int k = 0; k < dec; k++) p *= 10;
+            snprintf(b, sizeof b, "%s%d.%0*d", v < 0 ? "-" : "", (int)(std::abs(v) / p), dec, (int)(std::abs(v) % p));
+        }
+        break;
+    }
+    case WType::Table: {
+        uint32_t r = 0, c = 0;
+        lv_table_get_selected_cell(o, &r, &c);
+        if (r != LV_TABLE_CELL_NONE && c != LV_TABLE_CELL_NONE) {
+            const char* t = lv_table_get_cell_value(o, r, c);
+            snprintf(b, sizeof b, "%d행 %d열 %s", (int)r + 1, (int)c + 1, t ? t : "");
+        }
+        break;
+    }
     default: break;
     }
     return b;
+}
+
+// 목록 항목·메시지 상자 버튼처럼 위젯 안에서 누른 것: 그 안의 마지막 글자
+std::string pressedText(lv_obj_t* t) {
+    for (int32_t i = (int32_t)lv_obj_get_child_count(t) - 1; i >= 0; i--) {
+        lv_obj_t* c = lv_obj_get_child(t, i);
+        if (lv_obj_check_type(c, &lv_label_class)) return lv_label_get_text(c);
+    }
+    return "";
 }
 
 void simLoad(int si, int anim = TR_NONE, int ms = 0);
@@ -83,6 +127,7 @@ std::string runAction(const EventBind& b) {
                 case WType::Slider: v = add ? lv_slider_get_value(t) + b.val : b.val; lv_slider_set_value(t, v, LV_ANIM_ON); changed = true; break;
                 case WType::Bar: v = add ? lv_bar_get_value(t) + b.val : b.val; lv_bar_set_value(t, v, LV_ANIM_ON); break;
                 case WType::Arc: v = add ? lv_arc_get_value(t) + b.val : b.val; lv_arc_set_value(t, v); changed = true; break;
+                case WType::Spinbox: v = add ? lv_spinbox_get_value(t) + b.val : b.val; lv_spinbox_set_value(t, v); changed = true; break;
                 case WType::Roller: {
                     const int32_t n = (int32_t)lv_roller_get_option_count(t);
                     v = std::clamp(add ? (int32_t)lv_roller_get_selected(t) + b.val : b.val, (int32_t)0, std::max(n - 1, (int32_t)0));
@@ -113,6 +158,7 @@ void simEventCb(lv_event_t* e) {
     static const lv_event_code_t map[EV_COUNT] = {LV_EVENT_CLICKED, LV_EVENT_PRESSED, LV_EVENT_RELEASED, LV_EVENT_LONG_PRESSED,
                                                   LV_EVENT_VALUE_CHANGED, LV_EVENT_FOCUSED, LV_EVENT_DEFOCUSED};
     lv_obj_t* o = (lv_obj_t*)lv_event_get_target(e);
+    const bool inner = o != lv_event_get_current_target(e);   // 목록 항목·메시지 상자 버튼에서 올라온 것
     const int id = (int)(intptr_t)lv_event_get_user_data(e);
     const Widget* w = findWidget(g_simDoc.screens[g_simScr], id);
     if (!w) return;
@@ -132,9 +178,9 @@ void simEventCb(lv_event_t* e) {
         lvhost::SimEvent ev;
         ev.t = lvhost::simTime();
         ev.screen = from; ev.widget = id; ev.code = code; ev.name = w->name; ev.cb = cb; ev.go = g;
-        ev.value = code == EV_VALUE_CHANGED ? valueText(*w, o) : "";
+        ev.value = code == EV_VALUE_CHANGED ? valueText(*w, (lv_obj_t*)lv_event_get_current_target(e)) : inner && code == EV_CLICKED ? pressedText(o) : "";
         ev.act = actNote;
-        const bool flow = w->type == WType::Slider || w->type == WType::Arc || w->type == WType::Roller || w->type == WType::Textarea;
+        const bool flow = w->type == WType::Slider || w->type == WType::Arc || w->type == WType::Roller || w->type == WType::Textarea || w->type == WType::Tileview;
         if (flow && !g_simLog.empty()) {   // 끄는 동안 이어지는 값 변화는 한 줄로
             lvhost::SimEvent& l = g_simLog.back();
             if (code == EV_VALUE_CHANGED && l.widget == id && l.code == code && l.screen == from && l.cb == cb && l.go == g && ev.t - l.t < 1.0) {
@@ -153,7 +199,8 @@ void simEventCb(lv_event_t* e) {
             push(b.cb, b.go);
             if (!b.go.empty() && go.empty()) { go = b.go; goAnim = b.anim; goMs = b.animMs; }
         }
-    if (!bound && ((code == EV_CLICKED && w->type == WType::Button) || code == EV_VALUE_CHANGED)) push("", "");
+    const bool click = w->type == WType::Button || w->type == WType::ImageButton || ((w->type == WType::List || w->type == WType::Msgbox) && inner);
+    if (!bound && ((code == EV_CLICKED && click) || code == EV_VALUE_CHANGED)) push("", "");
     if (!go.empty()) {
         const int t = screenByName(g_simDoc, go);
         if (t >= 0 && t != g_simScr) simLoad(t, goAnim, goMs);
@@ -251,7 +298,7 @@ static lv_obj_t* liveObj(int id) {
 }
 std::string objText(int id) {
     lv_obj_t* o = liveObj(id);
-    if (o && lv_obj_check_type(o, &lv_textarea_class)) return lv_textarea_get_text(o);
+    if (o && lv_obj_has_class(o, &lv_textarea_class)) return lv_textarea_get_text(o);   // 스핀박스도 입력창
     return o && lv_obj_check_type(o, &lv_label_class) ? lv_label_get_text(o) : "";
 }
 int objValue(int id) {
@@ -263,6 +310,8 @@ int objValue(int id) {
     if (lv_obj_check_type(o, &lv_roller_class)) return (int)lv_roller_get_selected(o);
     if (lv_obj_check_type(o, &lv_dropdown_class)) return (int)lv_dropdown_get_selected(o);
     if (lv_obj_check_type(o, &lv_tabview_class)) return (int)lv_tabview_get_tab_active(o);
+    if (lv_obj_check_type(o, &lv_spinbox_class)) return lv_spinbox_get_value(o);
+    if (lv_obj_check_type(o, &lv_tileview_class)) { lv_obj_t* t = lv_tileview_get_tile_active(o); return t ? (int)lv_obj_get_index(t) : -1; }
     return lv_obj_has_state(o, LV_STATE_CHECKED) ? 1 : 0;
 }
 bool objHidden(int id) {

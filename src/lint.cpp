@@ -39,7 +39,7 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
 
         const Rect* r = rectOf(w.id);
         const Rect* p = rectOf(w.parent);
-        if (r && p && !w.hidden && w.type != WType::TabPage) {   // 안 보이는 탭 페이지는 탭 뷰 옆에 비켜 있다
+        if (r && p && !w.hidden && !isPage(w.type)) {   // 안 보이는 탭 페이지·타일은 담는 위젯 옆에 비켜 있다
             int over = std::max({p->x1 - r->x1, r->x2 - p->x2, p->y1 - r->y1, r->y2 - p->y2});
             if (over > 0)
                 out.push_back({w.id, true, (w.parent ? "부모 밖으로 " : "화면 밖으로 ") + std::to_string(over) + "px 나감"});
@@ -53,11 +53,29 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
         // 기본 글꼴에도, 함께 내보낼 한글 글꼴에도 없는 글자
         // 원형 화면: 네 귀가 원 밖이면 보이지 않는다
         if (d.round && d.resW == d.resH && r && !w.hidden && w.type != WType::Arc && w.type != WType::Spinner && w.type != WType::Led &&
-            w.type != WType::Modal && w.type != WType::TabPage) {
+            w.type != WType::Modal && !isPage(w.type)) {
             const bool disc = w.type == WType::Container && w.style[ST_DEFAULT][SP_RADIUS].set && w.style[ST_DEFAULT][SP_RADIUS].v * 2 >= std::min(rw(*r), rh(*r));
             const double c = d.resW * 0.5;
             const double dx = std::max(std::abs(r->x1 - c), std::abs(r->x2 + 1 - c)), dy = std::max(std::abs(r->y1 - c), std::abs(r->y2 + 1 - c));
             if (!disc && dx * dx + dy * dy > (c + 1) * (c + 1)) out.push_back({w.id, false, "원형 화면 밖으로 모서리가 잘림"});
+        }
+        if ((w.type == WType::AnimImg || w.type == WType::ImageButton) && !w.hidden) {
+            int missing = 0;
+            const std::vector<std::string> names = imageNames(w);
+            for (const std::string& n : names) missing += !image::find(d, n);
+            if (names.empty() || (w.type == WType::ImageButton && w.text.empty())) out.push_back({w.id, false, "그림이 없음 — 설정에서 그림을 고르세요"});
+            else if (missing) out.push_back({w.id, true, "도면에 없는 그림 " + std::to_string(missing) + "개"});
+            const int kb = (int)names.size() * std::max(1, w.w) * std::max(1, w.h) * (d.depth == 16 ? 2 : 4) / 1024;
+            if (kb > 512) out.push_back({w.id, false, "그림들이 플래시 " + std::to_string(kb) + " KB를 차지함"});
+        }
+        if (w.type == WType::Canvas && !w.hidden) {
+            const int kb = std::max(1, w.w) * std::max(1, w.h) * (d.depth == 16 ? 2 : 4) / 1024;
+            if (kb > 64) out.push_back({w.id, false, "캔버스가 RAM " + std::to_string(kb) + " KB를 차지함"});
+        }
+        if (w.type == WType::Spinbox) {
+            long long lim = 1;
+            for (int k = 0; k < std::clamp(w.x2.digits, 1, 10); k++) lim *= 10;
+            if (w.maxv >= lim || -(long long)w.minv >= lim) out.push_back({w.id, false, "범위가 자리 수(" + std::to_string(w.x2.digits) + ")보다 큼 — 넘는 값은 잘림"});
         }
         if (w.type == WType::Image && !w.hidden) {
             const bool have = image::find(d, w.text) != nullptr;
@@ -102,7 +120,7 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
     auto noOverlap = [&](const Widget& w) {
         // 시트를 다 덮는 그림은 배경이므로 겹침으로 치지 않는다
         const bool backdrop = w.type == WType::Image && w.parent == 0 && w.x <= 0 && w.y <= 0 && w.w >= d.resW && w.h >= d.resH;
-        return w.hidden || backdrop || w.type == WType::Container || w.type == WType::Arc || w.type == WType::Modal || w.type == WType::Tabview || w.type == WType::TabPage;
+        return w.hidden || backdrop || w.type == WType::Container || w.type == WType::Arc || w.type == WType::Modal || isPager(w.type) || isPage(w.type) || w.type == WType::Win;
     };
     for (size_t i = 0; i < s.widgets.size(); i++) {
         const Widget& a = s.widgets[i];

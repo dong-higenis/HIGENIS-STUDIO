@@ -213,8 +213,10 @@ static void generateFont(const Document& d, const fontgen::Plan& pl, const std::
 static void generateImages(const Document& d, const std::string& stamp, std::vector<GenFile>& files) {
     std::set<std::string> done;
     for (auto& s : d.screens)
-        for (auto& w : s.widgets) {
-            const auto* a = w.type == WType::Image ? image::find(d, w.text) : nullptr;
+        for (auto& w0 : s.widgets)
+          for (const std::string& name : imageNames(w0)) {   // 애니 이미지·이미지 버튼은 그림마다 이미지처럼
+            const Widget w = imageProxy(w0, name);
+            const auto* a = image::find(d, w.text);
             if (!a) continue;
             int W, H;
             image::size(d, w, W, H);
@@ -364,6 +366,14 @@ static GenFile uiHeader(const DocGen& g) {
         if (uses(WType::Qrcode)) uh += " *   LV_USE_QRCODE             1  (기본은 꺼져 있음)\n";
         if (uses(WType::Scale)) uh += " *   LV_USE_SCALE              1\n";
         if (uses(WType::Chart)) uh += " *   LV_USE_CHART              1\n";
+        static const struct { WType t; const char* line; } more[] = {
+            {WType::AnimImg, "LV_USE_ANIMIMG            1"}, {WType::ButtonMatrix, "LV_USE_BUTTONMATRIX       1"},
+            {WType::Calendar, "LV_USE_CALENDAR           1  (머리를 쓰면 LV_USE_CALENDAR_HEADER_ARROW·DROPDOWN도)"},
+            {WType::Canvas, "LV_USE_CANVAS             1"}, {WType::ImageButton, "LV_USE_IMAGEBUTTON        1"},
+            {WType::Line, "LV_USE_LINE               1"}, {WType::Msgbox, "LV_USE_MSGBOX             1"},
+            {WType::Span, "LV_USE_SPAN               1"}, {WType::Spinbox, "LV_USE_SPINBOX            1"},
+            {WType::Table, "LV_USE_TABLE              1"}, {WType::Tileview, "LV_USE_TILEVIEW           1"}};
+        for (auto& m : more) if (uses(m.t)) uh += std::string(" *   ") + m.line + "\n";
     }
     if (d.round && d.resW == d.resH) uh += " *\n * 원형 화면\n";
     if (!d.credit.empty()) uh += " *\n * " + cmt(d.credit, 400) + "\n";
@@ -485,6 +495,10 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
     if (g.usesFx) {
         files.push_back({"higenis_fx.c", kHigenisFxC});
         files.push_back({"higenis_fx.h", kHigenisFxH});
+    }
+    if (g.usesWg) {
+        files.push_back({"higenis_widgets.c", kHigenisWgC});
+        files.push_back({"higenis_widgets.h", kHigenisWgH});
     }
     generateImages(d, g.stamp, files);
     files.insert(files.begin(), uiSource(d, g.idents));

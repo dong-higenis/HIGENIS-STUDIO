@@ -128,6 +128,7 @@ std::string queryState(std::string key) {
     else if (!w) got = "(no widget)";
     else if (key == "text") got = w->text;
     else if (key == "text2") got = w->text2;
+    else if (key == "text3") got = w->text3;
     else if (key == "xy") { snprintf(b, sizeof b, "%d,%d", w->x, w->y); got = b; }
     else if (key == "wh") { snprintf(b, sizeof b, "%d,%d", w->w, w->h); got = b; }
     else if (key == "abs") { snprintf(b, sizeof b, "%d,%d,%d,%d", r.x1, r.y1, rw(r), rh(r)); got = b; }
@@ -463,7 +464,7 @@ bool runCommand(const std::string& c, const std::string& a) {
         {"motiont", [](Arg c, Arg a) { g.motionT = atoi(a.c_str()); g.needsBuild = true; }},   // 움직임 표의 바늘(ms, -1 끝)
         {"dump", [](Arg c, Arg a) { if (g_script.log) dumpState(g_script.log, a); }},
         {"shot", [](Arg c, Arg a) { g_script.shot = utf8ToWide(atScript(a)); }},
-        {"set", [](Arg c, Arg a) {   // set 위젯 항목 값  (x y w h value min max color checked hidden locked align auto text text2 name)
+        {"set", [](Arg c, Arg a) {   // set 위젯 항목 값  (x y w h value min max color checked hidden locked align auto text text2 text3 name)
             char n[64] = "", f[32] = ""; int used = 0;
             sscanf(a.c_str(), "%63s %31s %n", n, f, &used);
             const std::string v = used > 0 && used <= (int)a.size() ? a.substr(used) : "";
@@ -489,6 +490,7 @@ bool runCommand(const std::string& c, const std::string& a) {
             else if (k == "auto") w->autoSize = bv;
             else if (k == "text") *langText(*w, &w->text) = v;
             else if (k == "text2") *langText(*w, &w->text2) = v;
+            else if (k == "text3") w->text3 = v;
             else if (k == "name") {
                 if (!validIdent(v)) { g_cmdErr = "bad name " + v; return; }
                 w->name = uniqueName(s, v, w->id);
@@ -523,7 +525,7 @@ const char* kAgentHelp =
     "읽기: get 키[:위젯] · list · sheets · doc · help\n"
     "  키: sel widgets screen sheet res rev note errors advice dirty text xy wh abs hidden locked parent index …\n"
     "고치기: add 형식 이름 부모|- x y w h · set 위젯 항목 값 · del 위젯 · settext 위젯 글자\n"
-    "  set 항목: x y w h value min max color(RRGGBB) checked hidden locked align(0-8) auto text text2 name\n"
+    "  set 항목: x y w h value min max color(RRGGBB) checked hidden locked align(0-8) auto text text2 text3 name\n"
     "  형식: container label button switch checkbox slider bar arc dropdown roller textarea led spinner image modal tabview keyboard qrcode scale chart\n"
     "  setst 위젯 속성 값(bg_color bg_opa radius text_color bg_grad_color bg_grad_dir …) · setx 위젯 키 값\n"
     "  addevent 위젯 사건 동작 대상 값 · addvar 이름 처음 최소 최대 · bind 위젯 변수 · addcolor 이름 RRGGBB\n"

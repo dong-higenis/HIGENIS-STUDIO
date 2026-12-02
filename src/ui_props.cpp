@@ -199,8 +199,8 @@ static void propsSize(Widget& w, float W) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     char b[160];
     snprintf(b, sizeof b, "%s 기준", alignKo(w.align));
-    if (w.type == WType::Modal || w.type == WType::TabPage) {
-        sectionHeader("01", "치수", w.type == WType::Modal ? "화면 전체" : "탭이 정함", false);
+    if (w.type == WType::Modal || isPage(w.type)) {
+        sectionHeader("01", "치수", w.type == WType::Modal ? "화면 전체" : w.type == WType::TabPage ? "탭이 정함" : w.type == WType::Tile ? "타일 뷰가 정함" : "메뉴가 정함", false);
     } else if (sectionHeader("01", "치수", b)) {
         const Rect* r = nullptr;
         auto it = lvhost::coords().find(w.id);

@@ -1,0 +1,312 @@
+/* 목록·창·메뉴(기본 위젯으로), 메시지 상자·스팬·달력(버전 차이 맞추기). higenis_widgets.h 참고 */
+#include "higenis_widgets.h"
+
+#define HG_LEGACY (LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR < 2)   /* 9.1: 몇몇 함수의 옛 이름 */
+
+/* 밝은 테마에서도 어두운 테마에서도 보이는 회색 덧칠 */
+static void tint(lv_obj_t * o, lv_opa_t opa, lv_style_selector_t sel)
+{
+    lv_obj_set_style_bg_color(o, lv_color_hex(0x808080), sel);
+    lv_obj_set_style_bg_opa(o, opa, sel);
+}
+
+static void line_below(lv_obj_t * o)
+{
+    lv_obj_set_style_border_width(o, 1, 0);
+    lv_obj_set_style_border_side(o, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_border_color(o, lv_color_hex(0x808080), 0);
+    lv_obj_set_style_border_opa(o, LV_OPA_40, 0);
+}
+
+/* 머리: 가로로 놓는 띠 */
+static lv_obj_t * header(lv_obj_t * parent, int32_t h)
+{
+    lv_obj_t * o = lv_obj_create(parent);
+    lv_obj_remove_style_all(o);
+    lv_obj_set_size(o, lv_pct(100), h);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(o, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(o, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_left(o, 12, 0);
+    lv_obj_set_style_pad_right(o, 4, 0);
+    lv_obj_set_style_pad_column(o, 6, 0);
+    tint(o, LV_OPA_20, 0);
+    line_below(o);
+    return o;
+}
+
+static lv_obj_t * square_button(lv_obj_t * parent, int32_t h, const char * symbol)
+{
+    lv_obj_t * b = lv_button_create(parent);
+    const int32_t s = h > 16 ? h - 8 : h;
+    lv_obj_set_size(b, s, s);
+    lv_obj_set_style_pad_all(b, 0, 0);
+    lv_obj_t * l = lv_label_create(b);
+    lv_label_set_text(l, symbol);
+    lv_obj_center(l);
+    return b;
+}
+
+/* ───────────── 목록 ───────────── */
+lv_obj_t * higenis_list_create(lv_obj_t * parent)
+{
+    lv_obj_t * list = lv_obj_create(parent);
+    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(list, 0, 0);
+    lv_obj_set_style_pad_row(list, 0, 0);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+    return list;
+}
+
+lv_obj_t * higenis_list_add_text(lv_obj_t * list, const char * txt)
+{
+    lv_obj_t * l = lv_label_create(list);
+    lv_label_set_text(l, txt);
+    lv_obj_set_width(l, lv_pct(100));
+    lv_obj_set_style_pad_hor(l, 12, 0);
+    lv_obj_set_style_pad_ver(l, 6, 0);
+    lv_obj_set_style_text_opa(l, LV_OPA_70, 0);
+    tint(l, LV_OPA_20, 0);
+    return l;
+}
+
+lv_obj_t * higenis_list_add_button(lv_obj_t * list, const char * icon, const char * txt)
+{
+    lv_obj_t * b = lv_obj_create(list);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_hor(b, 12, 0);
+    lv_obj_set_style_pad_ver(b, 10, 0);
+    lv_obj_set_style_pad_column(b, 10, 0);
+    line_below(b);
+    tint(b, LV_OPA_40, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(b, lv_theme_get_color_primary(b), LV_STATE_CHECKED);
+    lv_obj_set_style_bg_opa(b, LV_OPA_30, LV_STATE_CHECKED);
+    if (icon && icon[0]) {
+        lv_obj_t * i = lv_label_create(b);
+        lv_label_set_text(i, icon);
+    }
+    lv_obj_t * t = lv_label_create(b);
+    lv_label_set_text(t, txt);
+    lv_obj_set_flex_grow(t, 1);
+    return b;
+}
+
+/* ───────────── 창 ───────────── */
+static void hide_grandparent_cb(lv_event_t * e)
+{
+    lv_obj_t * b = (lv_obj_t *)lv_event_get_current_target(e);
+    lv_obj_add_flag(lv_obj_get_parent(lv_obj_get_parent(b)), LV_OBJ_FLAG_HIDDEN);
+}
+
+lv_obj_t * higenis_win_create(lv_obj_t * parent, const char * title, int32_t header_h, bool close_btn)
+{
+    lv_obj_t * win = lv_obj_create(parent);
+    lv_obj_set_style_pad_all(win, 0, 0);
+    lv_obj_set_style_pad_row(win, 0, 0);
+    lv_obj_set_flex_flow(win, LV_FLEX_FLOW_COLUMN);
+    lv_obj_remove_flag(win, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t * head = header(win, header_h);
+    lv_obj_t * t = lv_label_create(head);
+    lv_label_set_text(t, title);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+    lv_obj_set_flex_grow(t, 1);
+    if (close_btn) {
+        lv_obj_t * b = square_button(head, header_h, LV_SYMBOL_CLOSE);
+        lv_obj_add_event_cb(b, hide_grandparent_cb, LV_EVENT_CLICKED, NULL);
+    }
+    lv_obj_t * body = lv_obj_create(win);
+    lv_obj_remove_style_all(body);
+    lv_obj_set_width(body, lv_pct(100));
+    lv_obj_set_flex_grow(body, 1);
+    lv_obj_set_style_pad_all(body, 8, 0);
+    return win;
+}
+
+lv_obj_t * higenis_win_content(lv_obj_t * win)
+{
+    return lv_obj_get_child(win, 1);
+}
+
+/* ───────────── 메뉴 ───────────── */
+/* 메뉴 = [머리: 뒤로, 제목, (숨은)첫 제목] [몸: 목록, 페이지…] */
+static bool menu_sidebar(lv_obj_t * menu)
+{
+    return lv_obj_get_style_layout(lv_obj_get_child(menu, 1), 0) == LV_LAYOUT_FLEX;
+}
+
+static void menu_back_cb(lv_event_t * e)
+{
+    lv_obj_t * b = (lv_obj_t *)lv_event_get_current_target(e);
+    higenis_menu_show(lv_obj_get_parent(lv_obj_get_parent(b)), NULL);
+}
+
+static void menu_item_cb(lv_event_t * e)
+{
+    lv_obj_t * item = (lv_obj_t *)lv_event_get_current_target(e);
+    lv_obj_t * menu = lv_obj_get_parent(lv_obj_get_parent(lv_obj_get_parent(item)));
+    higenis_menu_show(menu, (lv_obj_t *)lv_event_get_user_data(e));
+}
+
+lv_obj_t * higenis_menu_create(lv_obj_t * parent, const char * title, int32_t header_h, bool sidebar)
+{
+    lv_obj_t * menu = lv_obj_create(parent);
+    lv_obj_set_style_pad_all(menu, 0, 0);
+    lv_obj_set_style_pad_row(menu, 0, 0);
+    lv_obj_set_flex_flow(menu, LV_FLEX_FLOW_COLUMN);
+    lv_obj_remove_flag(menu, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t * head = header(menu, header_h);
+    lv_obj_set_style_pad_left(head, 4, 0);
+    lv_obj_t * back = square_button(head, header_h, LV_SYMBOL_LEFT);
+    lv_obj_add_flag(back, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(back, menu_back_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t * t = lv_label_create(head);
+    lv_label_set_text(t, title ? title : "");
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+    lv_obj_set_flex_grow(t, 1);
+    lv_obj_set_style_pad_left(t, 8, 0);
+    lv_obj_t * keep = lv_label_create(head);   /* 목록으로 돌아올 때의 제목 */
+    lv_label_set_text(keep, title ? title : "");
+    lv_obj_add_flag(keep, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_t * body = lv_obj_create(menu);
+    lv_obj_remove_style_all(body);
+    lv_obj_set_width(body, lv_pct(100));
+    lv_obj_set_flex_grow(body, 1);
+    lv_obj_remove_flag(body, LV_OBJ_FLAG_SCROLLABLE);
+    if (sidebar) lv_obj_set_flex_flow(body, LV_FLEX_FLOW_ROW);
+    lv_obj_t * list = higenis_list_create(body);
+    lv_obj_set_style_radius(list, 0, 0);
+    lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, 0);
+    if (sidebar) {
+        lv_obj_set_size(list, lv_pct(35), lv_pct(100));
+        lv_obj_set_style_border_width(list, 1, 0);
+        lv_obj_set_style_border_side(list, LV_BORDER_SIDE_RIGHT, 0);
+    } else {
+        lv_obj_set_size(list, lv_pct(100), lv_pct(100));
+        lv_obj_set_style_border_width(list, 0, 0);
+    }
+    return menu;
+}
+
+lv_obj_t * higenis_menu_add_page(lv_obj_t * menu, const char * title)
+{
+    const bool sidebar = menu_sidebar(menu);
+    lv_obj_t * body = lv_obj_get_child(menu, 1);
+    lv_obj_t * list = lv_obj_get_child(body, 0);
+    lv_obj_t * page = lv_obj_create(body);
+    lv_obj_remove_style_all(page);
+    lv_obj_set_style_pad_all(page, 8, 0);
+    if (sidebar) {
+        lv_obj_set_height(page, lv_pct(100));
+        lv_obj_set_flex_grow(page, 1);
+    } else {
+        lv_obj_set_size(page, lv_pct(100), lv_pct(100));
+    }
+    lv_obj_add_flag(page, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_t * item = higenis_list_add_button(list, NULL, title);
+    if (!sidebar) {
+        lv_obj_t * arrow = lv_label_create(item);
+        lv_label_set_text(arrow, LV_SYMBOL_RIGHT);
+    }
+    lv_obj_add_event_cb(item, menu_item_cb, LV_EVENT_CLICKED, page);
+    return page;
+}
+
+void higenis_menu_show(lv_obj_t * menu, lv_obj_t * page)
+{
+    const bool sidebar = menu_sidebar(menu);
+    lv_obj_t * head = lv_obj_get_child(menu, 0);
+    lv_obj_t * back = lv_obj_get_child(head, 0);
+    lv_obj_t * title = lv_obj_get_child(head, 1);
+    lv_obj_t * keep = lv_obj_get_child(head, 2);
+    lv_obj_t * body = lv_obj_get_child(menu, 1);
+    lv_obj_t * list = lv_obj_get_child(body, 0);
+    const uint32_t n = lv_obj_get_child_count(body);
+    for (uint32_t i = 1; i < n; i++) {
+        lv_obj_t * pg = lv_obj_get_child(body, (int32_t)i);
+        lv_obj_t * item = lv_obj_get_child(list, (int32_t)i - 1);
+        if (pg == page) {
+            lv_obj_remove_flag(pg, LV_OBJ_FLAG_HIDDEN);
+            if (item) lv_label_set_text(title, lv_label_get_text(lv_obj_get_child(item, 0)));
+        } else {
+            lv_obj_add_flag(pg, LV_OBJ_FLAG_HIDDEN);
+        }
+        if (item && sidebar) {
+            if (pg == page) lv_obj_add_state(item, LV_STATE_CHECKED);
+            else lv_obj_remove_state(item, LV_STATE_CHECKED);
+        }
+    }
+    if (page == NULL) lv_label_set_text(title, lv_label_get_text(keep));
+    if (sidebar || page == NULL) lv_obj_remove_flag(list, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(list, LV_OBJ_FLAG_HIDDEN);
+    if (!sidebar && page) lv_obj_remove_flag(back, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(back, LV_OBJ_FLAG_HIDDEN);
+}
+
+/* ───────────── 메시지 상자 ───────────── */
+void higenis_msgbox_setup(lv_obj_t * mbox, bool close_btn, bool btn_hides)
+{
+    if (close_btn) {
+        lv_obj_t * b = lv_msgbox_add_header_button(mbox, LV_SYMBOL_CLOSE);
+        lv_obj_add_event_cb(b, hide_grandparent_cb, LV_EVENT_CLICKED, NULL);
+    }
+    lv_obj_t * foot = lv_msgbox_get_footer(mbox);
+    if (foot == NULL) return;
+    const uint32_t n = lv_obj_get_child_count(foot);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t * b = lv_obj_get_child(foot, (int32_t)i);
+        lv_obj_add_flag(b, LV_OBJ_FLAG_EVENT_BUBBLE);
+        if (btn_hides) lv_obj_add_event_cb(b, hide_grandparent_cb, LV_EVENT_CLICKED, NULL);
+    }
+    lv_obj_add_flag(foot, LV_OBJ_FLAG_EVENT_BUBBLE);
+}
+
+/* ───────────── 스팬 ───────────── */
+lv_style_t * higenis_span_add(lv_obj_t * group, const char * text)
+{
+#if HG_LEGACY
+    lv_span_t * s = lv_spangroup_new_span(group);
+    lv_span_set_text(s, text);
+    return &s->style;
+#else
+    lv_span_t * s = lv_spangroup_add_span(group);
+    lv_span_set_text(s, text);
+    return lv_span_get_style(s);
+#endif
+}
+
+void higenis_span_done(lv_obj_t * group)
+{
+#if HG_LEGACY
+    lv_spangroup_refr_mode(group);
+#else
+    lv_spangroup_refresh(group);
+#endif
+}
+
+/* ───────────── 달력 ───────────── */
+void higenis_calendar_setup(lv_obj_t * cal, int header, uint32_t year, uint32_t month, uint32_t day)
+{
+#if HG_LEGACY
+    if (header == 1) lv_calendar_header_arrow_create(cal);
+    if (header == 2) lv_calendar_header_dropdown_create(cal);
+    lv_calendar_set_today_date(cal, year, month, day);
+    lv_calendar_set_showed_date(cal, year, month);
+#else
+    if (header == 1) lv_calendar_add_header_arrow(cal);
+    if (header == 2) lv_calendar_add_header_dropdown(cal);
+    lv_calendar_set_today_date(cal, year, month, day);
+    lv_calendar_set_month_shown(cal, year, month);
+#endif
+}
+
+void higenis_calendar_korean(lv_obj_t * cal)
+{
+    static const char * names[7] = {"일", "월", "화", "수", "목", "금", "토"};
+    lv_calendar_set_day_names(cal, names);
+}

@@ -1,6 +1,7 @@
 // LVGL 호스트: 도면의 위젯을 LVGL 객체로 만든다(스타일, 변수 묶기, 키보드·모달 연결)
 #include "lvhost_in.h"
 #include "higenis_fx.h"
+#include "higenis_widgets.h"
 
 #include <algorithm>
 #include <memory>
@@ -11,9 +12,181 @@ namespace lvhost {
 // 변수: 도면의 변수마다 LVGL subject 하나. 위젯을 묶으면 값이 함께 바뀐다
 std::map<std::string, lv_subject_t> g_subj;
 
+lv_obj_t* childParent(const Widget* parent, lv_obj_t* o) {
+    return parent && parent->type == WType::Win ? higenis_win_content(o) : o;
+}
+
 namespace {
 const Document* g_doc = nullptr;
+const Screen* g_scrModel = nullptr;                 // 만드는 중인 시트
 std::vector<std::unique_ptr<std::string>> g_fmts;   // 라벨 틀(묶인 동안 살아 있어야 한다)
+std::vector<std::shared_ptr<void>> g_keep;          // LVGL이 주소만 들고 있는 것(버튼 지도, 선의 점, 그림 목록, 캔버스 버퍼, 표시할 날짜)
+
+template <class T>
+T* keep(std::shared_ptr<T> p) {
+    g_keep.push_back(p);
+    return p.get();
+}
+
+// 새 위젯: 형식마다 다른 설정(내보낸 코드와 같은 순서로)
+lv_obj_t* createMore(const Widget& w, lv_obj_t* par) {
+    lv_obj_t* o = nullptr;
+    switch (w.type) {
+    case WType::AnimImg: {
+        o = lv_animimg_create(par);
+        auto frames = std::make_shared<std::vector<const void*>>();
+        for (const std::string& n : imageNames(w))
+            if (const lv_image_dsc_t* src = g_doc ? hostImage(*g_doc, imageProxy(w, n)) : nullptr) frames->push_back(src);
+        keep(frames);
+        if (!frames->empty()) {
+            lv_animimg_set_src(o, frames->data(), frames->size());
+            lv_animimg_set_duration(o, (uint32_t)std::max(50, w.x2.animMs));
+            lv_animimg_set_repeat_count(o, w.checked ? LV_ANIM_REPEAT_INFINITE : 1);
+            lv_image_set_src(o, (*frames)[0]);
+            if (g_simOn) lv_animimg_start(o);   // 편집 화면에서는 첫 장에 멈춰 둔다
+        }
+        break;
+    }
+    case WType::ButtonMatrix: {
+        o = lv_buttonmatrix_create(par);
+        auto strs = std::make_shared<std::vector<std::string>>();
+        for (const auto& row : splitCells(w.text2)) {
+            if (!strs->empty()) strs->push_back("\n");
+            for (const std::string& c : row) strs->push_back(c);
+        }
+        auto map = std::make_shared<std::vector<const char*>>();
+        for (const std::string& t : *strs) map->push_back(t.c_str());
+        map->push_back("");
+        keep(strs);
+        lv_buttonmatrix_set_map(o, keep(map)->data());
+        if (w.checked) {
+            lv_buttonmatrix_set_button_ctrl_all(o, LV_BUTTONMATRIX_CTRL_CHECKABLE);
+            lv_buttonmatrix_set_one_checked(o, true);
+        }
+        break;
+    }
+    case WType::Calendar: {
+        o = lv_calendar_create(par);
+        Ymd t;
+        if (!parseDate(w.text, t)) t = {2026, 1, 1};
+        higenis_calendar_setup(o, w.x2.calHeader, (uint32_t)t.y, (uint32_t)t.m, (uint32_t)t.d);
+        const std::vector<Ymd> hs = parseDates(w.text2);
+        if (!hs.empty()) {
+            auto arr = std::make_shared<std::vector<lv_calendar_date_t>>();
+            for (const Ymd& h : hs) arr->push_back({(uint16_t)h.y, (uint8_t)h.m, (uint8_t)h.d});
+            lv_calendar_set_highlighted_dates(o, keep(arr)->data(), arr->size());
+        }
+        if (w.checked) higenis_calendar_korean(o);
+        break;
+    }
+    case WType::Canvas: {
+        o = lv_canvas_create(par);
+        const int W = std::clamp(w.w, 1, 2048), H = std::clamp(w.h, 1, 2048);
+        lv_draw_buf_t* b = lv_draw_buf_create((uint32_t)W, (uint32_t)H, g_depth == 16 ? LV_COLOR_FORMAT_RGB565 : LV_COLOR_FORMAT_ARGB8888, 0);
+        if (b) {
+            keep(std::shared_ptr<lv_draw_buf_t>(b, [](lv_draw_buf_t* p) { lv_draw_buf_destroy(p); }));
+            lv_canvas_set_draw_buf(o, b);
+            lv_canvas_fill_bg(o, lv_color_hex((uint32_t)w.color), LV_OPA_COVER);
+        }
+        break;
+    }
+    case WType::ImageButton: {
+        o = lv_imagebutton_create(par);
+        const lv_image_dsc_t* rel = g_doc && !w.text.empty() ? hostImage(*g_doc, imageProxy(w, w.text)) : nullptr;
+        const lv_image_dsc_t* pr = g_doc && !w.text2.empty() ? hostImage(*g_doc, imageProxy(w, w.text2)) : nullptr;
+        if (rel) lv_imagebutton_set_src(o, LV_IMAGEBUTTON_STATE_RELEASED, nullptr, rel, nullptr);
+        if (rel || pr) lv_imagebutton_set_src(o, LV_IMAGEBUTTON_STATE_PRESSED, nullptr, pr ? pr : rel, nullptr);
+        break;
+    }
+    case WType::Line: {
+        o = lv_line_create(par);
+        auto pts = std::make_shared<std::vector<lv_point_precise_t>>();
+        for (const LinePt& p : linePoints(w.text2)) pts->push_back({(lv_value_precise_t)p.x, (lv_value_precise_t)p.y});
+        lv_line_set_points(o, keep(pts)->data(), (uint32_t)pts->size());
+        lv_obj_set_style_line_width(o, std::max(1, w.value), 0);
+        lv_obj_set_style_line_color(o, lv_color_hex((uint32_t)w.color), 0);
+        lv_obj_set_style_line_rounded(o, w.checked, 0);
+        break;
+    }
+    case WType::List:
+        o = higenis_list_create(par);
+        for (const std::string& l : splitLines(w.text2)) {
+            if (l.rfind("# ", 0) == 0) { higenis_list_add_text(o, l.c_str() + 2); continue; }
+            const std::vector<uint32_t> cps = fontgen::decode(l);
+            if (!cps.empty() && symbolOf(cps[0])) {   // 맨 앞 기호는 아이콘
+                const std::string icon = fontgen::encode(cps[0]);
+                std::string rest = l.substr(icon.size());
+                if (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
+                higenis_list_add_button(o, icon.c_str(), rest.c_str());
+            } else higenis_list_add_button(o, nullptr, l.c_str());
+        }
+        break;
+    case WType::Menu: o = higenis_menu_create(par, w.text.c_str(), std::max(16, w.x2.tabSize), w.checked); break;
+    case WType::MenuPage: {   // 메뉴 안에만 놓인다(canHold)
+        const Widget* pw = g_scrModel ? findWidget(*g_scrModel, w.parent) : nullptr;
+        o = pw && pw->type == WType::Menu ? higenis_menu_add_page(par, w.text.c_str()) : lv_obj_create(par);
+        break;
+    }
+    case WType::Msgbox: {
+        o = lv_msgbox_create(par);
+        if (!w.text.empty()) lv_msgbox_add_title(o, w.text.c_str());
+        if (!w.text2.empty()) lv_msgbox_add_text(o, w.text2.c_str());
+        for (const std::string& b : splitLines(w.text3)) if (!b.empty()) lv_msgbox_add_footer_button(o, b.c_str());
+        higenis_msgbox_setup(o, w.checked, w.x2.btnClose != 0);
+        break;
+    }
+    case WType::Span: {
+        o = lv_spangroup_create(par);
+        for (const SpanPart& p : spanParts(w)) {
+            lv_style_t* st = higenis_span_add(o, p.text.c_str());
+            if (p.color >= 0) lv_style_set_text_color(st, lv_color_hex((uint32_t)p.color));
+            if (p.size > 0) {   // 크기만 조각마다, 글꼴 모양은 위젯을 따른다
+                int size = 14, face = 0;
+                if (g_scrModel) resolveFont(*g_scrModel, w, ST_DEFAULT, size, face);
+                lv_style_set_text_font(st, fontFor(p.size, face));
+            }
+            if (p.decor) lv_style_set_text_decor(st, (lv_text_decor_t)((p.decor & 1 ? LV_TEXT_DECOR_UNDERLINE : 0) | (p.decor & 2 ? LV_TEXT_DECOR_STRIKETHROUGH : 0)));
+        }
+        higenis_span_done(o);
+        break;
+    }
+    case WType::Spinbox: {
+        o = lv_spinbox_create(par);
+        const int digits = std::clamp(w.x2.digits, 1, 10), dec = std::clamp(w.x2.decimals, 0, digits - 1);
+        lv_spinbox_set_digit_format(o, (uint32_t)digits, (uint32_t)(dec ? digits - dec : 0));
+        lv_spinbox_set_range(o, w.minv, w.maxv);
+        lv_spinbox_set_value(o, w.value);
+        lv_spinbox_set_rollover(o, w.checked);
+        break;
+    }
+    case WType::Table: {
+        o = lv_table_create(par);
+        const auto rows = splitCells(w.text2);
+        size_t cols = 1;
+        for (const auto& r : rows) cols = std::max(cols, r.size());
+        lv_table_set_column_count(o, (uint32_t)cols);
+        lv_table_set_row_count(o, (uint32_t)std::max<size_t>(1, rows.size()));
+        for (size_t c = 0; c < cols; c++) lv_table_set_column_width(o, (uint32_t)c, std::max(1, w.w / (int)cols));
+        for (size_t r = 0; r < rows.size(); r++)
+            for (size_t c = 0; c < rows[r].size(); c++) lv_table_set_cell_value(o, (uint32_t)r, (uint32_t)c, rows[r][c].c_str());
+        break;
+    }
+    case WType::Tileview: o = lv_tileview_create(par); break;
+    case WType::Tile: {   // 타일 뷰 안에만 놓인다(canHold). 가로(세로)로 한 줄, 이웃 타일 쪽으로만 넘긴다
+        const Widget* pw = g_scrModel ? findWidget(*g_scrModel, w.parent) : nullptr;
+        if (pw && pw->type == WType::Tileview && lv_obj_check_type(par, &lv_tileview_class)) {
+            const int n = (int)pagesOf(*g_scrModel, pw->id).size(), k = pageIndex(*g_scrModel, w.id);
+            const bool ver = pw->checked;
+            const lv_dir_t dir = (lv_dir_t)((k > 0 ? (ver ? LV_DIR_TOP : LV_DIR_LEFT) : 0) | (k + 1 < n ? (ver ? LV_DIR_BOTTOM : LV_DIR_RIGHT) : 0));
+            o = lv_tileview_add_tile(par, (uint8_t)(ver ? 0 : k), (uint8_t)(ver ? k : 0), dir);
+        } else o = lv_obj_create(par);
+        break;
+    }
+    case WType::Win: o = higenis_win_create(par, w.text.c_str(), std::max(16, w.x2.tabSize), w.checked); break;
+    default: o = lv_obj_create(par); break;
+    }
+    return o;
+}
 
 const lv_align_t kAlign[9] = {LV_ALIGN_TOP_LEFT, LV_ALIGN_TOP_MID, LV_ALIGN_TOP_RIGHT,
                               LV_ALIGN_LEFT_MID, LV_ALIGN_CENTER, LV_ALIGN_RIGHT_MID,
@@ -147,7 +320,7 @@ lv_obj_t* createObj(const Widget& w, lv_obj_t* par) {
     case WType::TabPage:   // 탭 뷰 안에만 놓인다(canHold). 아니면 빈 상자로
         o = lv_obj_check_type(par, &lv_tabview_class) ? lv_tabview_add_tab(par, w.text.c_str()) : lv_obj_create(par);
         break;
-    default: o = lv_obj_create(par); break;
+    default: o = createMore(w, par); break;
     }
     return o;
 }
@@ -179,7 +352,7 @@ void applyCommon(const Screen& scr, const Widget& w, lv_obj_t* o) {
     if (w.type == WType::Modal) {   // 화면 전체를 덮는다
         lv_obj_set_size(o, LV_PCT(100), LV_PCT(100));
         lv_obj_set_pos(o, 0, 0);
-    } else if (w.type != WType::TabPage) {   // 탭 페이지는 탭 뷰가 크기와 자리를 정한다
+    } else if (!isPage(w.type)) {   // 페이지는 담는 위젯이 크기와 자리를 정한다
         if (w.autoSize) lv_obj_set_size(o, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
         else lv_obj_set_size(o, w.w, w.h);
         lv_obj_align(o, kAlign[w.align], w.x, w.y);   // 배치 안에서는 LVGL이 자리를 정한다
@@ -283,6 +456,7 @@ void initSubjects(const Document& d) {
     for (auto& [n, s] : g_subj) lv_subject_deinit(&s);
     g_subj.clear();
     g_fmts.clear();
+    g_keep.clear();
     for (const Var& v : d.vars) {
         if (v.name.empty() || g_subj.count(v.name)) continue;
         lv_subject_t& s = g_subj[v.name];
@@ -296,6 +470,7 @@ void initSubjects(const Document& d) {
 lv_obj_t* makeScreen(const Document& d, int si, const fontgen::Plan& pl, std::map<int, lv_obj_t*>& objs, int sel) {
     const Screen& s = d.screens[si];
     g_doc = &d;
+    g_scrModel = &s;
     lv_obj_t* scr = lv_obj_create(nullptr);
     if (pl.base[si]) lv_obj_set_style_text_font(scr, fontFor(14), 0);
     if (s.bgSet) lv_obj_set_style_bg_color(scr, lv_color_hex((uint32_t)s.bg), 0);
@@ -303,14 +478,24 @@ lv_obj_t* makeScreen(const Document& d, int si, const fontgen::Plan& pl, std::ma
     objs[0] = scr;
     for (const Widget& w : s.widgets) {
         auto it = objs.find(w.parent);
-        lv_obj_t* o = createObj(w, it != objs.end() ? it->second : scr);
+        lv_obj_t* o = createObj(w, it != objs.end() ? childParent(findWidget(s, w.parent), it->second) : scr);
         objs[w.id] = o;
         applyCommon(s, w, o);
     }
     for (const Widget& w : s.widgets) bindWidget(w, objs[w.id]);
     for (const Widget& w : s.widgets) {
         lv_obj_t* o = objs[w.id];
-        if (w.type == WType::Tabview) lv_tabview_set_active(o, (uint32_t)std::max(0, sel < 0 ? w.value : shownTab(s, w, sel)), LV_ANIM_OFF);
+        if (w.type == WType::Tabview) lv_tabview_set_active(o, (uint32_t)std::max(0, shownPage(s, w, sel)), LV_ANIM_OFF);
+        if (w.type == WType::Tileview) {
+            const int k = std::max(0, shownPage(s, w, sel));
+            if (!pagesOf(s, w.id).empty()) lv_tileview_set_tile_by_index(o, (uint32_t)(w.checked ? 0 : k), (uint32_t)(w.checked ? k : 0), LV_ANIM_OFF);
+        }
+        if (w.type == WType::Menu) {   // 고른 위젯이 든 페이지, 아니면 목록(옆 목록이면 첫 페이지)
+            const std::vector<int> pages = pagesOf(s, w.id);
+            const int k = shownPage(s, w, sel);
+            auto pit = k >= 0 && k < (int)pages.size() ? objs.find(pages[k]) : objs.end();
+            higenis_menu_show(o, pit != objs.end() ? pit->second : nullptr);
+        }
         if (w.type == WType::Keyboard) {   // 연결: 이름을 고른 입력창, 비면 누른 입력창
             for (const Widget& t : s.widgets) {
                 if (t.type != WType::Textarea || (!w.text.empty() && t.name != w.text)) continue;

@@ -13,6 +13,20 @@ enum class WType : int {
     Keyboard, Qrcode, Scale, Chart,   // 키보드: value 0 글자·1 숫자, text 연결 입력창(비면 누른 입력창), checked 누를 때만 보이기
                                       // QR 코드: text 내용, color 점 색. 게이지(lv_scale): min~max, value 바늘, checked 바늘, color 바늘 색
                                       // 차트: value 0 선·1 막대, text2 값("20,45,30"), min~max, color 선 색
+    AnimImg,       // 애니 이미지(lv_animimg): text2 그림 이름(한 줄에 하나), minv 맞추기, x2.animMs 한 바퀴 ms, checked 계속 되풀이
+    ButtonMatrix,  // 버튼 매트릭스: text2 버튼(줄은 행, '|'로 나눔), checked 하나만 켜기
+    Calendar,      // 달력: text 오늘("2026-12-02"), text2 표시할 날짜들, x2.calHeader 0 없음·1 화살표·2 드롭다운, checked 요일 한글
+    Canvas,        // 캔버스: color 바탕색(그리기는 사용자 코드)
+    ImageButton,   // 이미지 버튼: text 평소 그림, text2 눌린 그림(비면 평소 그림), minv 맞추기
+    Line,          // 선: text2 점("0,50 40,10"), color 선 색, value 두께, checked 둥근 끝
+    List,          // 목록: text2 항목(한 줄에 하나, "# "로 시작하면 소제목, 맨 앞 기호는 아이콘)
+    Menu, MenuPage,// 메뉴: text 첫 화면 제목, checked 옆 목록(사이드바), x2.tabSize 머리 높이. 메뉴 페이지: text 제목(메뉴에만 놓인다)
+    Msgbox,        // 메시지 상자: text 제목, text2 내용, text3 버튼(한 줄에 하나), checked 닫기(X), x2.btnClose 버튼 누르면 숨기기
+    Span,          // 스팬: text 조각 글자(한 줄에 하나), text2 조각 모양(줄마다 "RRGGBB 크기 꾸밈", 색 "-"는 물려받기)
+    Spinbox,       // 스핀박스: value·min·max, x2.digits 자리 수, x2.decimals 소수 자리, checked 끝에서 돌아가기
+    Table,         // 표: text2 칸(줄은 행, '|'로 나눔)
+    Tileview, Tile,// 타일 뷰: checked 세로로 넘기기, value 처음 타일. 타일: text 이름(타일 뷰에만 놓인다)
+    Win,           // 창: text 제목, checked 닫기 버튼, x2.tabSize 머리 높이. 안의 위젯은 내용 칸에 놓인다
     Count
 };
 
@@ -100,7 +114,11 @@ struct Extra {
     int flexGap = 8;                  // 위젯 사이 간격
     int grow = 0;                     // 배치 안에서 남는 자리를 나눠 갖는 몫
     int tabPos = 0;                   // 탭 뷰: 탭 바 위치 0 위, 1 아래, 2 왼쪽, 3 오른쪽, 4 없음(밀어서 넘기기)
-    int tabSize = 40;                 // 탭 뷰: 탭 바 두께(위·아래면 높이, 왼쪽·오른쪽이면 너비)
+    int tabSize = 40;                 // 탭 뷰: 탭 바 두께(위·아래면 높이, 왼쪽·오른쪽이면 너비). 메뉴·창: 머리 높이
+    int animMs = 1000;                // 애니 이미지: 한 바퀴 시간
+    int calHeader = 1;                // 달력 머리: 0 없음, 1 화살표, 2 드롭다운
+    int digits = 4, decimals = 0;     // 스핀박스: 자리 수, 그 가운데 소수 자리
+    int btnClose = 1;                 // 메시지 상자: 아래 버튼을 누르면 숨기기
     ImageFx img;
 };
 struct ExtraField { const char* key; int& (*get)(Extra&); int minv, maxv; };
@@ -143,6 +161,7 @@ struct Widget {
     bool hidden = false;
     bool locked = false;              // 도면에서 끌어 옮기지 않게(내보내기와는 상관없음)
     std::string text, text2;          // 글자 / 자리표시·선택지
+    std::string text3;                // 셋째 글자(메시지 상자의 버튼)
     int value = 0, minv = 0, maxv = 100;
     bool checked = false;             // 스위치·체크박스: 체크, LED: 켜짐, 입력창: 한 줄, 아크: 게이지(손잡이 없음), 모달: 바깥을 누르면 닫기
                                       // value: 탭 뷰는 처음 보이는 탭
@@ -257,12 +276,19 @@ const NamedColor* paletteOf(const Document& d, int rgb);        // 이 색에 �
 std::vector<int*> colorSlots(Document& d, int rgb);              // 이 색을 쓰는 모든 자리(팔레트 색을 바꾸면 함께)
 void renameVarRefs(Document& d, const std::string& from, const std::string& to);
 bool bindable(WType t);                                    // 변수에 묶을 수 있는 형식
-// 모달·탭: 어디에 담을 수 있는가, 편집 화면에서 무엇을 펼쳐 보이는가
+// 페이지를 담는 위젯(탭 뷰·메뉴·타일 뷰)과 그 페이지(탭 페이지·메뉴 페이지·타일)
+inline bool isPage(WType t) { return t == WType::TabPage || t == WType::MenuPage || t == WType::Tile; }
+inline bool isPager(WType t) { return t == WType::Tabview || t == WType::Menu || t == WType::Tileview; }
+WType pageType(WType pager);                                // 탭 뷰 → 탭 페이지 … (아니면 Count)
+const char* pageKo(WType pager);                            // "탭", "페이지", "타일"
+// 모달·페이지: 어디에 담을 수 있는가, 편집 화면에서 무엇을 펼쳐 보이는가
 bool canHold(const Screen& s, int parentId, WType child);   // parentId 0: 시트
-inline bool pinned(const Widget& w) { return w.locked || w.type == WType::Modal || w.type == WType::TabPage; }   // 도면에서 끌어 옮기거나 크기를 바꾸지 않는다
+inline bool pinned(const Widget& w) { return w.locked || w.type == WType::Modal || isPage(w.type); }   // 도면에서 끌어 옮기거나 크기를 바꾸지 않는다
 int  modalOf(const Screen& s, int id);                      // 이 위젯이나 조상인 모달(없으면 0)
-int  tabIndex(const Screen& s, int pageId);                 // 탭 뷰 안에서 몇 번째 탭인가
-int  shownTab(const Screen& s, const Widget& tabview, int sel);   // 편집 화면에 보일 탭: 고른 위젯이 든 탭, 아니면 처음 탭
+int  pageIndex(const Screen& s, int pageId);                // 담는 위젯 안에서 몇 번째 페이지인가
+std::vector<int> pagesOf(const Screen& s, int pagerId);     // 담는 위젯의 페이지 id(차례대로)
+// 보일 페이지: 고른 위젯이 든 페이지, 아니면 처음 것(탭·타일은 value, 메뉴는 목록 -1, 옆 목록이면 0)
+int  shownPage(const Screen& s, const Widget& pager, int sel);
 bool editorShown(const Screen& s, int id, int sel);         // 닫힌 모달이나 안 보이는 탭에 들지 않았는가
 std::string editorViewKey(const Screen& s, int sel);        // 위 펼침 상태가 바뀌면 달라진다(다시 그릴 때)
 const Widget* flexParentOf(const Screen& s, const Widget& w);   // 배치가 자리를 정하는 위젯이면 그 부모
@@ -289,6 +315,23 @@ int  screenByName(const Document& d, const std::string& name);
 void moveZ(Screen& s, int id, int dir);                    // -2 맨 뒤, -1 뒤로, +1 앞으로, +2 맨 앞
 bool moveSiblingTo(Screen& s, int id, int pos);            // 형제 사이에서 pos번째로 옮긴다(하위 트리째). 바뀌면 true
 std::vector<int> chartPoints(const std::string& text);      // 차트 값 "20, 45 30" → 20 45 30 (최대 100개)
+// 새 위젯의 글자 풀기
+std::vector<std::string> splitLines(const std::string& t);              // 줄마다(맨 끝 빈 줄은 버림)
+std::vector<std::vector<std::string>> splitCells(const std::string& t); // 줄은 행, '|'는 칸(앞뒤 빈칸은 버림)
+struct LinePt { int x = 0, y = 0; };
+std::vector<LinePt> linePoints(const std::string& t);                    // "0,50 40,10" → 점(최대 100개)
+struct SpanPart { std::string text; int color = -1, size = 0, decor = 0; };   // color -1, size 0: 물려받기
+std::vector<SpanPart> spanParts(const Widget& w);
+void setSpanParts(Widget& w, const std::vector<SpanPart>& parts);
+struct Ymd { int y = 0, m = 0, d = 0; };
+bool parseDate(const std::string& t, Ymd& out);                          // "2026-12-02"
+std::vector<Ymd> parseDates(const std::string& t);                       // 띄어쓰기·쉼표·줄로 나눈 날짜들(최대 31개)
+const char* const* koDayNames();                                         // 일 월 화 수 목 금 토
+// 그림: 이미지·애니 이미지·이미지 버튼이 쓰는 도면 그림 이름과, 그 하나를 이미지 위젯처럼 본 것(크기·맞추기 같게)
+std::vector<std::string> imageNames(const Widget& w);
+Widget imageProxy(const Widget& w, const std::string& name);
+bool usesImage(const Widget& w, const std::string& name);
+void renameImageRefs(Widget& w, const std::string& from, const std::string& to);
 void resolveFont(const Screen& s, const Widget& w, int state, int& size, int& face);   // 실제로 쓰일 글꼴(지정이 없으면 물려받은 것)
 const char* alignLv(int a);
 const char* alignKo(int a);

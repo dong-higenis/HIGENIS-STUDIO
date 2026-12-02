@@ -26,11 +26,38 @@ static const TypeInfo kTypes[] = {
     {"qrcode", "QR 코드", "qr", "lv_qrcode_create", 120, 120, false, false},
     {"scale", "게이지", "scl", "lv_scale_create", 160, 160, false, false},
     {"chart", "차트", "cht", "lv_chart_create", 220, 130, false, false},
+    {"animimg", "애니 이미지", "aimg", "lv_animimg_create", 64, 64, false, false},
+    {"buttonmatrix", "버튼 매트릭스", "bm", "lv_buttonmatrix_create", 240, 160, false, true},
+    {"calendar", "달력", "cal", "lv_calendar_create", 240, 240, false, true},
+    {"canvas", "캔버스", "cv", "lv_canvas_create", 120, 80, false, false},
+    {"imagebutton", "이미지 버튼", "ibtn", "lv_imagebutton_create", 120, 48, false, true},
+    {"line", "선", "line", "lv_line_create", 120, 60, false, false},
+    {"list", "목록", "list", "higenis_list_create", 180, 200, false, true},
+    {"menu", "메뉴", "menu", "higenis_menu_create", 280, 200, true, false},
+    {"menupage", "메뉴 페이지", "mpg", "higenis_menu_add_page", 0, 0, true, false},
+    {"msgbox", "메시지 상자", "msg", "lv_msgbox_create", 260, 160, false, false},
+    {"span", "스팬", "span", "lv_spangroup_create", 160, 40, false, false},
+    {"spinbox", "스핀박스", "sbx", "lv_spinbox_create", 120, 40, false, true},
+    {"table", "표", "tbl", "lv_table_create", 240, 120, false, false},
+    {"tileview", "타일 뷰", "tlv", "lv_tileview_create", 280, 180, true, false},
+    {"tile", "타일", "tile", "lv_tileview_add_tile", 0, 0, true, false},
+    {"win", "창", "win", "higenis_win_create", 280, 200, true, false},
 };
 
 static_assert(sizeof kTypes / sizeof kTypes[0] == (size_t)WType::Count, "형식 표");
 
-bool inPalette(WType t) { return t != WType::TabPage; }
+bool inPalette(WType t) { return !isPage(t); }
+
+WType pageType(WType pager) {
+    switch (pager) {
+    case WType::Tabview: return WType::TabPage;
+    case WType::Menu: return WType::MenuPage;
+    case WType::Tileview: return WType::Tile;
+    default: return WType::Count;
+    }
+}
+
+const char* pageKo(WType pager) { return pager == WType::Menu ? "페이지" : pager == WType::Tileview ? "타일" : "탭"; }
 
 const TypeInfo& typeInfo(WType t) { return kTypes[(int)t]; }
 
@@ -86,8 +113,10 @@ bool styleShown(int p, WType t) {
     switch (p) {
     case SP_TEXT_COLOR: case SP_TEXT_FONT: case SP_TEXT_OPA: case SP_FACE: case SP_LETTER: case SP_LINE: case SP_TALIGN: case SP_DECOR:
         return t == WType::Label || t == WType::Button || t == WType::Checkbox || t == WType::Dropdown || t == WType::Roller || t == WType::Textarea || t == WType::Container ||
-               t == WType::Modal || t == WType::Tabview;
-    case SP_IMG_OPA: case SP_IMG_TINT: case SP_IMG_TINT_OPA: return t == WType::Image;
+               t == WType::Modal || t == WType::Tabview || t == WType::ButtonMatrix || t == WType::Calendar || t == WType::List || t == WType::Menu ||
+               t == WType::MenuPage || t == WType::Msgbox || t == WType::Span || t == WType::Spinbox || t == WType::Table || t == WType::Tileview ||
+               t == WType::Tile || t == WType::Win;
+    case SP_IMG_OPA: case SP_IMG_TINT: case SP_IMG_TINT_OPA: return t == WType::Image || t == WType::AnimImg || t == WType::ImageButton;
     default: return true;
     }
 }
@@ -99,7 +128,8 @@ const ExtraField kExtraFields[] = {
     XF("focus_x", img.focusX, 0, 100), XF("focus_y", img.focusY, 0, 100), XF("blur", img.blur, 0, 40), XF("bright", img.bright, -100, 100), XF("sat", img.sat, -100, 100),
     XF("shade", img.shade, 0, 100), XF("shade_dir", img.shadeDir, 0, 2), XF("crisp", img.crisp, 0, 1), XF("cut", img.cut, 0, 100),
     XF("flex", flex, 0, 4), XF("flex_main", flexMain, 0, 5), XF("flex_cross", flexCross, 0, 2), XF("flex_gap", flexGap, 0, 400), XF("grow", grow, 0, 20),
-    XF("tab_pos", tabPos, 0, 4), XF("tab_size", tabSize, 0, 200)};
+    XF("tab_pos", tabPos, 0, 4), XF("tab_size", tabSize, 0, 200),
+    XF("anim_ms", animMs, 50, 60000), XF("cal_header", calHeader, 0, 2), XF("digits", digits, 1, 10), XF("decimals", decimals, 0, 9), XF("btn_close", btnClose, 0, 1)};
 
 #undef XF
 
@@ -172,6 +202,7 @@ bool radiusOnIndicator(WType t) { return t == WType::Bar || t == WType::Slider; 
 
 bool styleApplies(int p, WType t) {
     if (p == SP_ARC_COLOR || p == SP_ARC_WIDTH) return t == WType::Arc || t == WType::Spinner;
+    if (t == WType::Line) return p == SP_OPA;   // 선의 모양은 설정의 색·두께로
     return true;
 }
 

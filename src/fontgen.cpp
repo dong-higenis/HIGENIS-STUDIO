@@ -214,6 +214,7 @@ Plan plan(const Document& d) {
             std::set<int> sizes, faces;
             bool base = false;
             effectiveSizes(d.screens[i], w, sizes, base);
+            if (w.type == WType::Span) for (const SpanPart& p : spanParts(w)) if (p.size > 0) sizes.insert(p.size);   // 조각마다의 크기
             effectiveFaces(d.screens[i], w, faces);
             for (int fc : faces) {
                 const auto* f = fontface::find(d, fc);

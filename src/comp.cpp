@@ -76,6 +76,7 @@ void mergeNode(Widget& r, const Widget& o, const Widget& n, const Widget& i, con
     Merge m{keep};
     m.field(r.text, o.text, n.text, i.text);
     m.field(r.text2, o.text2, n.text2, i.text2);
+    m.field(r.text3, o.text3, n.text3, i.text3);
     m.field(r.value, o.value, n.value, i.value);
     m.field(r.minv, o.minv, n.minv, i.minv);
     m.field(r.maxv, o.maxv, n.maxv, i.maxv);
@@ -110,7 +111,7 @@ void mergeNode(Widget& r, const Widget& o, const Widget& n, const Widget& i, con
 // 한 위젯이 정의와 몇 군데 다른가
 int nodeDiffs(const Widget& o, const Widget& i, const std::vector<EventBind>& ie, bool root) {
     int n = 0;
-    n += i.text != o.text; n += i.text2 != o.text2; n += i.value != o.value; n += i.minv != o.minv; n += i.maxv != o.maxv;
+    n += i.text != o.text; n += i.text2 != o.text2; n += i.text3 != o.text3; n += i.value != o.value; n += i.minv != o.minv; n += i.maxv != o.maxv;
     n += i.checked != o.checked; n += i.color != o.color; n += i.w != o.w; n += i.h != o.h; n += i.autoSize != o.autoSize;
     n += i.bind != o.bind; n += i.styleName != o.styleName; n += i.tr != o.tr; n += !(i.motions == o.motions);
     if (!root) { n += i.x != o.x; n += i.y != o.y; n += i.align != o.align; n += i.hidden != o.hidden; }

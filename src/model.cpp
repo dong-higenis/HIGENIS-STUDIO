@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <set>
 
 void resolveFont(const Screen& s, const Widget& w, int state, int& size, int& face) {
@@ -37,7 +39,7 @@ bool flexRow(int flex) { return flex == 1 || flex == 3; }
 
 std::string* trSource(Widget& w) {
     switch (w.type) {
-    case WType::Label: case WType::Button: case WType::Checkbox: case WType::TabPage: return &w.text;
+    case WType::Label: case WType::Button: case WType::Checkbox: case WType::TabPage: case WType::MenuPage: case WType::Menu: case WType::Win: return &w.text;
     case WType::Dropdown: case WType::Roller: case WType::Textarea: return &w.text2;
     default: return nullptr;
     }
@@ -71,9 +73,9 @@ bool canHold(const Screen& s, int parentId, WType child) {
     const Widget* p = parentId ? findWidget(s, parentId) : nullptr;
     if (parentId && !p) return false;
     if (child == WType::Modal) return !p;                       // 모달은 시트 바로 위에만
-    if (child == WType::TabPage) return p && p->type == WType::Tabview;
+    if (isPage(child)) return p && pageType(p->type) == child;  // 페이지는 자기 형식의 담는 위젯에만
     if (!p) return true;
-    if (p->type == WType::Tabview) return false;                // 탭 뷰에는 탭 페이지만
+    if (isPager(p->type)) return false;                         // 탭 뷰·메뉴·타일 뷰에는 페이지만
     return typeInfo(p->type).canParent;
 }
 
@@ -83,33 +85,39 @@ int modalOf(const Screen& s, int id) {
     return 0;
 }
 
-int tabIndex(const Screen& s, int pageId) {
+int pageIndex(const Screen& s, int pageId) {
     const Widget* pg = findWidget(s, pageId);
     if (!pg) return -1;
     int k = 0;
     for (const Widget& w : s.widgets) {
-        if (w.parent != pg->parent || w.type != WType::TabPage) continue;
+        if (w.parent != pg->parent || !isPage(w.type)) continue;
         if (w.id == pageId) return k;
         k++;
     }
     return -1;
 }
 
-int shownTab(const Screen& s, const Widget& tv, int sel) {
+std::vector<int> pagesOf(const Screen& s, int pagerId) {
+    std::vector<int> o;
+    for (const Widget& w : s.widgets) if (w.parent == pagerId && isPage(w.type)) o.push_back(w.id);
+    return o;
+}
+
+int shownPage(const Screen& s, const Widget& pv, int sel) {
     for (const Widget* w = findWidget(s, sel); w; w = w->parent ? findWidget(s, w->parent) : nullptr)
-        if (w->type == WType::TabPage && w->parent == tv.id) return tabIndex(s, w->id);
-    int n = 0;
-    for (const Widget& w : s.widgets) n += w.parent == tv.id && w.type == WType::TabPage;
-    return std::clamp(tv.value, 0, std::max(0, n - 1));
+        if (isPage(w->type) && w->parent == pv.id) return pageIndex(s, w->id);
+    const int n = (int)pagesOf(s, pv.id).size();
+    if (pv.type == WType::Menu) return pv.checked && n > 0 ? 0 : -1;   // 메뉴는 처음에 목록(옆 목록이면 첫 페이지)
+    return std::clamp(pv.value, 0, std::max(0, n - 1));
 }
 
 bool editorShown(const Screen& s, int id, int sel) {
     const int open = modalOf(s, sel);
     for (const Widget* w = findWidget(s, id); w; w = w->parent ? findWidget(s, w->parent) : nullptr) {
         if (w->type == WType::Modal && w->id != open) return false;
-        if (w->type == WType::TabPage) {
+        if (isPage(w->type)) {
             const Widget* tv = findWidget(s, w->parent);
-            if (tv && tabIndex(s, w->id) != shownTab(s, *tv, sel)) return false;
+            if (tv && pageIndex(s, w->id) != shownPage(s, *tv, sel)) return false;
         }
     }
     return true;
@@ -118,7 +126,7 @@ bool editorShown(const Screen& s, int id, int sel) {
 std::string editorViewKey(const Screen& s, int sel) {
     std::string k = std::to_string(modalOf(s, sel));
     for (const Widget& w : s.widgets)
-        if (w.type == WType::Tabview) k += "," + std::to_string(shownTab(s, w, sel));
+        if (isPager(w.type)) k += "," + std::to_string(shownPage(s, w, sel));
     return k;
 }
 
@@ -154,9 +162,17 @@ static std::vector<const std::string*> renderedBase(const Widget& w) {
     case WType::Label:
         if (!w.bind.empty()) { static const std::string digits = "-0123456789"; return {&w.text, &digits}; }   // 묶인 값이 숫자로 나온다
         return {&w.text};
-    case WType::Button: case WType::Checkbox: case WType::TabPage: return {&w.text};
-    case WType::Dropdown: case WType::Roller: return {&w.text2};
+    case WType::Button: case WType::Checkbox: case WType::TabPage: case WType::Menu: case WType::MenuPage: case WType::Win: case WType::Span: return {&w.text};
+    case WType::Dropdown: case WType::Roller: case WType::ButtonMatrix: case WType::List: case WType::Table: return {&w.text2};
     case WType::Textarea: return {&w.text, &w.text2};
+    case WType::Msgbox: return {&w.text, &w.text2, &w.text3};
+    case WType::Calendar: {
+        if (!w.checked) return {};
+        static std::string days;
+        if (days.empty()) for (int i = 0; i < 7; i++) days += koDayNames()[i];
+        return {&days};
+    }
+    case WType::Spinbox: { static const std::string digits = "-+.0123456789"; return {&digits}; }
     default: return {};   // 이미지의 글자는 C 이름이라 화면에 나오지 않는다
     }
 }
@@ -278,6 +294,30 @@ static void applyTypeDefaults(Widget& w) {
     case WType::Qrcode: w.text = "https://lvgl.io"; w.color = 0x000000; break;
     case WType::Scale: w.value = 60; w.checked = true; w.color = 0xE53935; break;
     case WType::Chart: w.text2 = "20,45,30,70,55,80,65"; break;
+    case WType::AnimImg: w.checked = true; break;
+    case WType::ButtonMatrix: w.text2 = "1|2|3\n4|5|6\n7|8|9\n*|0|#"; break;
+    case WType::Calendar: {
+        const time_t now = time(nullptr);
+        tm t{};
+        localtime_s(&t, &now);
+        char b[16];
+        snprintf(b, sizeof b, "%04d-%02d-%02d", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday);
+        w.text = b;
+        break;
+    }
+    case WType::Canvas: w.color = 0xFFFFFF; break;
+    case WType::Line: w.text2 = "0,50 40,10 80,40 120,0"; w.value = 4; w.checked = true; break;
+    case WType::List:   // 소제목과 기호 붙은 항목(와이파이, 블루투스, 설정, 알림)
+        w.text2 = "# Connect\n\xEF\x87\xAB Wi-Fi\n\xEF\x8A\x93 Bluetooth\n# Device\n\xEF\x80\x93 Settings\n\xEF\x83\xB3 Sound";
+        break;
+    case WType::Menu: w.text = "Settings"; break;
+    case WType::MenuPage: w.text = "Page"; break;
+    case WType::Msgbox: w.text = "Notice"; w.text2 = "Saved."; w.text3 = "OK"; w.checked = true; break;
+    case WType::Span: w.text = "Temp \n24.5\n \xC2\xB0" "C"; w.text2 = "-\nE53935 28 0\n-"; w.autoSize = true; break;
+    case WType::Spinbox: w.minv = 0; w.maxv = 9999; break;
+    case WType::Table: w.text2 = "Name|Value\nTemp|24.5\nHumidity|40%"; break;
+    case WType::Tile: w.text = "Tile"; break;
+    case WType::Win: w.text = "Window"; w.checked = true; break;
     default: break;
     }
 }
@@ -317,10 +357,12 @@ int addWidget(Document& d, Screen& s, WType t, int parent, int x, int y, int w, 
         e.act = ACT_HIDE;
         e.target = nw.id;
         cb->events.push_back(e);
-    } else if (t == WType::Tabview) {
-        for (int k = 1; k <= 3; k++) {
-            const int pg = addWidget(d, s, WType::TabPage, nw.id, 0, 0, 0, 0);
-            findWidget(s, pg)->text = "Tab " + std::to_string(k);
+    } else if (isPager(t)) {   // 탭 뷰는 탭 셋, 타일 뷰는 타일 셋, 메뉴는 페이지 둘로 시작한다
+        static const char* menuPages[] = {"Display", "Sound"};
+        const int n = t == WType::Menu ? 2 : 3;
+        for (int k = 1; k <= n; k++) {
+            const int pg = addWidget(d, s, pageType(t), nw.id, 0, 0, 0, 0);
+            findWidget(s, pg)->text = t == WType::Menu ? std::string(menuPages[k - 1]) : std::string(t == WType::Tabview ? "Tab " : "Tile ") + std::to_string(k);
         }
     }
     return nw.id;
@@ -411,10 +453,169 @@ bool moveSiblingTo(Screen& s, int id, int target) {
 }
 
 bool wantsClick(const Widget& w) {
-    return !w.events.empty() && (w.type == WType::Label || w.type == WType::Image || w.type == WType::Bar || w.type == WType::Spinner);
+    return !w.events.empty() && (w.type == WType::Label || w.type == WType::Image || w.type == WType::Bar || w.type == WType::Spinner ||
+                                 w.type == WType::AnimImg || w.type == WType::Canvas || w.type == WType::Line || w.type == WType::Span);
 }
 
 int screenByName(const Document& d, const std::string& name) {
     for (size_t i = 0; i < d.screens.size(); i++) if (d.screens[i].name == name) return (int)i;
     return -1;
+}
+
+// ───────────────────────── 새 위젯의 글자 풀기 ─────────────────────────
+std::vector<std::string> splitLines(const std::string& t) {
+    std::vector<std::string> o;
+    size_t a = 0;
+    while (a <= t.size()) {
+        size_t e = t.find('\n', a);
+        if (e == std::string::npos) e = t.size();
+        std::string l = t.substr(a, e - a);
+        if (!l.empty() && l.back() == '\r') l.pop_back();
+        o.push_back(l);
+        a = e + 1;
+    }
+    if (!o.empty() && o.back().empty()) o.pop_back();
+    return o;
+}
+
+static std::string trimmed(const std::string& s) {
+    size_t a = 0, e = s.size();
+    while (a < e && (s[a] == ' ' || s[a] == '\t')) a++;
+    while (e > a && (s[e - 1] == ' ' || s[e - 1] == '\t')) e--;
+    return s.substr(a, e - a);
+}
+
+std::vector<std::vector<std::string>> splitCells(const std::string& t) {
+    std::vector<std::vector<std::string>> rows;
+    for (const std::string& l : splitLines(t)) {
+        std::vector<std::string> r;
+        size_t a = 0;
+        while (true) {
+            const size_t e = l.find('|', a);
+            r.push_back(trimmed(l.substr(a, e == std::string::npos ? std::string::npos : e - a)));
+            if (e == std::string::npos) break;
+            a = e + 1;
+        }
+        rows.push_back(r);
+    }
+    return rows;
+}
+
+std::vector<LinePt> linePoints(const std::string& t) {
+    const std::vector<int> n = chartPoints(t);
+    std::vector<LinePt> o;
+    for (size_t i = 0; i + 1 < n.size() && o.size() < 100; i += 2) o.push_back({n[i], n[i + 1]});
+    return o;
+}
+
+std::vector<SpanPart> spanParts(const Widget& w) {
+    const std::vector<std::string> texts = splitLines(w.text), looks = splitLines(w.text2);
+    std::vector<SpanPart> o;
+    for (size_t i = 0; i < texts.size(); i++) {
+        SpanPart p;
+        p.text = texts[i];
+        if (i < looks.size()) {
+            char c[16] = "";
+            int size = 0, decor = 0;
+            const int n = sscanf(looks[i].c_str(), "%15s %d %d", c, &size, &decor);
+            if (n >= 1 && c[0] != '-') p.color = (int)(strtoul(c, nullptr, 16) & 0xFFFFFF);
+            if (n >= 2) p.size = std::clamp(size, 0, 48);
+            if (n >= 3) p.decor = std::clamp(decor, 0, 3);
+        }
+        o.push_back(p);
+    }
+    return o;
+}
+
+void setSpanParts(Widget& w, const std::vector<SpanPart>& parts) {
+    std::string t, l;
+    char b[48];
+    for (size_t i = 0; i < parts.size(); i++) {
+        const SpanPart& p = parts[i];
+        if (i) { t += '\n'; l += '\n'; }
+        t += p.text;
+        if (p.color < 0) snprintf(b, sizeof b, "- %d %d", p.size, p.decor);
+        else snprintf(b, sizeof b, "%06X %d %d", p.color & 0xFFFFFF, p.size, p.decor);
+        l += b;
+    }
+    w.text = t;
+    w.text2 = l;
+}
+
+bool parseDate(const std::string& t, Ymd& out) {
+    int y = 0, m = 0, d = 0;
+    if (sscanf(t.c_str(), "%d-%d-%d", &y, &m, &d) != 3 && sscanf(t.c_str(), "%d.%d.%d", &y, &m, &d) != 3) return false;
+    if (y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+    out = {y, m, d};
+    return true;
+}
+
+std::vector<Ymd> parseDates(const std::string& t) {
+    std::vector<Ymd> o;
+    std::string cur;
+    auto flush = [&]() {
+        Ymd v;
+        if (!cur.empty() && parseDate(cur, v) && o.size() < 31) o.push_back(v);
+        cur.clear();
+    };
+    for (char ch : t) {
+        if (ch == ' ' || ch == ',' || ch == '\n' || ch == '\r' || ch == '\t') flush();
+        else cur += ch;
+    }
+    flush();
+    return o;
+}
+
+const char* const* koDayNames() {
+    static const char* const n[7] = {"일", "월", "화", "수", "목", "금", "토"};
+    return n;
+}
+
+std::vector<std::string> imageNames(const Widget& w) {
+    switch (w.type) {
+    case WType::Image: return {w.text};
+    case WType::ImageButton: {
+        std::vector<std::string> o{w.text};
+        if (!w.text2.empty() && w.text2 != w.text) o.push_back(w.text2);
+        return o;
+    }
+    case WType::AnimImg: {
+        std::vector<std::string> o;
+        for (const std::string& l : splitLines(w.text2)) {
+            const std::string n = trimmed(l);
+            if (!n.empty()) o.push_back(n);
+        }
+        return o;
+    }
+    default: return {};
+    }
+}
+
+Widget imageProxy(const Widget& w, const std::string& name) {
+    Widget p = w;
+    p.type = WType::Image;
+    p.text = name;
+    p.text2.clear();
+    if (w.type != WType::Image) {   // 플래시에, 위젯 크기대로, 손보지 않고
+        p.value = 0;
+        p.autoSize = false;
+        p.x2.img = ImageFx();
+    }
+    return p;
+}
+
+bool usesImage(const Widget& w, const std::string& name) {
+    for (const std::string& n : imageNames(w)) if (n == name) return true;
+    return false;
+}
+
+void renameImageRefs(Widget& w, const std::string& from, const std::string& to) {
+    if ((w.type == WType::Image || w.type == WType::ImageButton) && w.text == from) w.text = to;
+    if (w.type == WType::ImageButton && w.text2 == from) w.text2 = to;
+    if (w.type == WType::AnimImg) {
+        const std::vector<std::string> ls = splitLines(w.text2);
+        std::string o;
+        for (size_t i = 0; i < ls.size(); i++) o += (i ? "\n" : "") + (trimmed(ls[i]) == from ? to : ls[i]);
+        w.text2 = o;
+    }
 }

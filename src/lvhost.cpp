@@ -155,7 +155,7 @@ void build(const Document& d, int si, int previewId, int previewState) {
     for (auto& [id, o] : g_objs) {
         lv_area_t a, c;
         lv_obj_get_coords(o, &a);
-        lv_obj_get_content_coords(o, &c);
+        lv_obj_get_content_coords(childParent(findWidget(d.screens[si], id), o), &c);   // 창은 내용 칸이 자식의 기준
         g_coords[id] = toRect(a);
         g_content[id] = toRect(c);
     }

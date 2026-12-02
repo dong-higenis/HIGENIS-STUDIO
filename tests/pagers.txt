@@ -1,0 +1,93 @@
+# 메뉴, 타일 뷰, 창, 메시지 상자: 편집 화면의 펼침, 내보낸 코드, 시뮬레이터에서 넘기기·닫기
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 6
+
+# 메뉴: 페이지 둘로 시작. 고른 위젯이 든 페이지가 펼쳐지고, 아니면 목록
+add menu menu_1 - 0 0 240 200
+wait 4
+expect widgets 3
+expect parent:mpg_1 menu_1
+expect objhidden:mpg_1 1
+add label lbl_p1 mpg_1 8 8 80 20
+wait 4
+select lbl_p1
+wait 4
+expect objhidden:mpg_1 0
+select menu_1
+wait 4
+expect objhidden:mpg_1 1
+expect errors 0
+
+# 타일 뷰: 타일 셋. 고른 위젯이 든 타일로 넘어간다
+add tileview tlv_1 - 240 0 240 140
+wait 4
+expect widgets 8
+expect parent:tile_2 tlv_1
+expect objvalue:tlv_1 0
+add label lbl_t2 tile_2 8 8 80 20
+wait 4
+select lbl_t2
+wait 4
+expect objvalue:tlv_1 1
+select tlv_1
+wait 4
+expect objvalue:tlv_1 0
+
+# 창: 안의 위젯은 머리 아래 내용 칸에
+add win win_1 - 240 140 240 132
+add button btn_w win_1 10 10 80 30
+wait 4
+expect parent:btn_w win_1
+expect abs:btn_w 260,200,80,30
+add msgbox msg_1 - 0 200 200 72
+wait 4
+expect errors 0
+
+# 내보낸 코드
+expect gencode:higenis_menu_create 1
+expect gencode:higenis_menu_add_page 1
+expect gencode:lv_tileview_add_tile( 1
+expect gencode:(lv_dir_t)(LV_DIR_LEFT 1
+expect gencode:higenis_win_create 1
+expect gencode:higenis_win_content( 1
+expect gencode:lv_msgbox_add_footer_button 1
+expect gencode:higenis_msgbox_setup 1
+expect gencode:lv_menu_create 0
+expect gencode:lv_win_create 0
+expect gencode:LV_USE_TILEVIEW 1
+
+# 시뮬레이터: 메뉴 항목을 눌러 페이지로, 뒤로, 창 닫기
+keydown f5
+keyup f5
+wait 10
+expect sim 1
+expect objhidden:mpg_1 1
+dev 100 62
+wait 2
+down 0
+wait 2
+up 0
+wait 4
+expect objhidden:mpg_1 0
+dev 20 20
+wait 2
+down 0
+wait 2
+up 0
+wait 4
+expect objhidden:mpg_1 1
+dev 456 160
+wait 2
+down 0
+wait 2
+up 0
+wait 4
+expect objhidden:win_1 1
+keydown f5
+keyup f5
+wait 6
+expect sim 0

@@ -34,6 +34,7 @@ void dropUnusedImages();                 // build 끝: 이제 아무 화면도 �
 // 도면 → LVGL 객체 (lvhost_build.cpp)
 extern std::map<std::string, lv_subject_t> g_subj;   // 변수마다 subject 하나
 lv_state_t lvState(int s);
+lv_obj_t* childParent(const Widget* parent, lv_obj_t* o);   // 자식을 놓을 객체(창은 내용 칸)
 void initSubjects(const Document& d);
 lv_obj_t* makeScreen(const Document& d, int si, const fontgen::Plan& pl, std::map<int, lv_obj_t*>& objs, int sel = -1);
 

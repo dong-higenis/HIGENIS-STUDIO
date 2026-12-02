@@ -61,7 +61,7 @@ std::string serializeDocument(const Document& d, bool withData) {
     // 어느 부품도 쓰지 않는 그림은 파일에 남기지 않는다
     for (auto& a : d.images) {
         bool used = false;
-        for (auto& sc : d.screens) for (auto& w : sc.widgets) if (w.type == WType::Image && w.text == a->name) used = true;
+        for (auto& sc : d.screens) for (auto& w : sc.widgets) if (usesImage(w, a->name)) used = true;
         if (!used) continue;
         o += "image\t" + esc(a->name) + "\t" + esc(a->file) + "\t";
         if (withData) o += a->b64;
@@ -122,8 +122,10 @@ std::string serializeDocument(const Document& d, bool withData) {
             snprintf(b, sizeof b, "\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t", w.x, w.y, w.w, w.h, w.align, w.autoSize, w.hidden);
             o += b;
             o += esc(w.text) + "\t" + esc(w.text2);
-            snprintf(b, sizeof b, "\t%d\t%d\t%d\t%d\t%06X\n", w.value, w.minv, w.maxv, w.checked, w.color);
+            snprintf(b, sizeof b, "\t%d\t%d\t%d\t%d\t%06X", w.value, w.minv, w.maxv, w.checked, w.color);
             o += b;
+            if (!w.text3.empty()) o += "\t" + esc(w.text3);   // 셋째 글자는 있을 때만(옛 도면과 같은 줄)
+            o += "\n";
             for (int st = 0; st < ST_COUNT; st++)
                 for (int p = 0; p < SP_COUNT; p++)
                     if (w.style[st][p].set) {
@@ -255,6 +257,7 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
             w.autoSize = I(10) != 0; w.hidden = I(11) != 0;
             w.text = S(12); w.text2 = S(13);
             w.value = I(14); w.minv = I(15); w.maxv = I(16); w.checked = I(17) != 0; w.color = H(18);
+            if (F.size() > 19) w.text3 = S(19);
             cs->widgets.push_back(w);
             cw = &cs->widgets.back();
         } else if (k == "s" && cw && F.size() >= 4) {

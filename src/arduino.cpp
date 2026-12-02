@@ -406,6 +406,11 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
         opt += "-DLV_USE_OS=LV_OS_FREERTOS\n-DLV_DRAW_SW_DRAW_UNIT_CNT=2\n";
         conf += "#define LV_USE_OS LV_OS_FREERTOS\n#define LV_DRAW_SW_DRAW_UNIT_CNT 2\n\n";
     }
+    {
+        bool qr = false;
+        for (auto& s : d.screens) for (auto& w : s.widgets) qr = qr || w.type == WType::Qrcode;
+        if (qr) { opt += "-DLV_USE_QRCODE=1\n"; conf += "#define LV_USE_QRCODE 1\n\n"; }
+    }
     for (int f : fonts) {
         opt += "-DLV_FONT_MONTSERRAT_" + N(f) + "=1\n";
         conf += "#define LV_FONT_MONTSERRAT_" + N(f) + " 1\n";

@@ -34,6 +34,65 @@ struct Big {
 std::unique_ptr<Big> g_root;
 std::map<lv_layer_t*, std::unique_ptr<Big>> g_layers;
 
+// 앱이 모르는 그림(QR 코드·캔버스처럼 LVGL이 만든 것): 장치 픽셀을 그대로 키운다(점이 또렷하게)
+const uint32_t* devicePixels(const void* src, int W, int H) {
+    static std::vector<uint32_t> out;
+    if (!src || lv_image_src_get_type(src) != LV_IMAGE_SRC_VARIABLE) return nullptr;
+    const lv_image_dsc_t* im = (const lv_image_dsc_t*)src;
+    const int sw = (int)im->header.w, sh = (int)im->header.h;
+    const uint32_t cf = im->header.cf;
+    if (sw <= 0 || sh <= 0 || !im->data) return nullptr;
+    uint32_t stride = im->header.stride;
+    const uint8_t* data = im->data;
+    const uint32_t* pal = nullptr;
+    int bpp = 0;
+    switch (cf) {
+    case LV_COLOR_FORMAT_I1: bpp = 1; break;
+    case LV_COLOR_FORMAT_I2: bpp = 2; break;
+    case LV_COLOR_FORMAT_I4: bpp = 4; break;
+    case LV_COLOR_FORMAT_I8: bpp = 8; break;
+    case LV_COLOR_FORMAT_ARGB8888: case LV_COLOR_FORMAT_XRGB8888: if (!stride) stride = sw * 4; break;
+    case LV_COLOR_FORMAT_RGB888: if (!stride) stride = sw * 3; break;
+    case LV_COLOR_FORMAT_RGB565: if (!stride) stride = sw * 2; break;
+    case LV_COLOR_FORMAT_A8: case LV_COLOR_FORMAT_L8: if (!stride) stride = sw; break;
+    default: return nullptr;
+    }
+    if (bpp) {   // 앞에 색표(BGRA), 뒤에 번호
+        pal = (const uint32_t*)data;
+        data += (size_t)4 << bpp;
+        if (!stride) stride = (sw * bpp + 7) / 8;
+    }
+    out.resize((size_t)W * H);
+    for (int y = 0; y < H; y++) {
+        const uint8_t* row = data + (size_t)(y * sh / H) * stride;
+        for (int x = 0; x < W; x++) {
+            const int sx = x * sw / W;
+            uint32_t p = 0;
+            switch (cf) {
+            case LV_COLOR_FORMAT_ARGB8888: p = ((const uint32_t*)row)[sx]; break;
+            case LV_COLOR_FORMAT_XRGB8888: p = ((const uint32_t*)row)[sx] | 0xFF000000u; break;
+            case LV_COLOR_FORMAT_RGB888: p = 0xFF000000u | row[sx * 3 + 2] << 16 | row[sx * 3 + 1] << 8 | row[sx * 3]; break;
+            case LV_COLOR_FORMAT_RGB565: {
+                const uint16_t c = ((const uint16_t*)row)[sx];
+                const uint32_t r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31;
+                p = 0xFF000000u | (r * 255 / 31) << 16 | (g * 255 / 63) << 8 | (b * 255 / 31);
+                break;
+            }
+            case LV_COLOR_FORMAT_A8: p = (uint32_t)row[sx] << 24; break;
+            case LV_COLOR_FORMAT_L8: p = 0xFF000000u | row[sx] * 0x010101u; break;
+            default: {
+                const int bit = sx * bpp;
+                const int idx = (row[bit >> 3] >> (8 - bpp - (bit & 7))) & ((1 << bpp) - 1);
+                p = pal[idx];
+                break;
+            }
+            }
+            out[(size_t)y * W + x] = p;
+        }
+    }
+    return out.data();
+}
+
 int edge(int v) { return (int)lroundf(v * g_k); }
 int len(int v) {
     if (v == 0) return 0;
@@ -272,8 +331,17 @@ int32_t evaluate(lv_draw_unit_t*, lv_draw_task_t* t) {
         d.p1.y = (lv_value_precise_t)(d.p1.y * g_k);
         d.p2.x = (lv_value_precise_t)(d.p2.x * g_k);
         d.p2.y = (lv_value_precise_t)(d.p2.y * g_k);
+        static std::vector<lv_point_precise_t> pts;   // 여러 점 선(차트)
+        if (d.points && d.point_cnt > 0) {
+            pts.assign(d.points, d.points + d.point_cnt);
+            for (auto& q : pts) {
+                if (q.x != LV_DRAW_LINE_POINT_NONE) q.x = (lv_value_precise_t)(q.x * g_k);
+                if (q.y != LV_DRAW_LINE_POINT_NONE) q.y = (lv_value_precise_t)(q.y * g_k);
+            }
+            d.points = pts.data();
+        }
         T.draw_dsc = &d;
-        lv_draw_sw_line(&T, &d);
+        lv_draw_line_iterate(&T, &d, lv_draw_sw_line);   // 두 점이든 여러 점이든
         break;
     }
     case LV_DRAW_TASK_TYPE_MASK_RECTANGLE: {
@@ -289,6 +357,7 @@ int32_t evaluate(lv_draw_unit_t*, lv_draw_task_t* t) {
         lv_area_t a = area(d->image_area);
         const int W = a.x2 - a.x1 + 1, H = a.y2 - a.y1 + 1;
         const uint32_t* px = g_image && W > 0 && H > 0 ? g_image(d->src, W, H) : nullptr;
+        if (!px && W > 0 && H > 0) px = devicePixels(d->src, W, H);
         if (!px) break;
         static std::vector<uint32_t> cut, tinted;
         if (d->recolor_opa > 0 && d->recolor_opa <= 255) {   // 물들이기

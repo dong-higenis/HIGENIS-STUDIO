@@ -65,9 +65,9 @@ expect text:lbl_room 안방
 expect note lbl_room 글자
 
 # 부품표: 행에 올리면 나오는 숨기기·잠금이 한 번에 눌린다
-move 100 552
+move 100 612
 wait 3
-move 222 552
+move 222 612
 wait 3
 down 0
 wait 2
@@ -79,7 +79,7 @@ wait 2
 up 0
 wait 4
 expect hidden:lbl_room 0
-move 180 552
+move 180 612
 wait 3
 down 0
 wait 2

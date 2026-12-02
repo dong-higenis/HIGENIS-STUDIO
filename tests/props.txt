@@ -1,9 +1,5 @@
 wait 5
-move 100 839
-wait 2
-down 0
-wait 1
-up 0
+select btn_start
 wait 3
 
 expect sel btn_start

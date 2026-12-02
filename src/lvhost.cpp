@@ -266,6 +266,24 @@ const uint32_t* bigImage(const void* src, int W, int H) {
     return nullptr;
 }
 
+// 게이지: 270° 눈금 21개(굵은 눈금 5마다, 숫자), 바늘
+static void buildScale(lv_obj_t* o, const Widget& w) {
+    lv_scale_set_mode(o, LV_SCALE_MODE_ROUND_INNER);
+    lv_scale_set_range(o, w.minv, w.maxv);
+    lv_scale_set_total_tick_count(o, 21);
+    lv_scale_set_major_tick_every(o, 5);
+    lv_scale_set_label_show(o, true);
+    lv_scale_set_angle_range(o, 270);
+    lv_scale_set_rotation(o, 135);
+    if (w.checked) {
+        lv_obj_t* needle = lv_line_create(o);
+        lv_obj_set_style_line_width(needle, 4, 0);
+        lv_obj_set_style_line_color(needle, lv_color_hex((uint32_t)w.color), 0);
+        lv_obj_set_style_line_rounded(needle, true, 0);
+        lv_scale_set_line_needle_value(o, needle, std::max(8, std::min(w.w, w.h) / 2 - 18), std::clamp(w.value, std::min(w.minv, w.maxv), std::max(w.minv, w.maxv)));
+    }
+}
+
 lv_obj_t* createObj(const Widget& w, lv_obj_t* par) {
     lv_obj_t* o = nullptr;
     switch (w.type) {
@@ -345,12 +363,57 @@ lv_obj_t* createObj(const Widget& w, lv_obj_t* par) {
         }
         break;
     }
+    case WType::Keyboard:
+        o = lv_keyboard_create(par);
+        lv_keyboard_set_mode(o, w.value == 1 ? LV_KEYBOARD_MODE_NUMBER : LV_KEYBOARD_MODE_TEXT_LOWER);
+        lv_keyboard_set_textarea(o, nullptr);   // 만들 때 화면의 첫 입력창에 붙지 않게. 연결은 다 만든 뒤에
+        break;
+    case WType::Qrcode: {
+        o = lv_qrcode_create(par);
+        lv_qrcode_set_size(o, std::max(8, std::min(w.w, w.h)));
+        lv_qrcode_set_dark_color(o, lv_color_hex((uint32_t)w.color));
+        lv_qrcode_set_light_color(o, lv_color_white());
+        const std::string& t = w.text.empty() ? std::string(" ") : w.text;
+        lv_qrcode_update(o, t.data(), (uint32_t)t.size());
+        break;
+    }
+    case WType::Scale:
+        o = lv_scale_create(par);
+        buildScale(o, w);
+        break;
+    case WType::Chart: {
+        o = lv_chart_create(par);
+        lv_chart_set_type(o, w.value == 1 ? LV_CHART_TYPE_BAR : LV_CHART_TYPE_LINE);
+        const std::vector<int> pts = chartPoints(w.text2);
+        lv_chart_set_point_count(o, (uint32_t)std::max<size_t>(1, pts.size()));
+        lv_chart_set_axis_range(o, LV_CHART_AXIS_PRIMARY_Y, w.minv, w.maxv);
+        lv_chart_series_t* ser = lv_chart_add_series(o, lv_color_hex((uint32_t)w.color), LV_CHART_AXIS_PRIMARY_Y);
+        for (int v : pts) lv_chart_set_next_value(o, ser, v);
+        break;
+    }
     case WType::TabPage:   // 탭 뷰 안에만 놓인다(canHold). 아니면 빈 상자로
         o = lv_obj_check_type(par, &lv_tabview_class) ? lv_tabview_add_tab(par, w.text.c_str()) : lv_obj_create(par);
         break;
     default: o = lv_obj_create(par); break;
     }
     return o;
+}
+
+// 키보드: 입력창을 누르면 그 입력창에 붙는다(auto면 보였다가 끝나면 숨는다)
+static void kbLinkCb(lv_event_t* e) {
+    lv_obj_t* kb = (lv_obj_t*)lv_event_get_user_data(e);
+    if (lv_event_get_code(e) == LV_EVENT_FOCUSED) lv_keyboard_set_textarea(kb, (lv_obj_t*)lv_event_get_target(e));
+}
+static void kbAutoCb(lv_event_t* e) {
+    lv_obj_t* kb = (lv_obj_t*)lv_event_get_user_data(e);
+    const lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_FOCUSED) {
+        lv_keyboard_set_textarea(kb, (lv_obj_t*)lv_event_get_target(e));
+        lv_obj_remove_flag(kb, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(kb);
+    } else if (code == LV_EVENT_DEFOCUSED || code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
+        lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 // 모달: 어두운 막 자체를 누르면 닫는다(안의 판을 누른 것은 판에서 끝난다)
@@ -499,6 +562,14 @@ lv_obj_t* makeScreen(const Document& d, int si, const fontgen::Plan& pl, std::ma
     for (const Widget& w : s.widgets) {
         lv_obj_t* o = objs[w.id];
         if (w.type == WType::Tabview) lv_tabview_set_active(o, (uint32_t)std::max(0, sel < 0 ? w.value : shownTab(s, w, sel)), LV_ANIM_OFF);
+        if (w.type == WType::Keyboard) {   // 연결: 이름을 고른 입력창, 비면 누른 입력창
+            for (const Widget& t : s.widgets) {
+                if (t.type != WType::Textarea || (!w.text.empty() && t.name != w.text)) continue;
+                if (!w.text.empty()) lv_keyboard_set_textarea(o, objs[t.id]);
+                if (sel < 0) lv_obj_add_event_cb(objs[t.id], w.checked ? kbAutoCb : kbLinkCb, LV_EVENT_ALL, o);
+            }
+            if (sel < 0 && w.checked) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);   // 편집 화면에서는 보여 준다
+        }
         if (w.type == WType::Modal) {   // 늘 맨 위. 장치에서는 닫힌 채로 시작한다(보이기 동작으로 연다)
             lv_obj_move_foreground(o);
             if (sel < 0 || modalOf(s, sel) != w.id) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
@@ -868,6 +939,7 @@ static lv_obj_t* liveObj(int id) {
 }
 std::string objText(int id) {
     lv_obj_t* o = liveObj(id);
+    if (o && lv_obj_check_type(o, &lv_textarea_class)) return lv_textarea_get_text(o);
     return o && lv_obj_check_type(o, &lv_label_class) ? lv_label_get_text(o) : "";
 }
 int objValue(int id) {

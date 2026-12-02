@@ -1009,6 +1009,47 @@ static void drawCutout(ImDrawList* dl, WType t, ImVec2 c, ImU32 line, ImU32 hole
         dl->AddRect(ImVec2(x0, y0 + th), ImVec2(x0 + 44 * u, c.y + 13 * u), line);
         break;
     }
+    case WType::Keyboard:   // 자판 세 줄
+        R(44 * u, 26 * u, 2 * u);
+        for (int row = 0; row < 3; row++)
+            for (int k = 0; k < 5 - (row == 2 ? 2 : 0); k++) {
+                const float kx = c.x - 19 * u + k * 8 * u + (row == 2 ? 8 * u : 0.f), ky = c.y - 9 * u + row * 7 * u;
+                dl->AddRect(ImVec2(kx, ky), ImVec2(kx + 6 * u, ky + 5 * u), alpha(line, 0.6f), 1 * u);
+            }
+        break;
+    case WType::Qrcode: {   // 세 귀퉁이 눈과 점
+        const float s2 = 13 * u;
+        R(2 * s2, 2 * s2);
+        auto eye = [&](float ex, float ey) {
+            dl->AddRect(ImVec2(ex, ey), ImVec2(ex + 8 * u, ey + 8 * u), line);
+            dl->AddRectFilled(ImVec2(ex + 2.5f * u, ey + 2.5f * u), ImVec2(ex + 5.5f * u, ey + 5.5f * u), line);
+        };
+        eye(c.x - s2 + 2 * u, c.y - s2 + 2 * u);
+        eye(c.x + s2 - 10 * u, c.y - s2 + 2 * u);
+        eye(c.x - s2 + 2 * u, c.y + s2 - 10 * u);
+        for (int k = 0; k < 6; k++) dl->AddRectFilled(c + ImVec2((k % 3) * 4 * u, (k / 3) * 4 * u + 1 * u), c + ImVec2((k % 3) * 4 * u + 2.5f * u, (k / 3) * 4 * u + 3.5f * u), alpha(line, 0.7f));
+        break;
+    }
+    case WType::Scale: {    // 눈금과 바늘
+        const ImVec2 o = c + ImVec2(0, 3 * u);
+        for (int k = 0; k <= 8; k++) {
+            const float a = 3.14159f * (0.75f + 1.5f * k / 8);
+            const float r0 = (k % 4 == 0 ? 9.f : 11.f) * u;
+            dl->AddLine(o + ImVec2(cosf(a), sinf(a)) * r0, o + ImVec2(cosf(a), sinf(a)) * 14 * u, line);
+        }
+        dl->AddLine(o, o + ImVec2(cosf(-0.6f), sinf(-0.6f)) * 10 * u, line, 1.8f);
+        dl->AddCircleFilled(o, 2 * u, line);
+        break;
+    }
+    case WType::Chart: {    // 축과 꺾은선
+        const ImVec2 a = c - ImVec2(20 * u, 13 * u), b = c + ImVec2(20 * u, 13 * u);
+        dl->AddLine(ImVec2(a.x, a.y), ImVec2(a.x, b.y), alpha(line, 0.6f));
+        dl->AddLine(ImVec2(a.x, b.y), ImVec2(b.x, b.y), alpha(line, 0.6f));
+        const float ys[] = {6, 11, 4, 14, 9, 18};
+        for (int k = 0; k + 1 < 6; k++)
+            dl->AddLine(ImVec2(a.x + 3 * u + k * 7 * u, b.y - ys[k] * u), ImVec2(a.x + 3 * u + (k + 1) * 7 * u, b.y - ys[k + 1] * u), line, 1.4f);
+        break;
+    }
     case WType::Spinner:
         dl->AddCircle(c, 11 * u, alpha(line, 0.35f), 24);
         dl->PathArcTo(c, 11 * u, -1.2f, 1.4f, 16);
@@ -2748,6 +2789,72 @@ static void drawWidgetProps(Widget& w) {
             }
             break;
         }
+        case WType::Keyboard: {
+            static const char* modes[] = {"글자", "숫자"};
+            fieldLabel("모드", w.value != 0);
+            pushFont(F.ui, 15);
+            if (comboField("##kbmode", modes[std::clamp(w.value, 0, 1)], ImGui::GetContentRegionAvail().x)) {
+                for (int i = 0; i < 2; i++)
+                    if (ImGui::Selectable(modes[i], i == w.value) && i != w.value) { w.value = i; commit(w.name + " 모드 " + modes[i]); }
+                endComboField();
+            }
+            fieldLabel("입력창", !w.text.empty());
+            if (comboField("##kbta", w.text.empty() ? "누른 입력창" : w.text.c_str(), ImGui::GetContentRegionAvail().x)) {
+                if (ImGui::Selectable("누른 입력창", w.text.empty()) && !w.text.empty()) { w.text.clear(); commit(w.name + " 입력창 누른 것"); }
+                for (const Widget& t : s.widgets)
+                    if (t.type == WType::Textarea && ImGui::Selectable(t.name.c_str(), t.name == w.text)) { w.text = t.name; commit(w.name + " 입력창 " + t.name); }
+                endComboField();
+            }
+            ImGui::PopFont();
+            boolRow("누를 때만 보이기", &w.checked);
+            tooltip("입력창을 누르면 나타나고, 확인·취소하면 숨습니다 (편집 화면에서는 늘 보임)");
+            bool any = false;
+            for (const Widget& t : s.widgets) any = any || t.type == WType::Textarea;
+            if (!any) noteText("이 시트에 입력창이 없습니다. 입력창을 놓으면 키보드가 거기에 글자를 넣습니다.");
+            break;
+        }
+        case WType::Qrcode: {
+            fieldLabel("내용");
+            handleField(fieldMultiline("##qr", &w.text, W, px(54)), w.name + " 내용");
+            fieldLabel("점 색");
+            int cr = colorField("##qrc", &w.color, true, w.color, ImGui::GetContentRegionAvail().x);
+            if (cr == 3) w.color = 0x000000;
+            handleField(cr == 3 ? 2 : cr, w.name + " 점 색");
+            noteText("가로·세로 중 짧은 쪽이 QR 크기입니다. 밝은 바탕에 어두운 점이어야 잘 읽힙니다.");
+            break;
+        }
+        case WType::Scale:
+            numRow("최소", &w.minv, -100000, w.maxv - 1);
+            numRow("최대", &w.maxv, w.minv + 1, 100000);
+            boolRow("바늘", &w.checked);
+            if (w.checked) {
+                numRow("바늘 값", &w.value, w.minv, w.maxv);
+                fieldLabel("바늘 색");
+                int cr = colorField("##ndl", &w.color, true, w.color, ImGui::GetContentRegionAvail().x);
+                if (cr == 3) w.color = 0xE53935;
+                handleField(cr == 3 ? 2 : cr, w.name + " 바늘 색");
+            }
+            break;
+        case WType::Chart: {
+            static const char* kinds[] = {"선", "막대"};
+            fieldLabel("종류", w.value != 0);
+            pushFont(F.ui, 15);
+            if (comboField("##chk", kinds[std::clamp(w.value, 0, 1)], ImGui::GetContentRegionAvail().x)) {
+                for (int i = 0; i < 2; i++)
+                    if (ImGui::Selectable(kinds[i], i == w.value) && i != w.value) { w.value = i; commit(w.name + " 종류 " + kinds[i]); }
+                endComboField();
+            }
+            ImGui::PopFont();
+            textRow("값", &w.text2, "값", true);
+            tooltip("쉼표나 띄어쓰기로 나눈 숫자 (최대 100개)");
+            numRow("최소", &w.minv, -100000, w.maxv - 1);
+            numRow("최대", &w.maxv, w.minv + 1, 100000);
+            fieldLabel("색");
+            int cr = colorField("##chc", &w.color, true, w.color, ImGui::GetContentRegionAvail().x);
+            if (cr == 3) w.color = 0x2196F3;
+            handleField(cr == 3 ? 2 : cr, w.name + " 색");
+            break;
+        }
         case WType::Modal:
             boolRow("바깥 누르면 닫기", &w.checked);
             tooltip("어두운 곳을 누르면 닫힙니다. 여는 것은 버튼 이벤트의 '보이기'로.");
@@ -3853,6 +3960,7 @@ static void drawAbout(ImGuiViewport* vp) {
             {"LVGL 9.6", "MIT · 미리보기와 시뮬레이터의 화면"},
             {"Dear ImGui 1.93", "MIT · 편집기 화면"},
             {"stb_truetype · stb_image_write", "MIT 또는 퍼블릭 도메인"},
+            {"QR Code generator (Nayuki, LVGL 안)", "MIT · QR 코드 위젯"},
             {"IBM Plex Sans KR", "SIL OFL 1.1"},
             {"Barlow Condensed · Chivo Mono · Montserrat", "SIL OFL 1.1"},
             {"Font Awesome 5 Free (기호)", "글꼴 SIL OFL 1.1 · 아이콘 CC BY 4.0"},

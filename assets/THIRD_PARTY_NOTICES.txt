@@ -21,6 +21,7 @@ LVGL은 해당 권리자의 상표이며, 이 제품은 LVGL 프로젝트와 관
   9. Standard drawings (표준도) — layout references only, no code or artwork copied
  10. JD9165 panel initialization table (Arduino export for JC1060P470)
                                               Apache License 2.0
+ 11. QR Code generator library (C), in LVGL ... MIT License
 
 
 ==============================================================================
@@ -210,3 +211,27 @@ table taken from esp_lcd_jd9165.c, shipped with the board maker's example code:
 Only the command/value table was reused; the driver code around it was written
 for this product using the public ESP-IDF esp_lcd API.
 License text: assets/licenses/Apache-2.0.txt (also written into exported sketches as LICENSE-jd9165.txt)
+
+==============================================================================
+11. QR Code generator library (C) — https://www.nayuki.io/page/qr-code-generator-library
+==============================================================================
+
+Bundled inside LVGL (src/libs/qrcode) and used for the QR code widget.
+
+Copyright (c) Project Nayuki. (MIT License)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+- The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+- The Software is provided "as is", without warranty of any kind, express or
+  implied, including but not limited to the warranties of merchantability,
+  fitness for a particular purpose and noninfringement. In no event shall the
+  authors or copyright holders be liable for any claim, damages or other
+  liability, whether in an action of contract, tort or otherwise, arising from,
+  out of or in connection with the Software or the use or other dealings in the
+  Software.

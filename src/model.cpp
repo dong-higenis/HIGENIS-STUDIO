@@ -32,6 +32,10 @@ static const TypeInfo kTypes[] = {
     {"modal", "모달 창", "mdl", "lv_obj_create", 240, 160, true, false},
     {"tabview", "탭", "tv", "lv_tabview_create", 280, 180, true, false},
     {"tab", "탭 페이지", "tab", "lv_tabview_add_tab", 0, 0, true, false},
+    {"keyboard", "키보드", "kb", "lv_keyboard_create", 320, 150, false, true},
+    {"qrcode", "QR 코드", "qr", "lv_qrcode_create", 120, 120, false, false},
+    {"scale", "게이지", "scl", "lv_scale_create", 160, 160, false, false},
+    {"chart", "차트", "cht", "lv_chart_create", 220, 130, false, false},
 };
 static_assert(sizeof kTypes / sizeof kTypes[0] == (size_t)WType::Count, "형식 표");
 bool inPalette(WType t) { return t != WType::TabPage; }
@@ -457,6 +461,9 @@ static void applyTypeDefaults(Widget& w) {
         w.style[ST_DEFAULT][SP_PAD] = {true, 0};
         break;
     case WType::TabPage: w.text = "Tab"; break;
+    case WType::Qrcode: w.text = "https://lvgl.io"; w.color = 0x000000; break;
+    case WType::Scale: w.value = 60; w.checked = true; w.color = 0xE53935; break;
+    case WType::Chart: w.text2 = "20,45,30,70,55,80,65"; break;
     default: break;
     }
 }
@@ -548,6 +555,19 @@ void moveZ(Screen& s, int id, int dir) {
     if (dir == -2) target = 0;
     if (dir == 2) target = (int)sib.size() - 1;
     moveSiblingTo(s, id, target);
+}
+
+std::vector<int> chartPoints(const std::string& text) {
+    std::vector<int> out;
+    const char* p = text.c_str();
+    while (*p && out.size() < 100) {
+        char* e = nullptr;
+        const long v = strtol(p, &e, 10);
+        if (e == p) { p++; continue; }
+        out.push_back((int)v);
+        p = e;
+    }
+    return out;
 }
 
 bool moveSiblingTo(Screen& s, int id, int target) {

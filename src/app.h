@@ -12,6 +12,9 @@ enum class WType : int {
     Container, Label, Button, Switch, Checkbox, Slider, Bar, Arc,
     Dropdown, Roller, Textarea, Led, Spinner, Image,
     Modal, Tabview, TabPage,          // 모달 창: 화면 전체를 덮는 어두운 막(안에 위젯). 탭 뷰: 탭 페이지(TabPage)만 담는다
+    Keyboard, Qrcode, Scale, Chart,   // 키보드: value 0 글자·1 숫자, text 연결 입력창(비면 누른 입력창), checked 누를 때만 보이기
+                                      // QR 코드: text 내용, color 점 색. 게이지(lv_scale): min~max, value 바늘, checked 바늘, color 바늘 색
+                                      // 차트: value 0 선·1 막대, text2 값("20,45,30"), min~max, color 선 색
     Count
 };
 
@@ -280,7 +283,8 @@ std::string bindFormat(const Widget& w);   // 라벨: 값을 넣을 틀("%d" 하
 int  sheetMotionEnd(const Screen& s);   // 시트의 움직임이 모두 끝나는 때(ms)
 int  screenByName(const Document& d, const std::string& name);
 void moveZ(Screen& s, int id, int dir);                    // -2 맨 뒤, -1 뒤로, +1 앞으로, +2 맨 앞
-bool moveSiblingTo(Screen& s, int id, int pos);             // 형제 사이에서 pos번째로 옮긴다(하위 트리째). 바뀌면 true
+bool moveSiblingTo(Screen& s, int id, int pos);
+std::vector<int> chartPoints(const std::string& text);      // 차트 값 "20, 45 30" → 20 45 30 (최대 100개)             // 형제 사이에서 pos번째로 옮긴다(하위 트리째). 바뀌면 true
 void resolveFont(const Screen& s, const Widget& w, int state, int& size, int& face);   // 실제로 쓰일 글꼴(지정이 없으면 물려받은 것)
 const char* alignLv(int a);
 const char* alignKo(int a);

@@ -1,0 +1,46 @@
+# 키보드, QR 코드, 게이지, 차트: 편집 화면, 내보낸 코드, 시뮬레이터에서 키보드로 입력
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 6
+add textarea ta_1 - 10 10 200 40
+add keyboard kb_1 - 0 122 480 150
+add qrcode qr_1 - 360 8 100 100
+add scale scl_1 - 220 0 120 120
+add chart cht_1 - 10 56 200 60
+wait 6
+expect widgets 5
+expect errors 0
+expect gencode:lv_keyboard_create 1
+expect gencode:kb_link_cb 1
+expect gencode:kb_auto_cb 0
+expect gencode:lv_qrcode_update 1
+expect gencode:lv_scale_set_line_needle_value 1
+expect gencode:main_scl_1_needle 1
+expect gencode:lv_chart_set_axis_range 1
+expect gencode:lv_chart_set_next_value 1
+expect gencode:LV_USE_QRCODE 1
+# 시뮬레이터: 입력창을 누르고 키보드의 q
+keydown f5
+keyup f5
+wait 10
+expect sim 1
+dev 100 30
+wait 2
+down 0
+wait 2
+up 0
+wait 4
+dev 60 160
+wait 2
+down 0
+wait 2
+up 0
+wait 4
+expect objtext:ta_1 q
+keydown f5
+keyup f5
+wait 6
+expect sim 0

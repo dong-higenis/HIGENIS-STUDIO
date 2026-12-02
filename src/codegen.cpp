@@ -389,6 +389,8 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
         h += "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n";
         h += "lv_obj_t * " + sn + "_create(void);\n\n";
         for (auto& w : s.widgets) h += "extern lv_obj_t * " + var(w.id) + ";\n";
+        for (auto& w : s.widgets)
+            if (w.type == WType::Scale && w.checked) h += "extern lv_obj_t * " + var(w.id) + "_needle; /* lv_scale_set_line_needle_value(" + var(w.id) + ", " + var(w.id) + "_needle, 길이, 값) */\n";
 
         std::set<std::string> localCb;
         for (auto& w : s.widgets)
@@ -442,6 +444,28 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
         if (after && !targets.count(afterT)) c += "#include \"" + idents[afterT] + ".h\"\n";
         if (!targets.empty() || after) c += "\n";
         for (auto& w : s.widgets) c += "lv_obj_t * " + var(w.id) + ";\n";
+        for (auto& w : s.widgets)
+            if (w.type == WType::Scale && w.checked) c += "lv_obj_t * " + var(w.id) + "_needle;\n";
+        bool kbLink = false, kbAuto = false;
+        for (auto& w : s.widgets)
+            if (w.type == WType::Keyboard) (w.checked ? kbAuto : kbLink) = true;
+        if (kbLink)
+            c += "\n/* 키보드: 입력창을 누르면 그 입력창에 붙는다 */\n"
+                 "static void kb_link_cb(lv_event_t * e)\n{\n"
+                 "    lv_obj_t * kb = lv_event_get_user_data(e);\n"
+                 "    if (lv_event_get_code(e) == LV_EVENT_FOCUSED) lv_keyboard_set_textarea(kb, lv_event_get_target(e));\n}\n";
+        if (kbAuto)
+            c += "\n/* 키보드: 입력창을 누를 때만 나타나고, 끝나면(확인·취소·다른 곳) 숨는다 */\n"
+                 "static void kb_auto_cb(lv_event_t * e)\n{\n"
+                 "    lv_obj_t * kb = lv_event_get_user_data(e);\n"
+                 "    lv_event_code_t code = lv_event_get_code(e);\n"
+                 "    if (code == LV_EVENT_FOCUSED) {\n"
+                 "        lv_keyboard_set_textarea(kb, lv_event_get_target(e));\n"
+                 "        lv_obj_remove_flag(kb, LV_OBJ_FLAG_HIDDEN);\n"
+                 "        lv_obj_move_foreground(kb);\n"
+                 "    } else if (code == LV_EVENT_DEFOCUSED || code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {\n"
+                 "        lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);\n"
+                 "    }\n}\n";
         for (auto& [t, anim, ms] : goes) {
             c += "\nstatic void " + goFn(idents[t], anim, ms) + "(lv_event_t * e)\n{\n    LV_UNUSED(e);\n    lv_screen_load_anim(" + idents[t] + "_create(), " +
                  transLv(anim) + ", " + std::to_string(ms) + ", 0, true); /* 새로 만들고 지금 화면은 지운다";
@@ -587,6 +611,50 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
                 if (!w.text2.empty()) c += "    lv_textarea_set_placeholder_text(" + v + ", " + trRef(w, cstr(w.text2)) + ");\n";
                 if (!w.text.empty()) c += "    lv_textarea_set_text(" + v + ", " + cstr(w.text) + ");\n";
                 break;
+            case WType::Keyboard:
+                if (w.value == 1) c += "    lv_keyboard_set_mode(" + v + ", LV_KEYBOARD_MODE_NUMBER);\n";
+                c += "    lv_keyboard_set_textarea(" + v + ", NULL); /* 연결은 아래에서 */\n";
+                if (w.checked) c += "    lv_obj_add_flag(" + v + ", LV_OBJ_FLAG_HIDDEN); /* 입력창을 누르면 나타난다 */\n";
+                break;
+            case WType::Qrcode:
+                c += "    lv_qrcode_set_size(" + v + ", " + std::to_string(std::max(8, std::min(w.w, w.h))) + ");\n";
+                c += "    lv_qrcode_set_dark_color(" + v + ", lv_color_hex(" + col(w.color) + "));\n";
+                c += "    lv_qrcode_set_light_color(" + v + ", lv_color_white());\n";
+                c += "    lv_qrcode_update(" + v + ", " + cstr(w.text.empty() ? std::string(" ") : w.text) + ", " + std::to_string(std::max<size_t>(1, w.text.size())) + ");\n";
+                break;
+            case WType::Scale:
+                c += "    lv_scale_set_mode(" + v + ", LV_SCALE_MODE_ROUND_INNER);\n";
+                c += "    lv_scale_set_range(" + v + ", " + std::to_string(w.minv) + ", " + std::to_string(w.maxv) + ");\n";
+                c += "    lv_scale_set_total_tick_count(" + v + ", 21);\n    lv_scale_set_major_tick_every(" + v + ", 5);\n";
+                c += "    lv_scale_set_label_show(" + v + ", true);\n";
+                c += "    lv_scale_set_angle_range(" + v + ", 270);\n    lv_scale_set_rotation(" + v + ", 135);\n";
+                if (w.checked) {
+                    const std::string n = v + "_needle";
+                    c += "    " + n + " = lv_line_create(" + v + ");\n";
+                    c += "    lv_obj_set_style_line_width(" + n + ", 4, 0);\n";
+                    c += "    lv_obj_set_style_line_color(" + n + ", lv_color_hex(" + col(w.color) + "), 0);\n";
+                    c += "    lv_obj_set_style_line_rounded(" + n + ", true, 0);\n";
+                    c += "    lv_scale_set_line_needle_value(" + v + ", " + n + ", " + std::to_string(std::max(8, std::min(w.w, w.h) / 2 - 18)) + ", " +
+                         std::to_string(std::clamp(w.value, std::min(w.minv, w.maxv), std::max(w.minv, w.maxv))) + ");\n";
+                }
+                break;
+            case WType::Chart: {
+                const std::vector<int> pts = chartPoints(w.text2);
+                if (w.value == 1) c += "    lv_chart_set_type(" + v + ", LV_CHART_TYPE_BAR);\n";
+                c += "    lv_chart_set_point_count(" + v + ", " + std::to_string(std::max<size_t>(1, pts.size())) + ");\n";
+                c += "#if LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR < 3\n";
+                c += "    lv_chart_set_range(" + v + ", LV_CHART_AXIS_PRIMARY_Y, " + std::to_string(w.minv) + ", " + std::to_string(w.maxv) + ");\n#else\n";
+                c += "    lv_chart_set_axis_range(" + v + ", LV_CHART_AXIS_PRIMARY_Y, " + std::to_string(w.minv) + ", " + std::to_string(w.maxv) + ");\n#endif\n";
+                c += "    {\n        lv_chart_series_t * ser = lv_chart_add_series(" + v + ", lv_color_hex(" + col(w.color) + "), LV_CHART_AXIS_PRIMARY_Y);\n";
+                if (!pts.empty()) {
+                    std::string arr;
+                    for (int p : pts) arr += (arr.empty() ? "" : ", ") + std::to_string(p);
+                    c += "        static const int32_t vals[] = {" + arr + "};\n";
+                    c += "        for (uint32_t i = 0; i < sizeof(vals) / sizeof(vals[0]); i++) lv_chart_set_next_value(" + v + ", ser, vals[i]);\n";
+                }
+                c += "    }\n";
+                break;
+            }
             case WType::Led:
                 c += "    lv_led_set_color(" + v + ", lv_color_hex(" + col(w.color) + "));\n";
                 c += std::string("    ") + (w.checked ? "lv_led_on(" : "lv_led_off(") + v + ");\n";
@@ -737,6 +805,13 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
             for (auto& w : s.widgets) {
                 if (w.type == WType::Tabview && w.value > 0) tc += "    lv_tabview_set_active(" + var(w.id) + ", " + std::to_string(w.value) + ", LV_ANIM_OFF); /* 처음 열릴 탭 */\n";
                 if (w.type == WType::Modal) tc += "    lv_obj_move_foreground(" + var(w.id) + "); /* 모달은 늘 맨 위 */\n";
+                if (w.type == WType::Keyboard) {
+                    for (auto& t : s.widgets) {
+                        if (t.type != WType::Textarea || (!w.text.empty() && t.name != w.text)) continue;
+                        if (!w.text.empty()) tc += "    lv_keyboard_set_textarea(" + var(w.id) + ", " + var(t.id) + ");\n";
+                        tc += "    lv_obj_add_event_cb(" + var(t.id) + ", " + (w.checked ? "kb_auto_cb" : "kb_link_cb") + ", LV_EVENT_ALL, " + var(w.id) + ");\n";
+                    }
+                }
             }
             if (!tc.empty()) c += "\n" + tc;
         }
@@ -764,6 +839,11 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
         bool tabs = false;
         for (auto& s : d.screens) for (auto& w : s.widgets) tabs = tabs || w.type == WType::Tabview;
         if (tabs) uh += " *   LV_USE_TABVIEW            1\n";
+        auto uses = [&](WType t) { for (auto& s : d.screens) for (auto& w : s.widgets) if (w.type == t) return true; return false; };
+        if (uses(WType::Keyboard)) uh += " *   LV_USE_KEYBOARD           1\n";
+        if (uses(WType::Qrcode)) uh += " *   LV_USE_QRCODE             1  (기본은 꺼져 있음)\n";
+        if (uses(WType::Scale)) uh += " *   LV_USE_SCALE              1\n";
+        if (uses(WType::Chart)) uh += " *   LV_USE_CHART              1\n";
     }
     if (d.round && d.resW == d.resH) uh += " *\n * 원형 화면\n";
     if (!d.credit.empty()) uh += " *\n * " + cmt(d.credit, 400) + "\n";

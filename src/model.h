@@ -239,6 +239,12 @@ void deleteWidget(Screen& s, int id);
 int  duplicateWidget(Document& d, Screen& s, int id);
 void renameSheetRefs(Document& d, const std::string& from, const std::string& to);   // 시트 이름이 바뀌면 이동 대상도
 const Var* findVar(const Document& d, const std::string& name);
+std::string uniqueVarName(const Document& d, std::string base);     // 새 이름(C 이름으로 다듬고, 있으면 _2 …)
+std::string uniqueStyleName(const Document& d, std::string base);
+std::string uniqueColorName(const Document& d, std::string base);
+std::string uniqueCompName(const Document& d, std::string base);
+std::string addVar(Document& d, const std::string& base);          // 새 변수를 만들고 이름을 돌려준다
+std::string addVarFor(Document& d, const Widget& w);               // 위젯의 지금 값으로 새 변수(이름은 위젯 이름에서 약어를 뗀 것)
 SharedStyle* findStyle(Document& d, const std::string& name);
 const SharedStyle* findStyle(const Document& d, const std::string& name);
 int  styleDiffs(const Document& d, const Widget& w);            // 연결한 스타일과 다른 속성 수(-1: 연결 없음)

@@ -321,3 +321,11 @@ void unlinkInstance(Screen& s, int rootId) {
     for (int i = i0; i < e; i++)
         if (s.widgets[i].compName == name) { s.widgets[i].compName.clear(); s.widgets[i].compId = 0; }
 }
+
+std::string uniqueCompName(const Document& d, std::string base) {
+    base = sanitizeIdent(base);
+    if (base.empty()) base = "comp";
+    std::string n = base;
+    for (int i = 2; findComp(d, n); i++) n = base + "_" + std::to_string(i);
+    return n;
+}

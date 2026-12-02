@@ -1,6 +1,8 @@
 // 도면 안의 이름 참조: 공유 스타일, 팔레트 색, 변수, 시트 이름
 #include "model.h"
 
+#include <algorithm>
+
 
 static bool sameStyleVal(const StyleVal& a, const StyleVal& b) { return a.set == b.set && (!a.set || a.v == b.v); }
 
@@ -117,4 +119,59 @@ void renameSheetRefs(Document& d, const std::string& from, const std::string& to
         for (auto& w : s.widgets)
             for (auto& e : w.events) if (e.go == from) e.go = to;
     for (auto& s : d.screens) if (s.next == from) s.next = to;
+}
+
+// ── 새 이름: 이미 있으면 _2, _3 … ──
+std::string uniqueVarName(const Document& d, std::string base) {
+    base = sanitizeIdent(base);
+    if (base.empty()) base = "value";
+    std::string n = base;
+    for (int i = 2; findVar(d, n); i++) n = base + "_" + std::to_string(i);
+    return n;
+}
+
+std::string addVar(Document& d, const std::string& base) {
+    Var v;
+    v.name = uniqueVarName(d, base);
+    d.vars.push_back(v);
+    return v.name;
+}
+
+// 위젯의 지금 값으로 변수를 만든다: 이름은 위젯 이름에서 앞의 약어를 뗀 것
+std::string addVarFor(Document& d, const Widget& w) {
+    std::string base = w.name;
+    const std::string ab = std::string(typeInfo(w.type).abbr) + "_";
+    if (base.compare(0, ab.size(), ab) == 0 && base.size() > ab.size()) base = base.substr(ab.size());
+    Var v;
+    v.name = uniqueVarName(d, base);
+    switch (w.type) {
+    case WType::Slider: case WType::Bar: case WType::Arc: v.init = w.value; v.minv = w.minv; v.maxv = w.maxv; break;
+    case WType::Roller: case WType::Dropdown: {
+        int n = 1;
+        for (char ch : w.text2) n += ch == '\n';
+        v.init = w.value; v.minv = 0; v.maxv = std::max(0, n - 1);
+        break;
+    }
+    case WType::Switch: case WType::Checkbox: v.init = w.checked ? 1 : 0; v.minv = 0; v.maxv = 1; break;
+    default: break;
+    }
+    d.vars.push_back(v);
+    return v.name;
+}
+
+std::string uniqueStyleName(const Document& d, std::string base) {
+    base = sanitizeIdent(base);
+    if (base.empty()) base = "style";
+    std::string n = base;
+    for (int i = 2; findStyle(d, n); i++) n = base + "_" + std::to_string(i);
+    return n;
+}
+
+std::string uniqueColorName(const Document& d, std::string base) {
+    base = sanitizeIdent(base);
+    if (base.empty()) base = "color";
+    std::string n = base;
+    auto taken = [&](const std::string& x) { for (auto& c : d.colors) if (c.name == x) return true; return false; };
+    for (int i = 2; taken(n); i++) n = base + "_" + std::to_string(i);
+    return n;
 }

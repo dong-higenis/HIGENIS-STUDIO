@@ -3966,7 +3966,7 @@ static void drawAbout(ImGuiViewport* vp) {
         y += px(46);
         textAt(dl, F.ui, 15, ImVec2(L, y), col::ink, "LVGL 화면을 그리고, 눌러 보고, C 코드와 아두이노 스케치로 내보내는 편집기");
         y += px(26);
-        textAt(dl, F.mono, 12, ImVec2(L, y), col::ink2, "버전 1.0.0  ·  © 2026 Higenis");
+        textAt(dl, F.mono, 12, ImVec2(L, y), col::ink2, "버전 1.1.0  ·  © 2026 Higenis");
         y += px(30);
         hline(dl, L, R, y, col::ink);
         y += px(14);

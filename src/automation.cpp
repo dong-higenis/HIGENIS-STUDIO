@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <unordered_map>
 
 namespace {
 struct Script {
@@ -191,233 +192,251 @@ std::string atScript(const std::string& f) {
 
 std::string g_cmdErr;   // 명령이 실패한 까닭(에이전트에게 알린다)
 
+// 명령 하나: c 명령 이름(여러 이름이 한 함수를 함께 쓸 때), a 나머지 글자
+using Arg = const std::string&;
+using Command = void (*)(Arg c, Arg a);
+
+// 컴포넌트: mkcomp 위젯 이름 / pushcomp·revertcomp·unlinkcomp 위젯
+void compCmd(Arg c, Arg a) {
+    char n[64] = "", k[64] = ""; sscanf(a.c_str(), "%63s %63s", n, k);
+    Screen& s = curScreen();
+    int id = 0;
+    for (auto& w : s.widgets) if (w.name == n) id = w.id;
+    if (id) {
+        if (c == "mkcomp") makeComponent(g.doc, s, id, k);
+        else if (const int r = compRootOf(s, id)) {
+            if (c == "pushcomp") pushComponent(g.doc, s, r);
+            if (c == "revertcomp") revertComponent(g.doc, s, r);
+            if (c == "unlinkcomp") unlinkInstance(s, r);
+        }
+        commit(c + " " + n);
+    }
+}
+
+// 공유 스타일: link 위젯 스타일 / pushstyle 위젯 / revertstyle 위젯
+void styleCmd(Arg c, Arg a) {
+    char n[64] = "", s[64] = ""; sscanf(a.c_str(), "%63s %63s", n, s);
+    for (auto& w : curScreen().widgets) if (w.name == n) {
+        if (c == "link") linkStyle(g.doc, w, s);
+        if (c == "pushstyle") pushStyle(g.doc, w);
+        if (c == "revertstyle") revertToStyle(g.doc, w);
+        commit(c + " " + w.name);
+    }
+}
+
 // 명령 한 줄 실행(재생·에이전트 공용). 모르는 명령이면 false
 bool runCommand(const std::string& c, const std::string& a) {
-    ImGuiIO& io = ImGui::GetIO();
-    if (c == "move") { float x = 0, y = 0; sscanf(a.c_str(), "%f %f", &x, &y); io.AddMousePosEvent(x, y); }
-    else if (c == "dev") {   // 장치 좌표로 이동
-        float x = 0, y = 0; sscanf(a.c_str(), "%f %f", &x, &y);
-        ImVec2 p = canvasDevToScreen(x, y);
-        io.AddMousePosEvent(p.x, p.y);
-    }
-    else if (c == "down") io.AddMouseButtonEvent(atoi(a.c_str()), true);
-    else if (c == "up") io.AddMouseButtonEvent(atoi(a.c_str()), false);
-    else if (c == "wheel") io.AddMouseWheelEvent(0, (float)atof(a.c_str()));
-    else if (c == "keydown") io.AddKeyEvent(keyByName(a), true);
-    else if (c == "keyup") io.AddKeyEvent(keyByName(a), false);
-    else if (c == "text") io.AddInputCharactersUTF8(a.c_str());
-    else if (c == "wait") g_script.wait = atoi(a.c_str());
-    else if (c == "select") {
-        for (auto& w : curScreen().widgets) if (w.name == a) selectWidget(w.id);
-    }
-    else if (c == "state") { g.editState = atoi(a.c_str()); g.needsBuild = true; }
-    else if (c == "ime") {
-        if (!g_script.log) return true;
-        fprintf(g_script.log, "ime %s: %s want=%d\n", a.c_str(), win32::imeDebug().c_str(), io.WantTextInput);
-    }
-    else if (c == "composestart") SendMessageW(win32::window(), WM_IME_STARTCOMPOSITION, 0, 0);
-    else if (c == "click") {   // 실제 창 메시지로 누르기
-        float x = 0, y = 0; sscanf(a.c_str(), "%f %f", &x, &y);
-        LPARAM lp = MAKELPARAM((int)x, (int)y);
-        SendMessageW(win32::window(), WM_MOUSEMOVE, 0, lp);
-        SendMessageW(win32::window(), WM_LBUTTONDOWN, MK_LBUTTON, lp);
-        SendMessageW(win32::window(), WM_LBUTTONUP, 0, lp);
-    }
-    else if (c == "standard") startStandard(atoi(a.c_str()));
-    else if (c == "addvar") {   // addvar 이름 처음 최소 최대
-        char n[64] = ""; Var v; sscanf(a.c_str(), "%63s %d %d %d", n, &v.init, &v.minv, &v.maxv); v.name = n;
-        g.doc.vars.push_back(v); commit("변수 " + v.name + " 추가");
-    }
-    else if (c == "bind") {     // bind 위젯 변수
-        char n[64] = "", v[64] = ""; sscanf(a.c_str(), "%63s %63s", n, v);
-        for (auto& w : curScreen().widgets) if (w.name == n) { w.bind = v; commit(w.name + " 변수 " + v); }
-    }
-    else if (c == "settext") {  // settext 위젯 글자
-        size_t q = a.find(' ');
-        for (auto& w : curScreen().widgets) if (w.name == a.substr(0, q)) { w.text = a.substr(q + 1); commit(w.name + " 글자"); }
-    }
-    else if (c == "addevent") { // addevent 위젯 사건 동작 대상 값  (대상: 위젯 이름이나 변수 이름, 없으면 -)
-        char n[64] = "", ev[32] = "", ac[32] = "", tg[64] = ""; int val = 0;
-        sscanf(a.c_str(), "%63s %31s %31s %63s %d", n, ev, ac, tg, &val);
-        for (auto& w : curScreen().widgets) if (w.name == n) {
-            EventBind e;
-            for (int i = 0; i < EV_COUNT; i++) if (!strcmp(ev, eventKey(i))) e.code = i;
-            for (int i = 0; i < ACT_COUNT; i++) if (!strcmp(ac, actKey(i))) e.act = i;
-            if (actOnVar(e.act)) e.var = tg;
-            else for (auto& o : curScreen().widgets) if (o.name == tg) e.target = o.id;
-            e.val = val;
-            w.events.push_back(e);
-            commit(w.name + " 동작");
-        }
-    }
-    else if (c == "setanim") {  // setanim 위젯 효과 ms  (첫 이벤트)
-        char n[64] = "", k[32] = ""; int ms = 300; sscanf(a.c_str(), "%63s %31s %d", n, k, &ms);
-        for (auto& w : curScreen().widgets) if (w.name == n && !w.events.empty())
-            for (int i = 0; i < TR_COUNT; i++) if (!strcmp(k, transKey(i))) { w.events[0].anim = i; w.events[0].animMs = ms; commit("전환"); }
-    }
-    else if (c == "align") alignSelection(atoi(a.c_str()));   // 정렬·간격·크기 맞추기(AlignOp 번호)
-    else if (c == "add") {       // add 형식키 이름 부모(-: 시트) x y w h
-        char tk[32] = "", n[64] = "", pn[64] = ""; int x = 0, y = 0, ww = 100, hh = 40;
-        sscanf(a.c_str(), "%31s %63s %63s %d %d %d %d", tk, n, pn, &x, &y, &ww, &hh);
-        const int t = typeFromKey(tk);
-        int parent = 0;
-        for (auto& o : curScreen().widgets) if (o.name == pn) parent = o.id;
-        if (t >= 0) {
-            const int id = addWidget(g.doc, curScreen(), (WType)t, parent, x, y, ww, hh);
-            Widget* nw = findWidget(curScreen(), id);
-            nw->name = n; nw->autoSize = false;
-            commit(nw->name + " 추가");
-        }
-    }
-    else if (c == "addlang") {   // addlang 이름 (처음이면 ko도 함께)
-        if (g.doc.langs.empty()) g.doc.langs.push_back("ko");
-        g.doc.langs.push_back(a); commit("언어 " + a);
-    }
-    else if (c == "settr") {     // settr 위젯 언어번호 글자
-        char n[64] = ""; int li = 0, used = 0; sscanf(a.c_str(), "%63s %d %n", n, &li, &used);
-        for (auto& w : curScreen().widgets) if (w.name == n && li >= 1) {
-            if ((int)w.tr.size() < li) w.tr.resize(li);
-            w.tr[li - 1] = a.substr(used); commit(w.name + " 번역");
-        }
-    }
-    else if (c == "lang") { g.lang = atoi(a.c_str()); g.needsBuild = true; }   // 미리 보는 언어
-    else if (c == "opentr") g.openTr = true;
-    else if (c == "mkcomp" || c == "pushcomp" || c == "revertcomp" || c == "unlinkcomp") {   // mkcomp 위젯 이름 / pushcomp 위젯 …
-        char n[64] = "", k[64] = ""; sscanf(a.c_str(), "%63s %63s", n, k);
-        Screen& s = curScreen();
-        int id = 0;
-        for (auto& w : s.widgets) if (w.name == n) id = w.id;
-        if (id) {
-            if (c == "mkcomp") makeComponent(g.doc, s, id, k);
-            else if (const int r = compRootOf(s, id)) {
-                if (c == "pushcomp") pushComponent(g.doc, s, r);
-                if (c == "revertcomp") revertComponent(g.doc, s, r);
-                if (c == "unlinkcomp") unlinkInstance(s, r);
+    static const std::unordered_map<std::string, Command> kCommands = {
+        {"move", [](Arg c, Arg a) { float x = 0, y = 0; sscanf(a.c_str(), "%f %f", &x, &y); ImGui::GetIO().AddMousePosEvent(x, y); }},
+        {"dev", [](Arg c, Arg a) {   // 장치 좌표로 이동
+            float x = 0, y = 0; sscanf(a.c_str(), "%f %f", &x, &y);
+            ImVec2 p = canvasDevToScreen(x, y);
+            ImGui::GetIO().AddMousePosEvent(p.x, p.y);
+        }},
+        {"down", [](Arg c, Arg a) { ImGui::GetIO().AddMouseButtonEvent(atoi(a.c_str()), true); }},
+        {"up", [](Arg c, Arg a) { ImGui::GetIO().AddMouseButtonEvent(atoi(a.c_str()), false); }},
+        {"wheel", [](Arg c, Arg a) { ImGui::GetIO().AddMouseWheelEvent(0, (float)atof(a.c_str())); }},
+        {"keydown", [](Arg c, Arg a) { ImGui::GetIO().AddKeyEvent(keyByName(a), true); }},
+        {"keyup", [](Arg c, Arg a) { ImGui::GetIO().AddKeyEvent(keyByName(a), false); }},
+        {"text", [](Arg c, Arg a) { ImGui::GetIO().AddInputCharactersUTF8(a.c_str()); }},
+        {"wait", [](Arg c, Arg a) { g_script.wait = atoi(a.c_str()); }},
+        {"select", [](Arg c, Arg a) {
+            for (auto& w : curScreen().widgets) if (w.name == a) selectWidget(w.id);
+        }},
+        {"state", [](Arg c, Arg a) { g.editState = atoi(a.c_str()); g.needsBuild = true; }},
+        {"ime", [](Arg c, Arg a) {
+            if (!g_script.log) return;
+            fprintf(g_script.log, "ime %s: %s want=%d\n", a.c_str(), win32::imeDebug().c_str(), ImGui::GetIO().WantTextInput);
+        }},
+        {"composestart", [](Arg c, Arg a) { SendMessageW(win32::window(), WM_IME_STARTCOMPOSITION, 0, 0); }},
+        {"click", [](Arg c, Arg a) {   // 실제 창 메시지로 누르기
+            float x = 0, y = 0; sscanf(a.c_str(), "%f %f", &x, &y);
+            LPARAM lp = MAKELPARAM((int)x, (int)y);
+            SendMessageW(win32::window(), WM_MOUSEMOVE, 0, lp);
+            SendMessageW(win32::window(), WM_LBUTTONDOWN, MK_LBUTTON, lp);
+            SendMessageW(win32::window(), WM_LBUTTONUP, 0, lp);
+        }},
+        {"standard", [](Arg c, Arg a) { startStandard(atoi(a.c_str())); }},
+        {"addvar", [](Arg c, Arg a) {   // addvar 이름 처음 최소 최대
+            char n[64] = ""; Var v; sscanf(a.c_str(), "%63s %d %d %d", n, &v.init, &v.minv, &v.maxv); v.name = n;
+            g.doc.vars.push_back(v); commit("변수 " + v.name + " 추가");
+        }},
+        {"bind", [](Arg c, Arg a) {   // bind 위젯 변수
+            char n[64] = "", v[64] = ""; sscanf(a.c_str(), "%63s %63s", n, v);
+            for (auto& w : curScreen().widgets) if (w.name == n) { w.bind = v; commit(w.name + " 변수 " + v); }
+        }},
+        {"settext", [](Arg c, Arg a) {   // settext 위젯 글자
+            size_t q = a.find(' ');
+            for (auto& w : curScreen().widgets) if (w.name == a.substr(0, q)) { w.text = a.substr(q + 1); commit(w.name + " 글자"); }
+        }},
+        {"addevent", [](Arg c, Arg a) {   // addevent 위젯 사건 동작 대상 값  (대상: 위젯 이름이나 변수 이름, 없으면 -)
+            char n[64] = "", ev[32] = "", ac[32] = "", tg[64] = ""; int val = 0;
+            sscanf(a.c_str(), "%63s %31s %31s %63s %d", n, ev, ac, tg, &val);
+            for (auto& w : curScreen().widgets) if (w.name == n) {
+                EventBind e;
+                for (int i = 0; i < EV_COUNT; i++) if (!strcmp(ev, eventKey(i))) e.code = i;
+                for (int i = 0; i < ACT_COUNT; i++) if (!strcmp(ac, actKey(i))) e.act = i;
+                if (actOnVar(e.act)) e.var = tg;
+                else for (auto& o : curScreen().widgets) if (o.name == tg) e.target = o.id;
+                e.val = val;
+                w.events.push_back(e);
+                commit(w.name + " 동작");
             }
-            commit(c + " " + n);
-        }
-    }
-    else if (c == "inscomp") {   // inscomp 컴포넌트 x y
-        char k[64] = ""; int x = 0, y = 0; sscanf(a.c_str(), "%63s %d %d", k, &x, &y);
-        if (const int id = insertComponent(g.doc, curScreen(), k, 0, x, y)) { setSelection({id}); commit(std::string("넣기 ") + k); }
-    }
-    else if (c == "rmlang") { removeLang(g.doc, atoi(a.c_str())); if (g.lang >= (int)g.doc.langs.size()) g.lang = 0; commit("언어 삭제"); }
-    else if (c == "setst") {     // setst 위젯 속성키 값 (기본 상태)
-        char n[64] = "", k[32] = ""; int v = 0; sscanf(a.c_str(), "%63s %31s %d", n, k, &v);
-        for (auto& w : curScreen().widgets) if (w.name == n)
-            for (int p = 0; p < SP_COUNT; p++) if (!strcmp(k, stylePropInfo(p).key)) { w.style[ST_DEFAULT][p] = {true, v}; commit(w.name + " " + k); }
-    }
-    else if (c == "newstyle") {  // newstyle 위젯 스타일이름
-        char n[64] = "", s[64] = ""; sscanf(a.c_str(), "%63s %63s", n, s);
-        for (auto& w : curScreen().widgets) if (w.name == n) {
-            SharedStyle ss; ss.name = s;
-            for (int st = 0; st < ST_COUNT; st++) for (int p = 0; p < SP_COUNT; p++) ss.v[st][p] = w.style[st][p];
-            g.doc.styles.push_back(ss); w.styleName = s; commit("스타일 " + ss.name);
-        }
-    }
-    else if (c == "link" || c == "pushstyle" || c == "revertstyle") {   // link 위젯 스타일 / pushstyle 위젯 / revertstyle 위젯
-        char n[64] = "", s[64] = ""; sscanf(a.c_str(), "%63s %63s", n, s);
-        for (auto& w : curScreen().widgets) if (w.name == n) {
-            if (c == "link") linkStyle(g.doc, w, s);
-            if (c == "pushstyle") pushStyle(g.doc, w);
-            if (c == "revertstyle") revertToStyle(g.doc, w);
-            commit(c + " " + w.name);
-        }
-    }
-    else if (c == "addcolor") {  // addcolor 이름 RRGGBB
-        char n[64] = ""; unsigned v = 0; sscanf(a.c_str(), "%63s %x", n, &v);
-        g.doc.colors.push_back({n, (int)v}); commit(std::string("색 ") + n);
-    }
-    else if (c == "setcolor") {  // setcolor 이름 RRGGBB: 팔레트 색을 바꾸면 쓰던 곳도
-        char n[64] = ""; unsigned v = 0; sscanf(a.c_str(), "%63s %x", n, &v);
-        for (auto& pc : g.doc.colors) if (pc.name == n) {
-            for (int* s : colorSlots(g.doc, pc.rgb)) *s = (int)v;
-            pc.rgb = (int)v; commit(std::string("색 ") + n);
-        }
-    }
-    else if (c == "addstandard") addStandardSheet(atoi(a.c_str()));
-    else if (c == "openstd") g.openStd = true;
-    else if (c == "openabout") g.openAbout = true;
-    else if (c == "openfonts") { g.openFonts = true; g.fontFor = g.sel; g.fontState = ST_DEFAULT; }
-    else if (c == "stamp") g.stampT = g.now;
-    else if (c == "scale") setScale(atoi(a.c_str()), canvasCenter());
-    else if (c == "screen") switchScreen(atoi(a.c_str()));
-    else if (c == "save") { std::string e; saveDocument(g.doc, utf8ToWide(atScript(a)), e); }
-    else if (c == "load") { Document d; std::string e; if (loadDocument(d, utf8ToWide(atScript(a)), e)) { g.doc = d; g.screen = 0; g.sel = 0; g.hist.reset(d, 0, 0, "열기"); g.dirty = false; g.needsBuild = true; } else if (g_script.log) fprintf(g_script.log, "load failed: %s\n", e.c_str()); }
-    else if (c == "pixels") {   // 미리보기 원본 픽셀(BGRA)을 그대로 저장
-        if (FILE* f = _wfopen(utf8ToWide(a).c_str(), L"wb")) { fwrite(lvhost::pixels(), 4, (size_t)lvhost::width() * lvhost::height(), f); fclose(f); }
-    }
-    else if (c == "smooth") {   // 매끈하게 그린 픽셀(BGRA)
-        if (FILE* f = _wfopen(utf8ToWide(a).c_str(), L"wb")) { if (lvhost::smoothOn()) fwrite(lvhost::smoothPixels(), 4, (size_t)lvhost::smoothWidth() * lvhost::smoothHeight(), f); fclose(f); }
-    }
-    else if (c == "setgo") {   // setgo 부품 시트
-        size_t q = a.find(' ');
-        for (auto& w : curScreen().widgets) if (w.name == a.substr(0, q) && !w.events.empty()) { w.events[0].go = a.substr(q + 1); commit("이동"); }
-    }
-    else if (c == "drop") {   // drop x y 파일
-        float x = 0, y = 0; int used = 0;
-        sscanf(a.c_str(), "%f %f %n", &x, &y, &used);
-        dropFile(utf8ToWide(atScript(a.substr(used))), ImVec2(x, y));
-    }
-    else if (c == "setface") {   // setface 부품 글꼴키
-        size_t q = a.find(' ');
-        const int id = q == std::string::npos ? 0 : fontface::add(g.doc, a.substr(q + 1), 0, a.substr(q + 1));
-        for (auto& w : curScreen().widgets) if (w.name == a.substr(0, q)) { w.style[ST_DEFAULT][SP_FACE] = {true, id}; commit("글꼴"); }
-    }
-    else if (c == "setx") {      // setx 부품 이름 값
-        char n[64] = "", k[64] = ""; int v = 0;
-        sscanf(a.c_str(), "%63s %63s %d", n, k, &v);
-        for (auto& w : curScreen().widgets) if (w.name == n) for (int i = 0; i < kExtraFieldCount; i++) if (!strcmp(k, kExtraFields[i].key)) { kExtraFields[i].get(w.x2) = v; commit(k); }
-    }
-    else if (c == "pixelview") g.pixelView = atoi(a.c_str()) != 0;
-    else if (c == "motiont") { g.motionT = atoi(a.c_str()); g.needsBuild = true; }   // 움직임 표의 바늘(ms, -1 끝)
-    else if (c == "dump") { if (g_script.log) dumpState(g_script.log, a); }
-    else if (c == "shot") g_script.shot = utf8ToWide(atScript(a));
-    else if (c == "set") {       // set 위젯 항목 값  (x y w h value min max color checked hidden locked align auto text text2 name)
-        char n[64] = "", f[32] = ""; int used = 0;
-        sscanf(a.c_str(), "%63s %31s %n", n, f, &used);
-        const std::string v = used > 0 && used <= (int)a.size() ? a.substr(used) : "";
-        Screen& s = curScreen();
-        Widget* w = nullptr;
-        for (auto& o : s.widgets) if (o.name == n) w = &o;
-        if (!w) { g_cmdErr = std::string("no widget ") + n; return true; }
-        const std::string k = f;
-        const int iv = atoi(v.c_str());
-        const bool bv = v == "1" || v == "true" || v == "on";
-        if (k == "x") w->x = iv;
-        else if (k == "y") w->y = iv;
-        else if (k == "w") { w->w = std::max(1, iv); w->autoSize = false; }
-        else if (k == "h") { w->h = std::max(1, iv); w->autoSize = false; }
-        else if (k == "value") w->value = iv;
-        else if (k == "min") w->minv = iv;
-        else if (k == "max") w->maxv = iv;
-        else if (k == "color") w->color = (int)strtoul(v.c_str() + (v.rfind("0x", 0) == 0 ? 2 : v.rfind("#", 0) == 0 ? 1 : 0), nullptr, 16);
-        else if (k == "checked") w->checked = bv;
-        else if (k == "hidden") w->hidden = bv;
-        else if (k == "locked") w->locked = bv;
-        else if (k == "align") w->align = std::clamp(iv, 0, 8);
-        else if (k == "auto") w->autoSize = bv;
-        else if (k == "text") *langText(*w, &w->text) = v;
-        else if (k == "text2") *langText(*w, &w->text2) = v;
-        else if (k == "name") {
-            if (!validIdent(v)) { g_cmdErr = "bad name " + v; return true; }
-            w->name = uniqueName(s, v, w->id);
-        } else { g_cmdErr = "unknown field " + k; return true; }
-        commit(w->name + " " + k);
-    }
-    else if (c == "del") {       // del 위젯 (안에 든 것도 함께)
-        Screen& s = curScreen();
-        int id = 0;
-        for (auto& o : s.widgets) if (o.name == a) id = o.id;
-        if (!id) { g_cmdErr = "no widget " + a; return true; }
-        deleteWidget(s, id);
-        if (g.sel == id) g.sel = 0;
-        commit(a + " 삭제");
-    }
-    else if (c == "undo") undo();
-    else if (c == "redo") redo();
-    else if (c == "quit") platformRequestClose();
-    else return false;
+        }},
+        {"setanim", [](Arg c, Arg a) {   // setanim 위젯 효과 ms  (첫 이벤트)
+            char n[64] = "", k[32] = ""; int ms = 300; sscanf(a.c_str(), "%63s %31s %d", n, k, &ms);
+            for (auto& w : curScreen().widgets) if (w.name == n && !w.events.empty())
+                for (int i = 0; i < TR_COUNT; i++) if (!strcmp(k, transKey(i))) { w.events[0].anim = i; w.events[0].animMs = ms; commit("전환"); }
+        }},
+        {"align", [](Arg c, Arg a) { alignSelection(atoi(a.c_str())); }},   // 정렬·간격·크기 맞추기(AlignOp 번호)
+        {"add", [](Arg c, Arg a) {   // add 형식키 이름 부모(-: 시트) x y w h
+            char tk[32] = "", n[64] = "", pn[64] = ""; int x = 0, y = 0, ww = 100, hh = 40;
+            sscanf(a.c_str(), "%31s %63s %63s %d %d %d %d", tk, n, pn, &x, &y, &ww, &hh);
+            const int t = typeFromKey(tk);
+            int parent = 0;
+            for (auto& o : curScreen().widgets) if (o.name == pn) parent = o.id;
+            if (t >= 0) {
+                const int id = addWidget(g.doc, curScreen(), (WType)t, parent, x, y, ww, hh);
+                Widget* nw = findWidget(curScreen(), id);
+                nw->name = n; nw->autoSize = false;
+                commit(nw->name + " 추가");
+            }
+        }},
+        {"addlang", [](Arg c, Arg a) {   // addlang 이름 (처음이면 ko도 함께)
+            if (g.doc.langs.empty()) g.doc.langs.push_back("ko");
+            g.doc.langs.push_back(a); commit("언어 " + a);
+        }},
+        {"settr", [](Arg c, Arg a) {   // settr 위젯 언어번호 글자
+            char n[64] = ""; int li = 0, used = 0; sscanf(a.c_str(), "%63s %d %n", n, &li, &used);
+            for (auto& w : curScreen().widgets) if (w.name == n && li >= 1) {
+                if ((int)w.tr.size() < li) w.tr.resize(li);
+                w.tr[li - 1] = a.substr(used); commit(w.name + " 번역");
+            }
+        }},
+        {"lang", [](Arg c, Arg a) { g.lang = atoi(a.c_str()); g.needsBuild = true; }},   // 미리 보는 언어
+        {"opentr", [](Arg c, Arg a) { g.openTr = true; }},
+        {"mkcomp", compCmd},
+        {"pushcomp", compCmd},
+        {"revertcomp", compCmd},
+        {"unlinkcomp", compCmd},
+        {"inscomp", [](Arg c, Arg a) {   // inscomp 컴포넌트 x y
+            char k[64] = ""; int x = 0, y = 0; sscanf(a.c_str(), "%63s %d %d", k, &x, &y);
+            if (const int id = insertComponent(g.doc, curScreen(), k, 0, x, y)) { setSelection({id}); commit(std::string("넣기 ") + k); }
+        }},
+        {"rmlang", [](Arg c, Arg a) { removeLang(g.doc, atoi(a.c_str())); if (g.lang >= (int)g.doc.langs.size()) g.lang = 0; commit("언어 삭제"); }},
+        {"setst", [](Arg c, Arg a) {   // setst 위젯 속성키 값 (기본 상태)
+            char n[64] = "", k[32] = ""; int v = 0; sscanf(a.c_str(), "%63s %31s %d", n, k, &v);
+            for (auto& w : curScreen().widgets) if (w.name == n)
+                for (int p = 0; p < SP_COUNT; p++) if (!strcmp(k, stylePropInfo(p).key)) { w.style[ST_DEFAULT][p] = {true, v}; commit(w.name + " " + k); }
+        }},
+        {"newstyle", [](Arg c, Arg a) {   // newstyle 위젯 스타일이름
+            char n[64] = "", s[64] = ""; sscanf(a.c_str(), "%63s %63s", n, s);
+            for (auto& w : curScreen().widgets) if (w.name == n) {
+                SharedStyle ss; ss.name = s;
+                for (int st = 0; st < ST_COUNT; st++) for (int p = 0; p < SP_COUNT; p++) ss.v[st][p] = w.style[st][p];
+                g.doc.styles.push_back(ss); w.styleName = s; commit("스타일 " + ss.name);
+            }
+        }},
+        {"link", styleCmd},
+        {"pushstyle", styleCmd},
+        {"revertstyle", styleCmd},
+        {"addcolor", [](Arg c, Arg a) {   // addcolor 이름 RRGGBB
+            char n[64] = ""; unsigned v = 0; sscanf(a.c_str(), "%63s %x", n, &v);
+            g.doc.colors.push_back({n, (int)v}); commit(std::string("색 ") + n);
+        }},
+        {"setcolor", [](Arg c, Arg a) {   // setcolor 이름 RRGGBB: 팔레트 색을 바꾸면 쓰던 곳도
+            char n[64] = ""; unsigned v = 0; sscanf(a.c_str(), "%63s %x", n, &v);
+            for (auto& pc : g.doc.colors) if (pc.name == n) {
+                for (int* s : colorSlots(g.doc, pc.rgb)) *s = (int)v;
+                pc.rgb = (int)v; commit(std::string("색 ") + n);
+            }
+        }},
+        {"addstandard", [](Arg c, Arg a) { addStandardSheet(atoi(a.c_str())); }},
+        {"openstd", [](Arg c, Arg a) { g.openStd = true; }},
+        {"openabout", [](Arg c, Arg a) { g.openAbout = true; }},
+        {"openfonts", [](Arg c, Arg a) { g.openFonts = true; g.fontFor = g.sel; g.fontState = ST_DEFAULT; }},
+        {"stamp", [](Arg c, Arg a) { g.stampT = g.now; }},
+        {"scale", [](Arg c, Arg a) { setScale(atoi(a.c_str()), canvasCenter()); }},
+        {"screen", [](Arg c, Arg a) { switchScreen(atoi(a.c_str())); }},
+        {"save", [](Arg c, Arg a) { std::string e; saveDocument(g.doc, utf8ToWide(atScript(a)), e); }},
+        {"load", [](Arg c, Arg a) { Document d; std::string e; if (loadDocument(d, utf8ToWide(atScript(a)), e)) { g.doc = d; g.screen = 0; g.sel = 0; g.hist.reset(d, 0, 0, "열기"); g.dirty = false; g.needsBuild = true; } else if (g_script.log) fprintf(g_script.log, "load failed: %s\n", e.c_str()); }},
+        {"pixels", [](Arg c, Arg a) {   // 미리보기 원본 픽셀(BGRA)을 그대로 저장
+            if (FILE* f = _wfopen(utf8ToWide(a).c_str(), L"wb")) { fwrite(lvhost::pixels(), 4, (size_t)lvhost::width() * lvhost::height(), f); fclose(f); }
+        }},
+        {"smooth", [](Arg c, Arg a) {   // 매끈하게 그린 픽셀(BGRA)
+            if (FILE* f = _wfopen(utf8ToWide(a).c_str(), L"wb")) { if (lvhost::smoothOn()) fwrite(lvhost::smoothPixels(), 4, (size_t)lvhost::smoothWidth() * lvhost::smoothHeight(), f); fclose(f); }
+        }},
+        {"setgo", [](Arg c, Arg a) {   // setgo 부품 시트
+            size_t q = a.find(' ');
+            for (auto& w : curScreen().widgets) if (w.name == a.substr(0, q) && !w.events.empty()) { w.events[0].go = a.substr(q + 1); commit("이동"); }
+        }},
+        {"drop", [](Arg c, Arg a) {   // drop x y 파일
+            float x = 0, y = 0; int used = 0;
+            sscanf(a.c_str(), "%f %f %n", &x, &y, &used);
+            dropFile(utf8ToWide(atScript(a.substr(used))), ImVec2(x, y));
+        }},
+        {"setface", [](Arg c, Arg a) {   // setface 부품 글꼴키
+            size_t q = a.find(' ');
+            const int id = q == std::string::npos ? 0 : fontface::add(g.doc, a.substr(q + 1), 0, a.substr(q + 1));
+            for (auto& w : curScreen().widgets) if (w.name == a.substr(0, q)) { w.style[ST_DEFAULT][SP_FACE] = {true, id}; commit("글꼴"); }
+        }},
+        {"setx", [](Arg c, Arg a) {   // setx 부품 이름 값
+            char n[64] = "", k[64] = ""; int v = 0;
+            sscanf(a.c_str(), "%63s %63s %d", n, k, &v);
+            for (auto& w : curScreen().widgets) if (w.name == n) for (int i = 0; i < kExtraFieldCount; i++) if (!strcmp(k, kExtraFields[i].key)) { kExtraFields[i].get(w.x2) = v; commit(k); }
+        }},
+        {"pixelview", [](Arg c, Arg a) { g.pixelView = atoi(a.c_str()) != 0; }},
+        {"motiont", [](Arg c, Arg a) { g.motionT = atoi(a.c_str()); g.needsBuild = true; }},   // 움직임 표의 바늘(ms, -1 끝)
+        {"dump", [](Arg c, Arg a) { if (g_script.log) dumpState(g_script.log, a); }},
+        {"shot", [](Arg c, Arg a) { g_script.shot = utf8ToWide(atScript(a)); }},
+        {"set", [](Arg c, Arg a) {   // set 위젯 항목 값  (x y w h value min max color checked hidden locked align auto text text2 name)
+            char n[64] = "", f[32] = ""; int used = 0;
+            sscanf(a.c_str(), "%63s %31s %n", n, f, &used);
+            const std::string v = used > 0 && used <= (int)a.size() ? a.substr(used) : "";
+            Screen& s = curScreen();
+            Widget* w = nullptr;
+            for (auto& o : s.widgets) if (o.name == n) w = &o;
+            if (!w) { g_cmdErr = std::string("no widget ") + n; return; }
+            const std::string k = f;
+            const int iv = atoi(v.c_str());
+            const bool bv = v == "1" || v == "true" || v == "on";
+            if (k == "x") w->x = iv;
+            else if (k == "y") w->y = iv;
+            else if (k == "w") { w->w = std::max(1, iv); w->autoSize = false; }
+            else if (k == "h") { w->h = std::max(1, iv); w->autoSize = false; }
+            else if (k == "value") w->value = iv;
+            else if (k == "min") w->minv = iv;
+            else if (k == "max") w->maxv = iv;
+            else if (k == "color") w->color = (int)strtoul(v.c_str() + (v.rfind("0x", 0) == 0 ? 2 : v.rfind("#", 0) == 0 ? 1 : 0), nullptr, 16);
+            else if (k == "checked") w->checked = bv;
+            else if (k == "hidden") w->hidden = bv;
+            else if (k == "locked") w->locked = bv;
+            else if (k == "align") w->align = std::clamp(iv, 0, 8);
+            else if (k == "auto") w->autoSize = bv;
+            else if (k == "text") *langText(*w, &w->text) = v;
+            else if (k == "text2") *langText(*w, &w->text2) = v;
+            else if (k == "name") {
+                if (!validIdent(v)) { g_cmdErr = "bad name " + v; return; }
+                w->name = uniqueName(s, v, w->id);
+            } else { g_cmdErr = "unknown field " + k; return; }
+            commit(w->name + " " + k);
+        }},
+        {"del", [](Arg c, Arg a) {   // del 위젯 (안에 든 것도 함께)
+            Screen& s = curScreen();
+            int id = 0;
+            for (auto& o : s.widgets) if (o.name == a) id = o.id;
+            if (!id) { g_cmdErr = "no widget " + a; return; }
+            deleteWidget(s, id);
+            if (g.sel == id) g.sel = 0;
+            commit(a + " 삭제");
+        }},
+        {"undo", [](Arg c, Arg a) { undo(); }},
+        {"redo", [](Arg c, Arg a) { redo(); }},
+        {"quit", [](Arg c, Arg a) { platformRequestClose(); }},
+    };
+    const auto it = kCommands.find(c);
+    if (it == kCommands.end()) return false;
+    it->second(c, a);
     return true;
 }
 

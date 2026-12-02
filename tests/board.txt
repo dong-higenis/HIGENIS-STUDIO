@@ -44,7 +44,7 @@ wait 1
 up 0
 wait 8
 expect res 1024x600
-expect gen 17
+expect gen 18
 # 되돌리면 도면 크기, 그다음 보드
 keydown esc
 keyup esc

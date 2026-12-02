@@ -13,6 +13,7 @@
 #include <cwctype>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <set>
 #include <tuple>
 
@@ -300,16 +301,22 @@ int removeStale(const std::vector<GenFile>& files, const std::wstring& dir, std:
     }
     std::wstring list;   // SHFileOperation: 널로 나누고 널 두 개로 끝낸다
     int n = 0;
-    for (auto it = std::filesystem::directory_iterator(dir, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+    // 용도별 폴더 안까지 본다. 예전처럼 한 폴더에 쌓였던 도우미(higenis_fx 등)도 이름으로 알아본다(그대로 두면 함수가 두 벌이 된다)
+    static const wchar_t* oldFlat[] = {L"higenis_fx.c", L"higenis_fx.h", L"higenis_widgets.c", L"higenis_widgets.h", L"ui_font_ofl.txt"};
+    for (auto it = std::filesystem::recursive_directory_iterator(dir, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
         std::error_code fe;
         if (!it->is_regular_file(fe)) continue;
+        const std::filesystem::path relp = std::filesystem::relative(it->path(), dir, fe);
+        const std::wstring rel = lower(relp.wstring());
+        if (fe || now.count(rel)) continue;
+        bool flat = false;
+        for (const wchar_t* o : oldFlat) flat = flat || rel == o;
         const std::wstring ext = lower(it->path().extension().wstring());
-        if (ext != L".c" && ext != L".h" && ext != L".cpp") continue;   // .ino·.txt·그림 원본은 그대로
-        if (now.count(lower(it->path().filename().wstring()))) continue;
-        if (!madeByUs(it->path())) continue;
+        if (!flat && ext != L".c" && ext != L".h" && ext != L".cpp") continue;   // .ino·.txt·그림 원본은 그대로
+        if (!flat && !madeByUs(it->path())) continue;
         list += it->path().wstring();
         list.push_back(L'\0');
-        if (gone) gone->push_back(it->path().filename().u8string());
+        if (gone) gone->push_back(relp.u8string());
         n++;
     }
     if (!n) return 0;
@@ -481,6 +488,45 @@ static void varsFiles(const Document& d, const std::string& stamp, std::vector<G
     files.push_back({"ui_vars.h", vh});
 }
 
+// 내보낸 파일을 용도별 폴더로 나눈다. 시트는 screens, 그림은 images, 글꼴은 fonts, 번역은 lang, 변수는 vars, 팔레트는 theme,
+// 함께 나가는 도우미(higenis_*)는 runtime. 맨 위에는 ui.c와 ui.h만 둔다(sd는 카드에 그대로 복사하는 폴더라 그대로).
+// #include "이름"은 그 파일 자리에서 본 상대 경로로 바꾸므로 따로 포함 경로를 더하지 않아도 컴파일된다
+static const char* exportFolder(const std::string& name, const std::set<std::string>& sheets) {
+    if (sheets.count(name)) return "screens";
+    if (name == "ui.c" || name == "ui.h") return "";
+    if (name.compare(0, 4, "img_") == 0) return "images";
+    if (name.compare(0, 7, "ui_font") == 0) return "fonts";
+    if (name.compare(0, 7, "ui_lang") == 0) return "lang";
+    if (name.compare(0, 7, "ui_vars") == 0) return "vars";
+    if (name == "ui_colors.h") return "theme";
+    if (name.compare(0, 8, "higenis_") == 0) return "runtime";
+    return "";
+}
+
+static void arrangeFolders(std::vector<GenFile>& files, const std::vector<std::string>& idents) {
+    std::set<std::string> sheets;
+    for (const std::string& n : idents) { sheets.insert(n + ".c"); sheets.insert(n + ".h"); }
+    std::map<std::string, std::string> dirOf;   // 파일 이름 → 폴더
+    for (const GenFile& f : files)
+        if (f.name.find('/') == std::string::npos) dirOf[f.name] = exportFolder(f.name, sheets);
+    for (GenFile& f : files) {
+        if (f.binary || f.name.find('/') != std::string::npos) continue;
+        const std::string from = dirOf[f.name];
+        std::string& t = f.text;
+        for (size_t p = 0; (p = t.find("#include \"", p)) != std::string::npos;) {
+            const size_t a = p + 10, e = t.find('"', a);
+            if (e == std::string::npos) break;
+            const auto it = dirOf.find(t.substr(a, e - a));
+            if (it == dirOf.end()) { p = e; continue; }
+            const std::string& to = it->second;
+            const std::string rel = to == from ? it->first : (from.empty() ? "" : "../") + (to.empty() ? "" : to + "/") + it->first;
+            t.replace(a, e - a, rel);
+            p = a + rel.size();
+        }
+        if (!from.empty()) f.name = from + "/" + f.name;
+    }
+}
+
 std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
     struct DocScope { DocScope(const Document* x) { g_cgDoc = x; } ~DocScope() { g_cgDoc = nullptr; } } docScope(&d);
     DocGen g{d, fontgen::plan(d), screenIdents(d), todayStamp(), rev, d.langs.size() > 1, d.depth == 16 ? "RGB565" : "XRGB8888"};
@@ -503,5 +549,6 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
     generateImages(d, g.stamp, files);
     files.insert(files.begin(), uiSource(d, g.idents));
     files.insert(files.begin(), uiHeader(g));
+    arrangeFolders(files, g.idents);
     return files;
 }

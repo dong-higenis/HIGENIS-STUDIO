@@ -77,6 +77,12 @@ static int montserratBytes(int size) {   // LVGL 9.6 lv_font_montserrat_N.c의 �
     default: return 20000;
     }
 }
+// 폴더를 뗀 파일 이름("src/images/img_a.c" → "img_a.c")
+static std::string baseName(const std::string& n) {
+    const size_t s = n.find_last_of('/');
+    return s == std::string::npos ? n : n.substr(s + 1);
+}
+
 static int hexBytes(const std::string& t) {   // C 배열의 0x.. 개수 = 바이트 수
     int n = 0;
     for (size_t p = 0; (p = t.find("0x", p)) != std::string::npos; p += 2) n++;
@@ -88,8 +94,9 @@ FlashPlan flashPlan(const Document& d, const std::vector<GenFile>& files) {
     p.p4 = d.board.driver == 4;
     for (const GenFile& f : files) {
         if (f.binary) continue;   // SD 카드로 가는 그림은 플래시에 들어가지 않는다
-        if (f.name.compare(0, 4, "img_") == 0 && f.name.size() > 2 && f.name.substr(f.name.size() - 2) == ".c") p.images += hexBytes(f.text);
-        else if (f.name == "ui_font.c") p.fonts += hexBytes(f.text) * 5 / 4;   // 글리프 표 몫을 얹는다
+        const std::string bn = baseName(f.name);
+        if (bn.compare(0, 4, "img_") == 0 && bn.size() > 2 && bn.substr(bn.size() - 2) == ".c") p.images += hexBytes(f.text);
+        else if (bn == "ui_font.c") p.fonts += hexBytes(f.text) * 5 / 4;   // 글리프 표 몫을 얹는다
         else if (f.name == "build_opt.h")
             for (size_t q = 0; (q = f.text.find("LV_FONT_MONTSERRAT_", q)) != std::string::npos; q += 19) {
                 const int s = atoi(f.text.c_str() + q + 19);
@@ -133,8 +140,9 @@ static std::vector<std::string> moveImagesToRam(std::vector<GenFile>& files) {
     std::vector<std::string> ids;
     auto isC = [](const GenFile& f) { return !f.binary && f.name.size() > 2 && f.name.compare(f.name.size() - 2, 2, ".c") == 0; };
     for (GenFile& f : files) {
-        if (!isC(f) || f.name.compare(0, 4, "img_") != 0 || hexBytes(f.text) < kRamImageMin) continue;
-        const std::string id = f.name.substr(0, f.name.size() - 2);
+        const std::string bn = baseName(f.name);
+        if (!isC(f) || bn.compare(0, 4, "img_") != 0 || hexBytes(f.text) < kRamImageMin) continue;
+        const std::string id = bn.substr(0, bn.size() - 2);
         const std::string decl = "\nconst lv_image_dsc_t " + id + " = {";
         const std::string inc = "#include \"lvgl.h\"\n";
         const size_t at = f.text.find(decl), ip = f.text.find(inc);
@@ -148,7 +156,7 @@ static std::vector<std::string> moveImagesToRam(std::vector<GenFile>& files) {
         ids.push_back(id);
     }
     for (GenFile& f : files) {   // 화면 코드는 LV_IMAGE_DECLARE(const)로 선언한다
-        if (!isC(f) || f.name.compare(0, 4, "img_") == 0) continue;
+        if (!isC(f) || baseName(f.name).compare(0, 4, "img_") == 0) continue;
         for (const std::string& id : ids) {
             const std::string from = "LV_IMAGE_DECLARE(" + id + ");", to = "extern lv_image_dsc_t " + id + ";   /* PSRAM으로 옮기는 그림 */";
             for (size_t p = 0; (p = f.text.find(from, p)) != std::string::npos; p += to.size()) f.text.replace(p, from.size(), to);
@@ -509,7 +517,8 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
         "   설정이 바뀌면 처음부터 다시 컴파일해야 합니다(IDE를 껐다 켜면 됩니다).\r\n" +
         size +
         (sd ? "5. sd 폴더 안의 것을 SD 카드(FAT32) 맨 위에 그대로 복사하세요.\r\n" : std::string()) +
-        "\r\n다시 내보내도 " + name + ".ino는 덮어쓰지 않습니다. 나머지 파일은 새로 씁니다.\r\n"
+        "\r\n화면 코드는 src 폴더에 용도별로 나뉘어 있습니다: screens(시트), images(그림), fonts(글꼴), lang(번역), vars(변수), theme(색), runtime(함께 쓰는 도우미).\r\n"
+        "다시 내보내도 " + name + ".ino는 덮어쓰지 않습니다. 나머지 파일은 새로 씁니다.\r\n"
         "시트나 그림이 바뀌어 더는 쓰지 않는 Higenis Studio 파일(.c .h .cpp)은 휴지통으로 옮깁니다. 직접 만든 파일은 건드리지 않습니다.\r\n";
 
     std::vector<GenFile> out;
@@ -526,7 +535,13 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
     }
     out.push_back({"build_opt.h", opt});
     out.push_back({"lv_conf.h", conf});
-    out.insert(out.end(), files.begin(), files.end());
+    // 화면 코드는 src 아래 용도별 폴더에(아두이노는 src 안의 폴더만 함께 컴파일한다). SD 카드에 복사할 sd 폴더는 맨 위에 그대로.
+    // 맨 위 ui.h는 src/ui.h로 잇는다(.ino와 higenis_events.c가 "ui.h"를 부른다)
+    out.push_back({"ui.h", "/*" + gen + "\n * 화면 코드는 src 폴더에 용도별로 있습니다. */\n#include \"src/ui.h\"\n"});
+    for (GenFile f : files) {
+        if (f.name.compare(0, 3, "sd/") != 0) f.name = "src/" + f.name;
+        out.push_back(f);
+    }
     out.push_back({"README.txt", rd});
     return out;
 }

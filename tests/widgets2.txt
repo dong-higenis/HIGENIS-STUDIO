@@ -55,6 +55,9 @@ expect gencode:lv_imagebutton_set_src 1
 expect gencode:img_photo_60x40 1
 expect gencode:img_photo_40x40 1
 expect gencode:higenis_widgets.h 1
+# 용도별 폴더: 상대 경로로 부른다
+expect gencode:"../runtime/higenis_widgets.h" 1
+expect gencode:"screens/main.h" 1
 expect gencode:lv_list_create 0
 expect gencode:LV_USE_SPINBOX 1
 

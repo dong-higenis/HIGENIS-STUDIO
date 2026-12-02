@@ -90,7 +90,7 @@ wait 1
 up 0
 wait 5
 wait 6
-expect gen 18
+expect gen 19
 shot @tmp_imt_2.png
 wait 1
 move 1180 176

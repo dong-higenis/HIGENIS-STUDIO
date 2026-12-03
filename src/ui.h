@@ -46,6 +46,9 @@ struct App {
     std::vector<int> extra;      // 함께 고른 위젯(sel 말고). sel이 다른 곳에서 바뀌면 비운다
     int selSeen = 0;             // extra가 따라가는 sel
     int editState = ST_DEFAULT;
+    int editPart = PT_MAIN;      // 스타일을 고치는 파트
+    int theme = 0;               // 미리보기·시뮬레이터의 색 테마
+    bool styleMore = false;      // 스타일: 속성 더 보기
     std::wstring path;
     bool dirty = false;
 
@@ -180,6 +183,7 @@ void openExportDialog();
 void dropFile(const std::wstring& path, ImVec2 screen);   // 창에 놓은 파일
 void showToast(const std::string& t);
 const Document& viewDoc();      // 미리보기·시뮬레이터가 쓰는 도면(고른 언어로 바꾼 것)
+const Document& viewDocRaw();          // 색 테마를 적용하기 전
 void compMenuItems(ImVec2 dev);   // 오른쪽 클릭 메뉴: 컴포넌트 만들기·넣기
 void compIcon(ImDrawList* dl, ImVec2 c, float s, ImU32 col);
 std::string* langText(Widget& w, std::string* base);   // 고른 언어로 고칠 글자

@@ -126,10 +126,10 @@ void SheetWriter::prologue() {
     // 이 시트가 한글 글꼴을 쓰는가: 기본 글꼴을 바꿨거나, 글꼴 크기를 지정한 부품이 있거나
     usesFont = plan.base[si];
     for (auto& w : s.widgets)
-        for (int st = 0; st < ST_COUNT; st++)
-            if (w.style[st][SP_TEXT_FONT].set || w.style[st][SP_FACE].set) {
+        for (const auto& i : w.style.items)
+            if (StyleSet::propOf(i.key) == SP_TEXT_FONT || StyleSet::propOf(i.key) == SP_FACE) {
                 int fs, ff;
-                resolveFont(s, w, st, fs, ff);
+                resolveFont(s, w, StyleSet::stateOf(i.key), fs, ff, StyleSet::partOf(i.key));
                 if (plan.usesFace(ff, fs) || plan.uses(fs)) usesFont = true;
             }
     for (auto& w : s.widgets)   // 스팬 조각의 글자 크기
@@ -149,7 +149,7 @@ void SheetWriter::prologue() {
     bool sheetWg = false;   // 목록·창·메뉴·메시지 상자·스팬·달력은 higenis_widgets를 쓴다
     for (auto& w : s.widgets)
         if (w.type == WType::List || w.type == WType::Menu || w.type == WType::Win || w.type == WType::Msgbox || w.type == WType::Span || w.type == WType::Calendar ||
-            (w.type == WType::Scale && !scaleSections(w.text3).empty()))
+            (w.type == WType::Scale && !scaleSections(w.text3).empty()) || styleNeedsWg(w.style))
             sheetWg = usesWg = true;
     c += "#include \"" + sn + ".h\"\n";
     if (!d.colors.empty()) c += "#include \"ui_colors.h\"\n";
@@ -161,6 +161,12 @@ void SheetWriter::prologue() {
         for (auto& e : w.events) if (actOnVar(e.act) && findVar(d, e.var)) sheetVars = true;
     }
     if (sheetVars) c += "#include \"ui_vars.h\"\n";
+    bool sheetStyles = false;
+    for (auto& w : s.widgets) {
+        if (!w.styleName.empty() && findStyle(d, w.styleName)) sheetStyles = true;
+        for (auto& e : w.events) if (actUsesStyle(e.act)) sheetStyles = true;
+    }
+    if (sheetStyles) c += "#include \"ui_styles.h\"\n";
     if (usesFont) c += "#include \"ui_font.h\"\n";
     if (sheetFx) c += "#include \"higenis_fx.h\"\n";
     if (sheetWg) c += "#include \"higenis_widgets.h\"\n";
@@ -227,6 +233,12 @@ void SheetWriter::actions() {
         for (int k = 0; k < (int)w.events.size(); k++) {
             const EventBind& e = w.events[k];
             if (e.act == ACT_NONE || actOnVar(e.act)) continue;
+            if (e.act == ACT_THEME) {   // 색 테마: 지금 화면을 그 색으로 다시 만든다
+                if (!themesOn(d) || e.val < 0 || e.val >= (int)d.themes.size()) continue;
+                c += "\nstatic void " + actFn(w, k) + "(lv_event_t * e)\n{\n    LV_UNUSED(e); /* " + cmt(w.name) + " " + eventKo(e.code) + " → " + actKo(e.act) + " " + cmt(d.themes[e.val]) +
+                     " */\n    ui_set_color_theme((ui_theme_t)" + std::to_string(e.val) + ");\n}\n";
+                continue;
+            }
             const Widget* tw = findWidget(s, e.target);
             if (!tw) continue;
             const std::string t = var(tw->id), n = std::to_string(e.val);
@@ -238,6 +250,8 @@ void SheetWriter::actions() {
                 if (tw->type == WType::Modal) body += "    lv_obj_move_foreground(" + t + "); /* 모달은 맨 위에 */\n";
                 break;
             case ACT_HIDE: body = "    lv_obj_add_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n"; break;
+            case ACT_STYLE_ADD: if (findStyle(d, e.var)) body = "    ui_style_add_" + e.var + "(" + t + ");\n"; break;
+            case ACT_STYLE_REMOVE: if (findStyle(d, e.var)) body = "    ui_style_remove_" + e.var + "(" + t + ");\n"; break;
             case ACT_TOGGLE_SHOW:   // LVGL 9.1부터 있는 함수만
                 body = "    if (lv_obj_has_flag(" + t + ", LV_OBJ_FLAG_HIDDEN)) lv_obj_remove_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n    else lv_obj_add_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n";
                 break;
@@ -281,6 +295,7 @@ void SheetWriter::create() {
     c += "\nlv_obj_t * " + sn + "_create(void)\n{\n";
     if (usesFont) c += "    ui_font_init();\n\n";
     if (langs) c += "    ui_lang_screen(" + sn + "_create); /* 언어를 바꾸면 이 화면을 다시 만든다 */\n";
+    if (themesOn(d)) c += "    ui_theme_screen(" + sn + "_create); /* 색 테마를 바꾸면 이 화면을 다시 만든다 */\n";
     c += "    lv_obj_t * scr = lv_obj_create(NULL);\n";
     if (plan.base[si]) c += "    lv_obj_set_style_text_font(scr, &ui_font_14, 0);\n";
     if (s.bgSet) c += "    lv_obj_set_style_bg_color(scr, lv_color_hex(" + col(s.bg) + "), 0);\n";
@@ -728,62 +743,40 @@ void SheetWriter::place(const Widget& w, const std::string& v) {
     if (w.x2.snapY) c += std::string("    lv_obj_set_scroll_snap_y(") + v + ", LV_SCROLL_SNAP_" + snap[std::clamp(w.x2.snapY - 1, 0, 3)] + ");\n";
 }
 
-// 상태별 스타일
+// 파트·상태별 스타일
 void SheetWriter::styles(const Widget& w, const std::string& v) {
-    for (int st = 0; st < ST_COUNT; st++) {
-        std::string sel = st == ST_DEFAULT ? "0" : stateLv(st);   // LV_PART_MAIN == 0
-        const std::string indSel = st == ST_DEFAULT ? std::string("LV_PART_INDICATOR") : std::string("(lv_style_selector_t)LV_PART_INDICATOR | (lv_style_selector_t)") + stateLv(st);
-        if (w.style[st][SP_TEXT_FONT].set || w.style[st][SP_FACE].set) {
-            int fs, ff;
-            resolveFont(s, w, st, fs, ff);
-            fonts.insert(fs);
-            c += "    lv_obj_set_style_text_font(" + v + ", &" + fontRef(plan, fs, ff) + ", " + sel + ");\n";
-            if (st != ST_DEFAULT) c += "    lv_obj_set_style_translate_y(" + v + ", 0, " + sel + "); /* 글꼴이 바뀔 때 글자를 다시 배치하게 한다 */\n";
-        }
-        for (int p = 0; p < SP_COUNT; p++) {
-            const StyleVal& sv = w.style[st][p];
-            if (!sv.set) continue;
-            const std::string pre = "    lv_obj_set_style_";
-            switch (p) {
-            case SP_BG_COLOR: c += pre + "bg_color(" + v + ", lv_color_hex(" + col(sv.v) + "), " + sel + ");\n"; break;
-            case SP_BG_OPA: c += pre + "bg_opa(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
-            case SP_BORDER_COLOR: c += pre + "border_color(" + v + ", lv_color_hex(" + col(sv.v) + "), " + sel + ");\n"; break;
-            case SP_BORDER_WIDTH: c += pre + "border_width(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
-            case SP_RADIUS:
-                c += pre + "radius(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n";
-                if (radiusOnIndicator(w.type)) c += pre + "radius(" + v + ", " + std::to_string(sv.v) + ", " + indSel + ");\n";
-                break;
-            case SP_TEXT_COLOR: c += pre + "text_color(" + v + ", lv_color_hex(" + col(sv.v) + "), " + sel + ");\n"; break;
-            case SP_OPA: c += pre + "opa(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
-            case SP_TEXT_OPA: c += pre + "text_opa(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
-            case SP_LETTER: c += pre + "text_letter_space(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
-            case SP_LINE: c += pre + "text_line_space(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
-            case SP_TALIGN: {
-                static const char* al[] = {"AUTO", "LEFT", "CENTER", "RIGHT"};
-                c += pre + "text_align(" + v + ", LV_TEXT_ALIGN_" + al[sv.v & 3] + ", " + sel + ");\n";
-                break;
-            }
-            case SP_DECOR: {
-                static const char* dc[] = {"LV_TEXT_DECOR_NONE", "LV_TEXT_DECOR_UNDERLINE", "LV_TEXT_DECOR_STRIKETHROUGH", "(lv_text_decor_t)(LV_TEXT_DECOR_UNDERLINE | LV_TEXT_DECOR_STRIKETHROUGH)"};
-                c += pre + "text_decor(" + v + ", " + dc[sv.v & 3] + ", " + sel + ");\n";
-                break;
-            }
-            case SP_IMG_OPA: c += pre + "image_opa(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
-            case SP_IMG_TINT: c += pre + "image_recolor(" + v + ", lv_color_hex(" + col(sv.v) + "), " + sel + ");\n"; break;
-            case SP_IMG_TINT_OPA: c += pre + "image_recolor_opa(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
-            case SP_GRAD_COLOR: c += pre + "bg_grad_color(" + v + ", lv_color_hex(" + col(sv.v) + "), " + sel + ");\n"; break;
-            case SP_GRAD_DIR: c += pre + "bg_grad_dir(" + v + ", " + (sv.v == 1 ? "LV_GRAD_DIR_VER" : sv.v == 2 ? "LV_GRAD_DIR_HOR" : "LV_GRAD_DIR_NONE") + ", " + sel + ");\n"; break;
-            case SP_PAD: c += pre + "pad_all(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
-            case SP_ARC_COLOR: if (styleApplies(p, w.type)) c += pre + "arc_color(" + v + ", lv_color_hex(" + col(sv.v) + "), " + sel + ");\n"; break;
-            case SP_ARC_WIDTH:
-                if (styleApplies(p, w.type)) {
-                    c += pre + "arc_width(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n";
-                    c += pre + "arc_width(" + v + ", " + std::to_string(sv.v) + ", " + indSel + ");\n";
-                }
-                break;
-            case SP_SHADOW: c += pre + "shadow_width(" + v + ", " + std::to_string(sv.v) + ", " + sel + ");\n"; break;
-            }
-        }
+    std::vector<std::pair<int, int>> fsel;   // 글꼴을 정한 파트·상태
+    for (const auto& i : w.style.items) {
+        const int p = StyleSet::propOf(i.key);
+        const std::pair<int, int> ps{StyleSet::partOf(i.key), StyleSet::stateOf(i.key)};
+        if ((p == SP_TEXT_FONT || p == SP_FACE) && std::find(fsel.begin(), fsel.end(), ps) == fsel.end()) fsel.push_back(ps);
+    }
+    for (auto [part, st] : fsel) {
+        int fs, ff;
+        resolveFont(s, w, st, fs, ff, part);
+        fonts.insert(fs);
+        const std::string sel = styleSel(part, st);
+        c += "    lv_obj_set_style_text_font(" + v + ", &" + fontRef(plan, fs, ff) + ", " + sel + ");\n";
+        if (st != ST_DEFAULT) c += "    lv_obj_set_style_translate_y(" + v + ", 0, " + sel + "); /* 글꼴이 바뀔 때 글자를 다시 배치하게 한다 */\n";
+    }
+    std::vector<std::string> images;
+    const bool linked = !w.styleName.empty() && findStyle(d, w.styleName);
+    const StyleSet shared = linked ? effectiveStyle(d, w.styleName) : StyleSet();
+    if (linked) c += "    ui_style_add_" + w.styleName + "(" + v + "); /* 공유 스타일 */\n";
+    for (const auto& i : w.style.items) {
+        const int part = StyleSet::partOf(i.key), st = StyleSet::stateOf(i.key), p = StyleSet::propOf(i.key);
+        if (part == PT_MAIN && (p == SP_ARC_COLOR || p == SP_ARC_WIDTH) && !styleApplies(p, w.type)) continue;
+        const std::string sel = styleSel(part, st), ind = styleSel(PT_INDICATOR, st);
+        const size_t had = images.size();
+        const bool same = linked && sameItem(&i, shared.find(i.key));   // 공유 스타일에 있는 값
+        const auto calls = same ? std::vector<std::pair<std::string, std::string>>() : styleCalls(d, p, i, images);
+        for (size_t k = had; k < images.size(); k++) c += "    LV_IMAGE_DECLARE(" + images[k] + ");\n";
+        for (const auto& [name, val] : calls) c += "    lv_obj_set_style_" + name + "(" + v + ", " + val + ", " + sel + ");\n";
+        // 바·슬라이더의 모서리, 아크의 두께는 값 부분(INDICATOR)에도 함께
+        if (part == PT_MAIN && p == SP_RADIUS && radiusOnIndicator(w.type) && !w.style.has(st, SP_RADIUS, PT_INDICATOR))
+            c += "    lv_obj_set_style_radius(" + v + ", " + std::to_string(i.v) + ", " + ind + ");\n";
+        if (part == PT_MAIN && p == SP_ARC_WIDTH && !w.style.has(st, SP_ARC_WIDTH, PT_INDICATOR))
+            c += "    lv_obj_set_style_arc_width(" + v + ", " + std::to_string(i.v) + ", " + ind + ");\n";
     }
 }
 
@@ -800,7 +793,7 @@ void SheetWriter::events(const Widget& w, const std::string& v) {
             if (e.act == ACT_VAR_SET) c += "    lv_obj_add_subject_set_int_event(" + v + ", " + sv + ", " + eventLv(e.code) + ", " + std::to_string(e.val) + ");\n";
             if (e.act == ACT_VAR_ADD) c += "    lv_obj_add_subject_increment_event(" + v + ", " + sv + ", " + eventLv(e.code) + ", " + std::to_string(e.val) + ");\n";
             if (e.act == ACT_VAR_TOGGLE) c += "    lv_obj_add_subject_toggle_event(" + v + ", " + sv + ", " + eventLv(e.code) + ");\n";
-        } else if (e.act != ACT_NONE && findWidget(s, e.target)) {
+        } else if (e.act == ACT_THEME ? themesOn(d) && e.val >= 0 && e.val < (int)d.themes.size() : e.act != ACT_NONE && findWidget(s, e.target)) {
             c += "    lv_obj_add_event_cb(" + v + ", " + actFn(w, k) + ", " + eventLv(e.code) + ", NULL);\n";
         }
         const int t = e.go.empty() ? -1 : screenByName(d, e.go);

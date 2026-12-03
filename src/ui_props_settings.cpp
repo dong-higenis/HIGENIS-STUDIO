@@ -114,20 +114,21 @@ static void drawTextFx(Widget& w, float W) {
     }
     // 글자 밑판: 스타일의 배경을 한 번에
     fieldLabel("밑판");
-    StyleVal* st = w.style[ST_DEFAULT];
-    int cur = !st[SP_BG_OPA].set || st[SP_BG_OPA].v == 0 ? 0 : !st[SP_BG_COLOR].set ? -1 : luma(st[SP_BG_COLOR].v) < 60 ? 1 : st[SP_BG_COLOR].v == 0xFFDF5A ? 3 : luma(st[SP_BG_COLOR].v) > 230 ? 2 : -1;
+    StyleSet& st = w.style;
+    const StyleVal bo = st.get(ST_DEFAULT, SP_BG_OPA), bc = st.get(ST_DEFAULT, SP_BG_COLOR);
+    int cur = !bo.set || bo.v == 0 ? 0 : !bc.set ? -1 : luma(bc.v) < 60 ? 1 : bc.v == 0xFFDF5A ? 3 : luma(bc.v) > 230 ? 2 : -1;
     const char* plates[4] = {"없음", "어둡게", "밝게", "형광펜"};
     const int was = cur;
     if (segTabs("##plate", plates, 4, &cur) && cur != was) {
-        for (int p : {SP_BG_COLOR, SP_BG_OPA, SP_RADIUS, SP_PAD}) st[p].set = false;
+        for (int p : {SP_BG_COLOR, SP_BG_OPA, SP_RADIUS, SP_PAD}) st.unset(ST_DEFAULT, p);
         if (cur > 0) {
             static const int color[4] = {0, 0x000000, 0xFFFFFF, 0xFFDF5A}, opa[4] = {0, 150, 190, 255}, rad[4] = {0, 6, 6, 2}, pad[4] = {0, 6, 6, 3};
-            st[SP_BG_COLOR] = {true, color[cur]};
-            st[SP_BG_OPA] = {true, opa[cur]};
-            st[SP_RADIUS] = {true, rad[cur]};
-            st[SP_PAD] = {true, pad[cur]};
+            st.set(ST_DEFAULT, SP_BG_COLOR, color[cur]);
+            st.set(ST_DEFAULT, SP_BG_OPA, opa[cur]);
+            st.set(ST_DEFAULT, SP_RADIUS, rad[cur]);
+            st.set(ST_DEFAULT, SP_PAD, pad[cur]);
             const int tc = lvhost::styleValue(w.id, SP_TEXT_COLOR);
-            if ((cur == 1) != (luma(tc) > 128)) st[SP_TEXT_COLOR] = {true, cur == 1 ? 0xFFFFFF : 0x1B1B1B};   // 판 위에서 읽히는 글자색
+            if ((cur == 1) != (luma(tc) > 128)) st.set(ST_DEFAULT, SP_TEXT_COLOR, cur == 1 ? 0xFFFFFF : 0x1B1B1B);   // 판 위에서 읽히는 글자색
         }
         commit(w.name + " 밑판 " + plates[cur]);
     }

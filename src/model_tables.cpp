@@ -67,18 +67,56 @@ int typeFromKey(const char* key) {
     return -1;
 }
 
-static const char* kStateKo[] = {"기본", "눌림", "체크", "포커스", "비활성"};
+static const char* kStateKo[ST_COUNT] = {"기본", "눌림", "체크", "포커스", "비활성", "호버", "키 포커스", "편집", "스크롤", "USER_1", "USER_2", "USER_3", "USER_4"};
 
-static const char* kStateLv[] = {"LV_STATE_DEFAULT", "LV_STATE_PRESSED", "LV_STATE_CHECKED",
-                                 "LV_STATE_FOCUSED", "LV_STATE_DISABLED"};
+static const char* kStateLv[ST_COUNT] = {"LV_STATE_DEFAULT", "LV_STATE_PRESSED", "LV_STATE_CHECKED", "LV_STATE_FOCUSED", "LV_STATE_DISABLED",
+                                         "LV_STATE_HOVERED", "LV_STATE_FOCUS_KEY", "LV_STATE_EDITED", "LV_STATE_SCROLLED",
+                                         "LV_STATE_USER_1", "LV_STATE_USER_2", "LV_STATE_USER_3", "LV_STATE_USER_4"};
 
-static const char* kStateKey[] = {"default", "pressed", "checked", "focused", "disabled"};
+static const char* kStateKey[ST_COUNT] = {"default", "pressed", "checked", "focused", "disabled", "hovered", "focus_key", "edited", "scrolled",
+                                          "user_1", "user_2", "user_3", "user_4"};
 
-const char* stateKo(int s) { return kStateKo[s]; }
+int stateFromKey(const std::string& key) {
+    for (int i = 0; i < ST_COUNT; i++) if (key == kStateKey[i]) return i;
+    return -1;
+}
 
-const char* stateLv(int s) { return kStateLv[s]; }
+static const char* kPartName[PT_COUNT] = {"MAIN", "INDICATOR", "KNOB", "SELECTED", "ITEMS", "SCROLLBAR", "CURSOR"};
+static const char* kPartLv[PT_COUNT] = {"LV_PART_MAIN", "LV_PART_INDICATOR", "LV_PART_KNOB", "LV_PART_SELECTED", "LV_PART_ITEMS", "LV_PART_SCROLLBAR", "LV_PART_CURSOR"};
+const char* partName(int part) { return kPartName[std::clamp(part, 0, PT_COUNT - 1)]; }
+const char* partLv(int part) { return kPartLv[std::clamp(part, 0, PT_COUNT - 1)]; }
 
-const char* stateKey(int s) { return kStateKey[s]; }
+// 형식마다 있는 파트(LVGL 문서의 Parts)
+bool partShown(int part, WType t) {
+    switch (part) {
+    case PT_MAIN: return true;
+    case PT_INDICATOR:
+        return t == WType::Slider || t == WType::Bar || t == WType::Arc || t == WType::Switch || t == WType::Checkbox || t == WType::Spinner ||
+               t == WType::Scale || t == WType::Chart || t == WType::Dropdown;
+    case PT_KNOB: return t == WType::Slider || t == WType::Arc || t == WType::Switch;
+    case PT_SELECTED: return t == WType::Roller || t == WType::Textarea || t == WType::Label || t == WType::Spinbox;
+    case PT_ITEMS: return t == WType::ButtonMatrix || t == WType::Table || t == WType::Keyboard || t == WType::Scale || t == WType::Chart;
+    case PT_SCROLLBAR:
+        return t == WType::Container || t == WType::Modal || t == WType::Label || t == WType::Textarea || t == WType::List || t == WType::Table ||
+               t == WType::Chart || t == WType::TabPage || t == WType::Tile || t == WType::MenuPage || t == WType::Spinbox;
+    case PT_CURSOR: return t == WType::Textarea || t == WType::Spinbox || t == WType::Chart;
+    default: return false;
+    }
+}
+
+const char* stateKo(int s) { return kStateKo[std::clamp(s, 0, ST_COUNT - 1)]; }
+
+const char* stateLv(int s) { return kStateLv[std::clamp(s, 0, ST_COUNT - 1)]; }
+
+const char* stateKey(int s) { return kStateKey[std::clamp(s, 0, ST_COUNT - 1)]; }
+
+static const EnumOpt kBorderSide[] = {{15, "전체", "LV_BORDER_SIDE_FULL"}, {2, "위", "LV_BORDER_SIDE_TOP"}, {1, "아래", "LV_BORDER_SIDE_BOTTOM"},
+                                      {4, "왼쪽", "LV_BORDER_SIDE_LEFT"}, {8, "오른쪽", "LV_BORDER_SIDE_RIGHT"},
+                                      {3, "위·아래", "(lv_border_side_t)(LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_BOTTOM)"},
+                                      {12, "왼쪽·오른쪽", "(lv_border_side_t)(LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_RIGHT)"}, {0, "없음", "LV_BORDER_SIDE_NONE"}};
+static const EnumOpt kBlend[] = {{0, "NORMAL", "LV_BLEND_MODE_NORMAL"}, {1, "ADDITIVE", "LV_BLEND_MODE_ADDITIVE"},
+                                 {2, "SUBTRACTIVE", "LV_BLEND_MODE_SUBTRACTIVE"}, {3, "MULTIPLY", "LV_BLEND_MODE_MULTIPLY"}};
+static const EnumOpt kBaseDir[] = {{0, "LTR", "LV_BASE_DIR_LTR"}, {1, "RTL", "LV_BASE_DIR_RTL"}, {2, "AUTO", "LV_BASE_DIR_AUTO"}};
 
 static const StylePropInfo kProps[] = {
     {"bg_color", "배경색", true, 0, 0xFFFFFF, SK_COLOR},
@@ -104,9 +142,88 @@ static const StylePropInfo kProps[] = {
     {"image_tint_opa", "물들이기", false, 0, 255, SK_PCT},
     {"bg_grad_color", "끝 색", true, 0, 0xFFFFFF, SK_COLOR},
     {"bg_grad_dir", "그라데이션", false, 0, 2, SK_GRAD},
+    // 패딩·마진
+    {"pad_top", "패딩 위", false, -100, 400}, {"pad_bottom", "패딩 아래", false, -100, 400},
+    {"pad_left", "패딩 왼쪽", false, -100, 400}, {"pad_right", "패딩 오른쪽", false, -100, 400},
+    {"pad_row", "행 간격", false, 0, 400}, {"pad_column", "열 간격", false, 0, 400},
+    {"margin_top", "마진 위", false, -100, 400}, {"margin_bottom", "마진 아래", false, -100, 400},
+    {"margin_left", "마진 왼쪽", false, -100, 400}, {"margin_right", "마진 오른쪽", false, -100, 400},
+    // 배경
+    {"bg_main_stop", "시작 위치", false, 0, 255}, {"bg_grad_stop", "끝 위치", false, 0, 255},
+    {"bg_main_opa", "시작 불투명도", false, 0, 255, SK_PCT}, {"bg_grad_opa", "끝 불투명도", false, 0, 255, SK_PCT},
+    {"bg_image_src", "배경 이미지", false, 0, 0, SK_IMAGE}, {"bg_image_opa", "이미지 불투명도", false, 0, 255, SK_PCT},
+    {"bg_image_recolor", "이미지 리컬러", true, 0, 0xFFFFFF, SK_COLOR}, {"bg_image_recolor_opa", "리컬러 불투명도", false, 0, 255, SK_PCT},
+    {"bg_image_tiled", "이미지 타일", false, 0, 1, SK_BOOL},
+    // 테두리
+    {"border_opa", "테두리 불투명도", false, 0, 255, SK_PCT}, {"border_side", "테두리 면", false, 0, 15, SK_ENUM, kBorderSide, 8},
+    {"border_post", "자식 위 테두리", false, 0, 1, SK_BOOL},
+    // 아웃라인
+    {"outline_width", "아웃라인 두께", false, 0, 64}, {"outline_color", "아웃라인 색", true, 0, 0xFFFFFF, SK_COLOR},
+    {"outline_opa", "아웃라인 불투명도", false, 0, 255, SK_PCT}, {"outline_pad", "아웃라인 패딩", false, -32, 64},
+    // 그림자
+    {"shadow_offset_x", "X 오프셋", false, -100, 100}, {"shadow_offset_y", "Y 오프셋", false, -100, 100},
+    {"shadow_spread", "스프레드", false, -50, 100}, {"shadow_color", "그림자 색", true, 0, 0xFFFFFF, SK_COLOR},
+    {"shadow_opa", "그림자 불투명도", false, 0, 255, SK_PCT},
+    // 라인
+    {"line_width", "라인 두께", false, 0, 64}, {"line_dash_width", "대시 길이", false, 0, 100}, {"line_dash_gap", "대시 간격", false, 0, 100},
+    {"line_rounded", "라인 둥근 끝", false, 0, 1, SK_BOOL}, {"line_color", "라인 색", true, 0, 0xFFFFFF, SK_COLOR},
+    {"line_opa", "라인 불투명도", false, 0, 255, SK_PCT},
+    // 호
+    {"arc_rounded", "호 둥근 끝", false, 0, 1, SK_BOOL}, {"arc_opa", "호 불투명도", false, 0, 255, SK_PCT},
+    // 변형
+    {"transform_width", "변형 폭", false, -400, 400}, {"transform_height", "변형 높이", false, -400, 400},
+    {"translate_x", "이동 X", false, -2000, 2000}, {"translate_y", "이동 Y", false, -2000, 2000},
+    {"transform_scale_x", "스케일 X", false, 0, 2560, SK_SCALE}, {"transform_scale_y", "스케일 Y", false, 0, 2560, SK_SCALE},
+    {"transform_rotation", "회전", false, -3600, 3600, SK_DEG10},
+    {"transform_pivot_x", "피벗 X", false, -2000, 2000}, {"transform_pivot_y", "피벗 Y", false, -2000, 2000},
+    {"transform_skew_x", "기울이기 X", false, -890, 890, SK_DEG10}, {"transform_skew_y", "기울이기 Y", false, -890, 890, SK_DEG10},
+    // 기타
+    {"clip_corner", "모서리 자르기", false, 0, 1, SK_BOOL}, {"opa_layered", "레이어 불투명도", false, 0, 255, SK_PCT},
+    {"color_filter_opa", "어둡게(컬러 필터)", false, 0, 255, SK_PCT}, {"blend_mode", "블렌드 모드", false, 0, 3, SK_ENUM, kBlend, 4},
+    {"base_dir", "기본 방향", false, 0, 2, SK_ENUM, kBaseDir, 3}, {"anim_duration", "애니메이션 시간", false, 0, 10000, SK_MS},
+    {"transition", "트랜지션", false, 0, 5000, SK_MS},
 };
+static_assert(sizeof kProps / sizeof kProps[0] == SP_COUNT, "kProps");
 
-const StylePropInfo& stylePropInfo(int p) { return kProps[p]; }
+const StylePropInfo& stylePropInfo(int p) { return kProps[std::clamp(p, 0, SP_COUNT - 1)]; }
+
+int propFromKey(const std::string& key) {
+    for (int i = 0; i < SP_COUNT; i++) if (key == kProps[i].key) return i;
+    return -1;
+}
+const char* enumC(int p, int v) {
+    const StylePropInfo& pi = stylePropInfo(p);
+    for (int i = 0; i < pi.optCount; i++) if (pi.opts[i].v == v) return pi.opts[i].c;
+    return pi.optCount ? pi.opts[0].c : "0";
+}
+const char* enumKo(int p, int v) {
+    const StylePropInfo& pi = stylePropInfo(p);
+    for (int i = 0; i < pi.optCount; i++) if (pi.opts[i].v == v) return pi.opts[i].ko;
+    return pi.optCount ? pi.opts[0].ko : "";
+}
+
+// 파트별로 보여 줄 속성. 메인 파트는 예전 규칙(styleShown)에 새 속성을 더한다
+bool stylePartShown(int p, WType t, int part) {
+    const bool text = p == SP_TEXT_COLOR || p == SP_TEXT_FONT || p == SP_TEXT_OPA || p == SP_FACE || p == SP_LETTER || p == SP_LINE || p == SP_TALIGN || p == SP_DECOR;
+    const bool img = p == SP_IMG_OPA || p == SP_IMG_TINT || p == SP_IMG_TINT_OPA;
+    const bool arc = p == SP_ARC_COLOR || p == SP_ARC_WIDTH || p == SP_ARC_ROUNDED || p == SP_ARC_OPA;
+    const bool line = p >= SP_LINE_WIDTH && p <= SP_LINE_OPA;
+    const bool arcType = t == WType::Arc || t == WType::Spinner;
+    const bool lineType = t == WType::Line || t == WType::Scale || t == WType::Chart;
+    if (part == PT_MAIN) {
+        if (p < SP_FIRST_LV) return styleShown(p, t);
+        if (arc) return arcType;
+        if (line) return lineType;
+        if (t == WType::Line) return p >= SP_TR_WIDTH;   // 라인 모양은 설정의 색·두께로
+        return true;
+    }
+    if (img) return false;
+    if (text) return part == PT_ITEMS || part == PT_SELECTED || (part == PT_INDICATOR && (t == WType::Dropdown || t == WType::Scale));
+    if (arc) return arcType && (part == PT_INDICATOR || part == PT_KNOB);
+    if (line) return (t == WType::Scale && (part == PT_INDICATOR || part == PT_ITEMS)) || (t == WType::Chart && part == PT_ITEMS);
+    if (p == SP_FACE) return false;
+    return true;
+}
 
 bool styleShown(int p, WType t) {
     if (!styleApplies(p, t)) return false;
@@ -335,10 +452,10 @@ const char* transKey(int t) { return kTrKey[std::clamp(t, 0, TR_COUNT - 1)]; }
 const char* transLv(int t) { return kTrLv[std::clamp(t, 0, TR_COUNT - 1)]; }
 
 static const char* kActKo[ACT_COUNT] = {"없음", "보이기", "숨기기", "보이기·숨기기 바꾸기", "켜기", "끄기", "켜기·끄기 바꾸기", "값 정하기", "값 더하기",
-                                        "변수 정하기", "변수 더하기", "변수 0·1 바꾸기"};
+                                        "변수 정하기", "변수 더하기", "변수 0·1 바꾸기", "스타일 붙이기", "스타일 떼기", "색 테마 바꾸기"};
 
 static const char* kActKey[ACT_COUNT] = {"none", "show", "hide", "toggle_show", "check", "uncheck", "toggle_check", "set_value", "add_value",
-                                         "var_set", "var_add", "var_toggle"};
+                                         "var_set", "var_add", "var_toggle", "style_add", "style_remove", "theme"};
 
 const char* actKo(int a) { return kActKo[std::clamp(a, 0, ACT_COUNT - 1)]; }
 
@@ -347,6 +464,8 @@ const char* actKey(int a) { return kActKey[std::clamp(a, 0, ACT_COUNT - 1)]; }
 bool actOnVar(int a) { return a == ACT_VAR_SET || a == ACT_VAR_ADD || a == ACT_VAR_TOGGLE; }
 
 bool actUsesVal(int a) { return a == ACT_SET_VALUE || a == ACT_ADD_VALUE || a == ACT_VAR_SET || a == ACT_VAR_ADD; }
+
+bool actUsesStyle(int a) { return a == ACT_STYLE_ADD || a == ACT_STYLE_REMOVE; }
 
 const char* eventKey(int e) { return kEvKey[e]; }
 

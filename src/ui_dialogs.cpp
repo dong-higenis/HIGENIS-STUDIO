@@ -289,7 +289,7 @@ static void drawFontPicker(ImGuiViewport* vp) {
                 const std::string nm = info[sel].koName.empty() ? fonts[sel].name : info[sel].koName;
                 const int id = fontface::add(g.doc, wideToUtf8(fonts[sel].path), fonts[sel].index, nm);
                 if (id) {
-                    w->style[ImClamp(g.fontState, 0, ST_COUNT - 1)][SP_FACE] = {true, id};
+                    w->style.set(ImClamp(g.fontState, 0, ST_COUNT - 1), SP_FACE, id);
                     commit(w->name + " 글꼴 " + nm);
                 } else showToast("글꼴을 열 수 없습니다 · " + nm);
             }

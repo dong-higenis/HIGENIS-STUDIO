@@ -96,8 +96,20 @@ void mergeNode(Widget& r, const Widget& o, const Widget& n, const Widget& i, con
         m.field(r.align, o.align, n.align, i.align);
         m.field(r.hidden, o.hidden, n.hidden, i.hidden);
     }
-    for (int st = 0; st < ST_COUNT; st++)
-        for (int p = 0; p < SP_COUNT; p++) m.field(r.style[st][p], o.style[st][p], n.style[st][p], i.style[st][p], sameSV);
+    {   // 스타일: 키마다 셋을 견준다
+        std::vector<uint32_t> keys = styleKeys(o.style, n.style);
+        for (uint32_t k : styleKeys(i.style, r.style)) keys.push_back(k);
+        std::sort(keys.begin(), keys.end());
+        keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+        StyleSet out;
+        for (uint32_t k : keys) {
+            auto val = [&](const StyleSet& s) { const StyleSet::Item* it = s.find(k); return it ? *it : StyleSet::Item{k, INT_MIN, "\x01"}; };
+            StyleSet::Item rv = val(r.style);
+            m.field(rv, val(o.style), val(n.style), val(i.style), [](const StyleSet::Item& a, const StyleSet::Item& b) { return a.v == b.v && a.s == b.s; });
+            if (!(rv.v == INT_MIN && rv.s == "\x01")) out.setKey(k, rv.v, rv.s);
+        }
+        r.style = out;
+    }
     for (int k = 0; k < kExtraFieldCount; k++) {
         Extra io = i.x2, oo = o.x2, no = n.x2, ro = r.x2;
         int& rv = kExtraFields[k].get(ro);
@@ -117,8 +129,7 @@ int nodeDiffs(const Widget& o, const Widget& i, const std::vector<EventBind>& ie
     n += i.bind != o.bind; for (int k = 0; k < SB_COUNT; k++) n += !(i.sb[k] == o.sb[k]);
     n += i.styleName != o.styleName; n += i.tr != o.tr; n += !(i.motions == o.motions);
     if (!root) { n += i.x != o.x; n += i.y != o.y; n += i.align != o.align; n += i.hidden != o.hidden; }
-    for (int st = 0; st < ST_COUNT; st++)
-        for (int p = 0; p < SP_COUNT; p++) n += !sameSV(i.style[st][p], o.style[st][p]);
+    for (uint32_t k : styleKeys(i.style, o.style)) n += !sameItem(i.style.find(k), o.style.find(k));
     for (int k = 0; k < kExtraFieldCount; k++) {
         Extra a = i.x2, b = o.x2;
         n += kExtraFields[k].get(a) != kExtraFields[k].get(b);

@@ -97,9 +97,18 @@ static void buildTrace() {
 // 고른 언어로 바꾼 사본. lvhost가 그리는 동안 이 도면을 계속 보므로 여기 둔다
 static Document g_viewDoc;
 
-const Document& viewDoc() {
+// 테마는 빼고: 시뮬레이터가 테마를 바꿀 수 있게
+const Document& viewDocRaw() {
     if (g.lang <= 0 || g.lang >= (int)g.doc.langs.size()) { g.lang = 0; return g.doc; }
     g_viewDoc = translatedDoc(g.doc, g.lang);
+    return g_viewDoc;
+}
+
+const Document& viewDoc() {
+    if (g.theme < 0 || g.theme >= (int)g.doc.themes.size()) g.theme = 0;
+    const Document& v = viewDocRaw();
+    if (g.theme <= 0) return v;
+    g_viewDoc = themedDoc(v, g.theme);
     return g_viewDoc;
 }
 
@@ -373,7 +382,8 @@ bool addStandardSheet(int i) {
         faceMap[f->id] = id;
         g.doc.fonts.push_back(c);
     }
-    for (auto& w : s.widgets) for (int st = 0; st < ST_COUNT; st++) if (w.style[st][SP_FACE].set && faceMap.count(w.style[st][SP_FACE].v)) w.style[st][SP_FACE].v = faceMap[w.style[st][SP_FACE].v];
+    for (auto& w : s.widgets)
+        for (auto& i : w.style.items) if (StyleSet::propOf(i.key) == SP_FACE && faceMap.count(i.v)) i.v = faceMap[i.v];
     std::map<int, int> remap;
     for (auto& w : s.widgets) remap[w.id] = g.doc.nextId++;
     for (auto& w : s.widgets) { w.id = remap[w.id]; if (w.parent) w.parent = remap[w.parent]; }

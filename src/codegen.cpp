@@ -7,6 +7,7 @@
 #include "image.h"
 #include "higenis_fx_text.h"
 
+#include <algorithm>
 #include <windows.h>
 #include <shellapi.h>
 #include <cstdio>
@@ -71,6 +72,56 @@ std::string col(int v) {
         if (const NamedColor* c = paletteOf(*g_cgDoc, v)) return colorName(*c);
     return hex(v);
 }
+std::vector<std::pair<std::string, std::string>> styleCalls(const Document& d, int p, const StyleSet::Item& it, std::vector<std::string>& images) {
+    const int v = it.v;
+    const std::string n = std::to_string(v);
+    const StylePropInfo& pi = stylePropInfo(p);
+    switch (p) {
+    case SP_TEXT_FONT: case SP_FACE: return {};
+    case SP_PAD: return {{"pad_all", n}};
+    case SP_SHADOW: return {{"shadow_width", n}};
+    case SP_LETTER: return {{"text_letter_space", n}};
+    case SP_LINE: return {{"text_line_space", n}};
+    case SP_IMG_TINT: return {{"image_recolor", "lv_color_hex(" + col(v) + ")"}};
+    case SP_IMG_TINT_OPA: return {{"image_recolor_opa", n}};
+    case SP_TALIGN: {
+        static const char* al[] = {"AUTO", "LEFT", "CENTER", "RIGHT"};
+        return {{"text_align", std::string("LV_TEXT_ALIGN_") + al[v & 3]}};
+    }
+    case SP_DECOR: {
+        static const char* dc[] = {"LV_TEXT_DECOR_NONE", "LV_TEXT_DECOR_UNDERLINE", "LV_TEXT_DECOR_STRIKETHROUGH", "(lv_text_decor_t)(LV_TEXT_DECOR_UNDERLINE | LV_TEXT_DECOR_STRIKETHROUGH)"};
+        return {{"text_decor", dc[v & 3]}};
+    }
+    case SP_GRAD_DIR: return {{"bg_grad_dir", v == 1 ? "LV_GRAD_DIR_VER" : v == 2 ? "LV_GRAD_DIR_HOR" : "LV_GRAD_DIR_NONE"}};
+    case SP_BG_IMAGE_SRC: {
+        if (it.s.empty() || !image::find(d, it.s)) return {};
+        const Widget pw = bgImageProxy(it.s);
+        if (image::onSd(pw)) return {{"bg_image_src", cstr("S:" + image::sdPath(d, pw))}};
+        const std::string id = image::ident(d, pw);
+        if (std::find(images.begin(), images.end(), id) == images.end()) images.push_back(id);
+        return {{"bg_image_src", "&" + id}};
+    }
+    case SP_COLOR_FILTER_OPA: return {{"color_filter_dsc", "&lv_color_filter_shade"}, {"color_filter_opa", n}};
+    case SP_TRANSITION: return {{"transition", "higenis_transition_dsc(" + n + ")"}};
+    default: break;
+    }
+    if (pi.kind == SK_COLOR) return {{pi.key, "lv_color_hex(" + col(v) + ")"}};
+    if (pi.kind == SK_BOOL) return {{pi.key, v ? "true" : "false"}};
+    if (pi.kind == SK_ENUM) return {{pi.key, enumC(p, v)}};
+    return {{pi.key, n}};
+}
+
+bool styleNeedsWg(const StyleSet& s) {
+    for (const auto& i : s.items) if (StyleSet::propOf(i.key) == SP_TRANSITION) return true;
+    return false;
+}
+
+std::string styleSel(int part, int st) {
+    if (part == PT_MAIN) return st == ST_DEFAULT ? "0" : stateLv(st);   // LV_PART_MAIN == 0
+    if (st == ST_DEFAULT) return partLv(part);
+    return std::string("(lv_style_selector_t)") + partLv(part) + " | (lv_style_selector_t)" + stateLv(st);
+}
+
 std::string upper(std::string s) {
     for (auto& c : s) c = (char)toupper((unsigned char)c);
     return s;
@@ -210,13 +261,25 @@ static void generateFont(const Document& d, const fontgen::Plan& pl, const std::
     }
 }
 
+// 내보낼 그림: 위젯이 그리는 것과 스타일의 배경 이미지
+static std::vector<Widget> exportImages(const Widget& w) {
+    std::vector<Widget> o;
+    for (const std::string& name : imageNames(w)) o.push_back(imageProxy(w, name));
+    for (const std::string& name : styleImages(w.style)) o.push_back(bgImageProxy(name));
+    return o;
+}
+
 // 그림: 플래시에 둘 것은 C 배열, SD 카드에 둘 것은 LVGL .bin 파일
 static void generateImages(const Document& d, const std::string& stamp, std::vector<GenFile>& files) {
     std::set<std::string> done;
+    std::vector<Widget> all;
     for (auto& s : d.screens)
         for (auto& w0 : s.widgets)
-          for (const std::string& name : imageNames(w0)) {   // 애니 이미지·이미지 버튼은 그림마다 이미지처럼
-            const Widget w = imageProxy(w0, name);
+            for (const Widget& w : exportImages(w0)) all.push_back(w);
+    for (const SharedStyle& ss : d.styles)
+        for (const std::string& n : styleImages(ss.v)) all.push_back(bgImageProxy(n));
+    {
+        for (const Widget& w : all) {   // 애니 이미지·이미지 버튼은 그림마다 이미지처럼, 배경 이미지는 원래 크기로
             const auto* a = image::find(d, w.text);
             if (!a) continue;
             int W, H;
@@ -243,6 +306,7 @@ static void generateImages(const Document& d, const std::string& stamp, std::vec
                  ",\n    .header.h = " + std::to_string(H) + ",\n    .header.stride = " + std::to_string(v->stride) + ",\n    .data_size = sizeof(map),\n    .data = map,\n};\n";
             files.push_back({id + ".c", c});
         }
+    }
 }
 
 int writeFiles(const std::vector<GenFile>& files, const std::wstring& dir, int& kept) {
@@ -389,6 +453,7 @@ static GenFile uiHeader(const DocGen& g) {
     if (g.plan.any()) uh += "#include \"ui_font.h\"\n";
     if (!d.vars.empty()) uh += "#include \"ui_vars.h\"\n";
     if (!d.colors.empty()) uh += "#include \"ui_colors.h\"\n";
+    if (!d.styles.empty()) uh += "#include \"ui_styles.h\"\n";
     if (g.langs) uh += "#include \"ui_lang.h\"\n";
     for (auto& n : idents) uh += "#include \"" + n + ".h\"\n";
     uh += "\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nvoid ui_init(void);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
@@ -440,11 +505,64 @@ static void langFiles(const Document& d, const std::string& stamp, const TextTab
     files.push_back({"ui_lang.h", lh});
 }
 
-// ui_colors.h: 팔레트
+// 색 테마의 C 이름: UI_THEME_이름(이름을 쓸 수 없으면 번호)
+static std::vector<std::string> themeIdents(const Document& d) {
+    std::vector<std::string> o;
+    for (size_t i = 0; i < d.themes.size(); i++) {
+        std::string n = upper(sanitizeIdent(d.themes[i]));
+        bool ascii = !n.empty();
+        for (char ch : n) ascii = ascii && (unsigned char)ch < 128;
+        if (!ascii || std::find(o.begin(), o.end(), "UI_THEME_" + n) != o.end()) n = std::to_string(i);
+        o.push_back("UI_THEME_" + n);
+    }
+    return o;
+}
+
+// ui_colors.c: 색 테마 표와 바꾸기
+static GenFile themesSource(const Document& d, const std::string& stamp) {
+    char b[512];
+    const std::vector<std::string> ids = themeIdents(d);
+    std::string c = "/* ui_colors.c — Higenis Studio에서 내보냄 " + stamp + " */\n#include \"ui_colors.h\"\n";
+    if (!d.styles.empty()) c += "#include \"ui_styles.h\"\n";
+    c += "\nui_theme_t ui_color_theme = " + ids[0] + ";\nstatic lv_obj_t * (*cur_create)(void) = NULL;\n\n";
+    c += "const uint32_t ui_theme_colors[UI_THEME_COUNT][" + std::to_string(d.colors.size()) + "] = {\n";
+    for (size_t t = 0; t < d.themes.size(); t++) {
+        c += "    { /* " + cmt(d.themes[t]) + " */";
+        for (size_t k = 0; k < d.colors.size(); k++) { snprintf(b, sizeof b, "%s0x%06X", k ? ", " : " ", themeColor(d.colors[k], (int)t) & 0xFFFFFF); c += b; }
+        c += " },\n";
+    }
+    c += "};\n\nvoid ui_theme_screen(lv_obj_t * (*create)(void))\n{\n    cur_create = create;\n}\n\n";
+    c += "void ui_set_color_theme(ui_theme_t theme)\n{\n    if ((unsigned)theme >= UI_THEME_COUNT || theme == ui_color_theme) return;\n    ui_color_theme = theme;\n";
+    if (!d.styles.empty()) c += "    ui_styles_refresh();\n";
+    c += "    if (cur_create) lv_screen_load_anim(cur_create(), LV_SCREEN_LOAD_ANIM_NONE, 0, 0, true);\n}\n";
+    return {"ui_colors.c", c};
+}
+
+// ui_colors.h: 팔레트(색 테마가 있으면 지금 테마의 값)
 static GenFile colorsFile(const Document& d, const std::string& stamp) {
     char b[512];
-    std::string ch = "/**\n * ui_colors.h — Higenis Studio에서 내보냄 " + stamp + " · 도면 " + cmt(d.project) + "\n *\n * 팔레트: lv_color_hex(UI_COLOR_이름)\n */\n";
-    ch += "#ifndef UI_COLORS_H\n#define UI_COLORS_H\n\n";
+    const bool themes = themesOn(d);
+    std::string ch = "/**\n * ui_colors.h — Higenis Studio에서 내보냄 " + stamp + " · 도면 " + cmt(d.project) + "\n *\n * 팔레트: lv_color_hex(UI_COLOR_이름)\n";
+    if (themes) ch += " * 색 테마: ui_set_color_theme(" + themeIdents(d)[1] + ");  지금 화면을 그 색으로 다시 만든다(변수 값은 그대로)\n";
+    ch += " */\n#ifndef UI_COLORS_H\n#define UI_COLORS_H\n\n";
+    if (themes) {
+        const std::vector<std::string> ids = themeIdents(d);
+        ch += "#include \"lvgl.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\ntypedef enum {\n";
+        for (size_t t = 0; t < ids.size(); t++) ch += "    " + ids[t] + ", /* " + cmt(d.themes[t]) + " */\n";
+        ch += "    UI_THEME_COUNT\n} ui_theme_t;\n\n";
+        ch += "extern ui_theme_t ui_color_theme;\nextern const uint32_t ui_theme_colors[UI_THEME_COUNT][" + std::to_string(d.colors.size()) + "];\n";
+        ch += "void ui_set_color_theme(ui_theme_t theme);\nvoid ui_theme_screen(lv_obj_t * (*create)(void)); /* 화면 만드는 함수가 부른다 */\n\n";
+        ch += "#ifdef __cplusplus\n}\n#endif\n\n";
+        std::set<std::string> seen;
+        for (size_t k = 0; k < d.colors.size(); k++) {
+            const std::string n = colorName(d.colors[k]);
+            if (!seen.insert(n).second) continue;
+            snprintf(b, sizeof b, "#define %-24s (ui_theme_colors[ui_color_theme][%d])\n", n.c_str(), (int)k);
+            ch += b;
+        }
+        ch += "\n#endif\n";
+        return {"ui_colors.h", ch};
+    }
     std::set<std::string> seen;
     for (auto& pc : d.colors) {
         const std::string n = colorName(pc);
@@ -488,6 +606,62 @@ static void varsFiles(const Document& d, const std::string& stamp, std::vector<G
     files.push_back({"ui_vars.h", vh});
 }
 
+// ui_styles.c / ui_styles.h: 공유 스타일. 파트·상태마다 lv_style_t 하나, 물려받는 스타일을 먼저 붙인다
+static void stylesFiles(const Document& d, const std::string& stamp, bool& usesWg, std::vector<GenFile>& files) {
+    std::string h, c, body, decl;
+    h += "/**\n * ui_styles.h — Higenis Studio에서 내보냄 " + stamp + " · 도면 " + cmt(d.project) + "\n *\n";
+    h += " * 공유 스타일(lv_style_t). 여러 위젯이 같은 스타일을 함께 쓰고, 실행 중에 붙이거나 뗄 수 있다\n";
+    h += " *   ui_style_add_" + d.styles[0].name + "(obj);     ui_style_remove_" + d.styles[0].name + "(obj);\n */\n";
+    h += "#ifndef UI_STYLES_H\n#define UI_STYLES_H\n\n#include \"lvgl.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n";
+    std::vector<std::string> images;
+    bool wg = false;
+    std::string refresh;
+    for (const SharedStyle& s : d.styles) {
+        const std::string n = s.name;
+        const SharedStyle* par = s.parent.empty() ? nullptr : findStyle(d, s.parent);
+        h += "void ui_style_add_" + n + "(lv_obj_t * obj);" + (par ? "   /* " + par->name + "을(를) 물려받는다 */" : std::string()) + "\n";
+        h += "void ui_style_remove_" + n + "(lv_obj_t * obj);\n";
+        std::vector<std::pair<int, int>> sels;   // 파트·상태
+        for (const auto& i : s.v.items) {
+            const std::pair<int, int> ps{StyleSet::partOf(i.key), StyleSet::stateOf(i.key)};
+            if (std::find(sels.begin(), sels.end(), ps) == sels.end()) sels.push_back(ps);
+        }
+        const size_t cnt = std::max<size_t>(1, sels.size());
+        body += "\n/* " + n + (par ? " · " + par->name + "을(를) 물려받음" : std::string()) + " */\n";
+        body += "static lv_style_t " + n + "_st[" + std::to_string(cnt) + "];\nstatic bool " + n + "_ready;\n\n";
+        body += "static void " + n + "_init(void)\n{\n    if (" + n + "_ready) return;\n    " + n + "_ready = true;\n";
+        body += "    for (int i = 0; i < " + std::to_string(cnt) + "; i++) lv_style_init(&" + n + "_st[i]);\n";
+        for (size_t k = 0; k < sels.size(); k++)
+            for (const auto& i : s.v.items) {
+                if (StyleSet::partOf(i.key) != sels[k].first || StyleSet::stateOf(i.key) != sels[k].second) continue;
+                const int p = StyleSet::propOf(i.key);
+                if (p == SP_TRANSITION) wg = true;
+                for (const auto& [name, val] : styleCalls(d, p, i, images))
+                    body += "    lv_style_set_" + name + "(&" + n + "_st[" + std::to_string(k) + "], " + val + ");\n";
+            }
+        body += "}\n\nvoid ui_style_add_" + n + "(lv_obj_t * obj)\n{\n";
+        if (par) body += "    ui_style_add_" + par->name + "(obj);\n";
+        body += "    " + n + "_init();\n";
+        for (size_t k = 0; k < sels.size(); k++) body += "    lv_obj_add_style(obj, &" + n + "_st[" + std::to_string(k) + "], " + styleSel(sels[k].first, sels[k].second) + ");\n";
+        body += "}\n\nvoid ui_style_remove_" + n + "(lv_obj_t * obj)\n{\n";
+        for (size_t k = 0; k < sels.size(); k++) body += "    lv_obj_remove_style(obj, &" + n + "_st[" + std::to_string(k) + "], " + styleSel(sels[k].first, sels[k].second) + ");\n";
+        if (par) body += "    ui_style_remove_" + par->name + "(obj);\n";
+        body += "}\n";
+        refresh += "    if (" + n + "_ready) {\n        for (int i = 0; i < " + std::to_string(cnt) + "; i++) lv_style_reset(&" + n + "_st[i]);\n        " + n + "_ready = false;\n        " + n + "_init();\n    }\n";
+    }
+    h += "void ui_styles_refresh(void);   /* 색 테마를 바꾼 뒤: 값을 다시 넣고 위젯을 다시 그린다 */\n";
+    h += "\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
+    c += "/* ui_styles.c — Higenis Studio에서 내보냄 " + stamp + " */\n#include \"ui_styles.h\"\n";
+    if (!d.colors.empty()) c += "#include \"ui_colors.h\"\n";
+    if (wg) { c += "#include \"higenis_widgets.h\"\n"; usesWg = true; }
+    for (const std::string& id : images) decl += "LV_IMAGE_DECLARE(" + id + ");\n";
+    if (!decl.empty()) c += "\n" + decl;
+    c += body;
+    c += "\nvoid ui_styles_refresh(void)\n{\n" + refresh + "    lv_obj_report_style_change(NULL);\n}\n";
+    files.push_back({"ui_styles.c", c});
+    files.push_back({"ui_styles.h", h});
+}
+
 // 내보낸 파일을 용도별 폴더로 나눈다. 시트는 screens, 그림은 images, 글꼴은 fonts, 번역은 lang, 변수는 vars, 팔레트는 theme,
 // 함께 나가는 도우미(higenis_*)는 runtime. 맨 위에는 ui.c와 ui.h만 둔다(sd는 카드에 그대로 복사하는 폴더라 그대로).
 // #include "이름"은 그 파일 자리에서 본 상대 경로로 바꾸므로 따로 포함 경로를 더하지 않아도 컴파일된다
@@ -498,7 +672,7 @@ static const char* exportFolder(const std::string& name, const std::set<std::str
     if (name.compare(0, 7, "ui_font") == 0) return "fonts";
     if (name.compare(0, 7, "ui_lang") == 0) return "lang";
     if (name.compare(0, 7, "ui_vars") == 0) return "vars";
-    if (name == "ui_colors.h") return "theme";
+    if (name.compare(0, 9, "ui_colors") == 0 || name.compare(0, 9, "ui_styles") == 0) return "theme";
     if (name.compare(0, 8, "higenis_") == 0) return "runtime";
     return "";
 }
@@ -536,7 +710,9 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
     for (size_t si = 0; si < d.screens.size(); si++) generateSheet(g, si, files);
     if (g.langs) langFiles(d, g.stamp, g.texts, files);
     if (!d.colors.empty()) files.push_back(colorsFile(d, g.stamp));
+    if (themesOn(d)) files.push_back(themesSource(d, g.stamp));
     if (!d.vars.empty()) varsFiles(d, g.stamp, files);
+    if (!d.styles.empty()) stylesFiles(d, g.stamp, g.usesWg, files);
     if (g.plan.any()) generateFont(d, g.plan, g.stamp, files);
     if (g.usesFx) {
         files.push_back({"higenis_fx.c", kHigenisFxC});

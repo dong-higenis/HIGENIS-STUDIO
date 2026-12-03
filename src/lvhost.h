@@ -25,6 +25,7 @@ Rect contentRect(int id);            // 부모 기준 정렬용 콘텐츠 영역
 // 도면의 첫 시트를 줄인 그림(BGRA). 화면 객체를 새로 만드므로 부른 뒤 build()를 다시 해야 한다
 void thumbnail(const Document& d, int maxW, int maxH, std::vector<uint32_t>& out, int& w, int& h);
 int  styleValue(int id, int prop);   // 현재 미리보기 상태에서 실제 적용 값
+int  styleValuePart(int id, int prop, int part);   // 파트를 골라서
 
 // 시운전: 도면을 살아 있는 LVGL 화면으로 돌린다
 struct SimEvent {
@@ -33,11 +34,12 @@ struct SimEvent {
     std::string name, cb, go, value;
     std::string act;                 // 코드 없이 한 동작
 };
-void simStart(const Document& d, int screen);
+void simStart(const Document& d, int screen, int theme = 0);   // theme: 색 테마(동작으로 바꿀 수 있다)
 bool varValue(const std::string& name, int& out);   // 지금 변수 값(미리보기·시운전)
 std::string objText(int id);                        // 지금 화면의 위젯: 라벨 글자
 int objValue(int id);                               // 지금 화면의 위젯: 값(슬라이더·아크·바·롤러·목록·켬)
 bool objHidden(int id);
+int objStyle(int id, int prop, int part);            // 지금 화면의 위젯: 실제로 적용된 스타일 값(없으면 -1)
 int objFlags(int id);                                // 지금 화면의 위젯: 플래그(kObjFlags 비트, 없으면 -1)
 int objStates(int id);                               // 지금 화면의 위젯: 상태(kObjStates 비트, 없으면 -1)
 int baseFlags(int id);                               // 미리보기: 켬·끔을 덧씌우기 전의 플래그(모르면 -1)

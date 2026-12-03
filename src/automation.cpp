@@ -106,6 +106,7 @@ std::string queryState(std::string key) {
     else if (key == "popup") got = std::to_string(ImGui::GetCurrentContext()->OpenPopupStack.Size);
     else if (key == "trace") got = g.trace ? "1" : "0";
     else if (key == "errors") { int e = 0; for (auto& i : g.issues) e += i.error; got = std::to_string(e); }
+    else if (key == "issues") { got.clear(); for (auto& i : g.issues) if (i.error) got += (got.empty() ? "" : " | ") + i.msg; if (got.empty()) got = "-"; }   // 오류 글
     else if (key == "ime") got = win32::imeContext() ? "1" : "0";
     else if (key == "fonts") { got.clear(); for (auto& [sz, cps] : fontgen::plan(g.doc).sizes) got += (got.empty() ? "" : ",") + std::to_string(sz) + ":" + std::to_string(cps.size()); }
     else if (key == "sim") got = g.sim ? "1" : "0";
@@ -138,6 +139,31 @@ std::string queryState(std::string key) {
     else if (key == "objtext") got = lvhost::objText(w->id);
     else if (key == "objvalue") got = std::to_string(lvhost::objValue(w->id));
     else if (key == "objhidden") got = lvhost::objHidden(w->id) ? "1" : "0";
+    else if (key.compare(0, 9, "objstyle.") == 0) {   // objstyle.속성키[.파트]: 객체에 실제로 적용된 값(색은 RRGGBB)
+        const std::string rest = key.substr(9);
+        const size_t dot = rest.find('.');
+        const int p = propFromKey(rest.substr(0, dot));
+        int part = PT_MAIN;
+        if (dot != std::string::npos) for (int i = 0; i < PT_COUNT; i++) if (rest.substr(dot + 1) == partName(i)) part = i;
+        if (p >= 0) {
+            const int v = lvhost::objStyle(w->id, p, part);
+            if (stylePropInfo(p).color) { snprintf(b, sizeof b, "%06X", v & 0xFFFFFF); got = b; }
+            else got = std::to_string(v);
+        }
+    }
+    else if (key.compare(0, 6, "style.") == 0) {   // style.상태.파트.속성키: 도면에 정한 값(unset)
+        char sk[32] = "", pk[32] = "", pr[32] = "";
+        if (sscanf(key.c_str() + 6, "%31[^.].%31[^.].%31s", sk, pk, pr) == 3) {
+            int part = -1;
+            for (int i = 0; i < PT_COUNT; i++) if (!strcmp(pk, partName(i))) part = i;
+            const int st = stateFromKey(sk), p = propFromKey(pr);
+            if (part >= 0 && st >= 0 && p >= 0) {
+                const StyleSet::Item* it = w->style.find(st, p, part);
+                got = !it ? "unset" : stylePropInfo(p).kind == SK_IMAGE ? it->s : std::to_string(it->v);
+            }
+        }
+    }
+    else if (key == "styleparent") { const SharedStyle* ss = findStyle(g.doc, w->styleName); got = ss ? (ss->parent.empty() ? "-" : ss->parent) : "(none)"; }
     else if (key.compare(0, 8, "objflag.") == 0 || key.compare(0, 9, "objstate.") == 0) {   // 지금 LVGL 객체의 플래그·상태 하나
         const bool fl = key[3] == 'f';
         const std::string nm = key.substr(fl ? 8 : 9);
@@ -156,7 +182,7 @@ std::string queryState(std::string key) {
     else if (key == "compdiffs") { const int r = compRootOf(curScreen(), w->id); got = std::to_string(r ? compDiffs(g.doc, curScreen(), r) : -1); }
     else if (key == "parent") { const Widget* p = findWidget(curScreen(), w->parent); got = p ? p->name : "-"; }
     else if (key == "index") got = std::to_string(widgetIndex(curScreen(), w->id));
-    else if (key == "pressedbg") { const StyleVal& v = w->style[ST_PRESSED][SP_BG_COLOR]; got = v.set ? (v.v == 0x0D47A1 ? "original" : "changed") : "unset"; }
+    else if (key == "pressedbg") { const StyleVal v = w->style.get(ST_PRESSED, SP_BG_COLOR); got = v.set ? (v.v == 0x0D47A1 ? "original" : "changed") : "unset"; }
     else if (key == "events") got = std::to_string(w->events.size());
     else if (key == "motions") got = std::to_string(w->motions.size());
     else if (key == "image") { const auto* as = image::find(g.doc, w->text); got = as ? (*as)->file + " " + std::to_string((*as)->w) + "x" + std::to_string((*as)->h) : "-"; }
@@ -173,7 +199,7 @@ std::string queryState(std::string key) {
     else if (key == "checked") got = w->checked ? "1" : "0";
     else if (key.compare(0, 3, "st.") == 0) {   // 기본 상태의 속성 값
         for (int p = 0; p < SP_COUNT; p++)
-            if (key.substr(3) == stylePropInfo(p).key) { const StyleVal& v = w->style[ST_DEFAULT][p]; got = v.set ? std::to_string(v.v) : "unset"; }
+            if (key.substr(3) == stylePropInfo(p).key) { const StyleVal v = w->style.get(ST_DEFAULT, p); got = v.set ? std::to_string(v.v) : "unset"; }
     }
     return got;
 }
@@ -354,14 +380,15 @@ bool runCommand(const std::string& c, const std::string& a) {
             for (auto& w : curScreen().widgets) if (w.name == a.substr(0, q)) { w.text = a.substr(q + 1); commit(w.name + " 글자"); }
         }},
         {"addevent", [](Arg c, Arg a) {   // addevent 위젯 사건 동작 대상 값  (대상: 위젯 이름이나 변수 이름, 없으면 -)
-            char n[64] = "", ev[32] = "", ac[32] = "", tg[64] = ""; int val = 0;
-            sscanf(a.c_str(), "%63s %31s %31s %63s %d", n, ev, ac, tg, &val);
+            char n[64] = "", ev[32] = "", ac[32] = "", tg[64] = "", sn[64] = ""; int val = 0;
+            sscanf(a.c_str(), "%63s %31s %31s %63s %d %63s", n, ev, ac, tg, &val, sn);   // 스타일 동작은 끝에 스타일 이름
             for (auto& w : curScreen().widgets) if (w.name == n) {
                 EventBind e;
                 for (int i = 0; i < EV_COUNT; i++) if (!strcmp(ev, eventKey(i))) e.code = i;
                 for (int i = 0; i < ACT_COUNT; i++) if (!strcmp(ac, actKey(i))) e.act = i;
                 if (actOnVar(e.act)) e.var = tg;
                 else for (auto& o : curScreen().widgets) if (o.name == tg) e.target = o.id;
+                if (actUsesStyle(e.act)) e.var = sn;
                 e.val = val;
                 w.events.push_back(e);
                 commit(w.name + " 동작");
@@ -410,16 +437,39 @@ bool runCommand(const std::string& c, const std::string& a) {
             if (const int id = insertComponent(g.doc, curScreen(), k, 0, x, y)) { setSelection({id}); commit(std::string("넣기 ") + k); }
         }},
         {"rmlang", [](Arg c, Arg a) { removeLang(g.doc, atoi(a.c_str())); if (g.lang >= (int)g.doc.langs.size()) g.lang = 0; commit("언어 삭제"); }},
-        {"setst", [](Arg c, Arg a) {   // setst 위젯 속성키 값 (기본 상태)
-            char n[64] = "", k[32] = ""; int v = 0; sscanf(a.c_str(), "%63s %31s %d", n, k, &v);
-            for (auto& w : curScreen().widgets) if (w.name == n)
-                for (int p = 0; p < SP_COUNT; p++) if (!strcmp(k, stylePropInfo(p).key)) { w.style[ST_DEFAULT][p] = {true, v}; commit(w.name + " " + k); }
+        {"setst", [](Arg c, Arg a) {   // setst 위젯 속성키 값 [상태] [파트]  (그림 속성은 값 대신 그림 이름, 색은 10진이나 #RRGGBB)
+            char n[64] = "", k[32] = "", val[64] = "", sk[32] = "default", pk[32] = "MAIN";
+            sscanf(a.c_str(), "%63s %31s %63s %31s %31s", n, k, val, sk, pk);
+            const int p = propFromKey(k), st = stateFromKey(sk);
+            int part = -1;
+            for (int i = 0; i < PT_COUNT; i++) if (!strcmp(pk, partName(i))) part = i;
+            if (p < 0 || st < 0 || part < 0) { g_cmdErr = std::string("bad style ") + k; return; }
+            for (auto& w : curScreen().widgets) if (w.name == n) {
+                const StylePropInfo& pi = stylePropInfo(p);
+                if (pi.kind == SK_IMAGE) w.style.setStr(st, p, val, part);
+                else w.style.set(st, p, pi.color && (val[0] == '#' || !strncmp(val, "0x", 2)) ? (int)strtoul(val + (val[0] == '#' ? 1 : 2), nullptr, 16) : atoi(val), part);
+                commit(w.name + " " + k);
+            }
+        }},
+        {"unsetst", [](Arg c, Arg a) {   // unsetst 위젯 속성키 [상태] [파트]
+            char n[64] = "", k[32] = "", sk[32] = "default", pk[32] = "MAIN";
+            sscanf(a.c_str(), "%63s %31s %31s %31s", n, k, sk, pk);
+            int part = 0;
+            for (int i = 0; i < PT_COUNT; i++) if (!strcmp(pk, partName(i))) part = i;
+            for (auto& w : curScreen().widgets) if (w.name == n) { w.style.unset(std::max(0, stateFromKey(sk)), std::max(0, propFromKey(k)), part); commit(w.name + " " + k); }
+        }},
+        {"linkstyle", [](Arg c, Arg a) {   // linkstyle 위젯 스타일
+            char n[64] = "", s[64] = ""; sscanf(a.c_str(), "%63s %63s", n, s);
+            for (auto& w : curScreen().widgets) if (w.name == n) { linkStyle(g.doc, w, s); commit(w.name + " 스타일"); }
+        }},
+        {"pushstyle", [](Arg c, Arg a) {   // pushstyle 위젯: 위젯 모양을 연결한 공유 스타일로
+            for (auto& w : curScreen().widgets) if (w.name == a) { pushStyle(g.doc, w); commit(w.name + " → 스타일"); }
         }},
         {"newstyle", [](Arg c, Arg a) {   // newstyle 위젯 스타일이름
             char n[64] = "", s[64] = ""; sscanf(a.c_str(), "%63s %63s", n, s);
             for (auto& w : curScreen().widgets) if (w.name == n) {
                 SharedStyle ss; ss.name = s;
-                for (int st = 0; st < ST_COUNT; st++) for (int p = 0; p < SP_COUNT; p++) ss.v[st][p] = w.style[st][p];
+                ss.v = w.style;
                 g.doc.styles.push_back(ss); w.styleName = s; commit("스타일 " + ss.name);
             }
         }},
@@ -429,6 +479,26 @@ bool runCommand(const std::string& c, const std::string& a) {
         {"addcolor", [](Arg c, Arg a) {   // addcolor 이름 RRGGBB
             char n[64] = ""; unsigned v = 0; sscanf(a.c_str(), "%63s %x", n, &v);
             g.doc.colors.push_back({n, (int)v}); commit(std::string("색 ") + n);
+        }},
+        {"addtheme", [](Arg c, Arg a) {   // addtheme 이름: 색 테마 더하기(처음이면 "기본"도)
+            if (g.doc.themes.empty()) g.doc.themes.push_back("기본");
+            g.doc.themes.push_back(a);
+            commit("테마 " + a);
+        }},
+        {"themecolor", [](Arg c, Arg a) {   // themecolor 색이름 테마번호 RRGGBB
+            char n[64] = ""; int t = 0; unsigned v = 0; sscanf(a.c_str(), "%63s %d %x", n, &t, &v);
+            for (auto& pc : g.doc.colors) if (pc.name == n && t >= 1) {
+                if ((int)pc.alt.size() < t) pc.alt.resize(t, pc.rgb);
+                pc.alt[t - 1] = (int)v; commit(std::string("테마 색 ") + n);
+            }
+        }},
+        {"editpart", [](Arg c, Arg a) { for (int i = 0; i < PT_COUNT; i++) if (a == partName(i)) g.editPart = i; }},   // 스타일 패널의 파트
+        {"stylemore", [](Arg c, Arg a) { g.styleMore = atoi(a.c_str()) != 0; }},   // 스타일 패널: 속성 더 보기
+        {"viewtheme", [](Arg c, Arg a) { g.theme = atoi(a.c_str()); g.needsBuild = true; }},   // 미리보기 색 테마
+        {"styleparent", [](Arg c, Arg a) {   // styleparent 스타일 부모(-: 없음)
+            char n[64] = "", p[64] = ""; sscanf(a.c_str(), "%63s %63s", n, p);
+            if (!setStyleParent(g.doc, n, strcmp(p, "-") ? p : "")) { g_cmdErr = "bad parent"; return; }
+            commit(std::string("스타일 ") + n + " 부모");
         }},
         {"setcolor", [](Arg c, Arg a) {   // setcolor 이름 RRGGBB: 팔레트 색을 바꾸면 쓰던 곳도
             char n[64] = ""; unsigned v = 0; sscanf(a.c_str(), "%63s %x", n, &v);
@@ -464,7 +534,7 @@ bool runCommand(const std::string& c, const std::string& a) {
         {"setface", [](Arg c, Arg a) {   // setface 부품 글꼴키
             size_t q = a.find(' ');
             const int id = q == std::string::npos ? 0 : fontface::add(g.doc, a.substr(q + 1), 0, a.substr(q + 1));
-            for (auto& w : curScreen().widgets) if (w.name == a.substr(0, q)) { w.style[ST_DEFAULT][SP_FACE] = {true, id}; commit("글꼴"); }
+            for (auto& w : curScreen().widgets) if (w.name == a.substr(0, q)) { w.style.set(ST_DEFAULT, SP_FACE, id); commit("글꼴"); }
         }},
         {"setx", [](Arg c, Arg a) {   // setx 부품 이름 값
             char n[64] = "", k[64] = ""; int v = 0;

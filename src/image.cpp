@@ -486,7 +486,7 @@ double hardToRead(const Document& d, const Screen& s, const Widget& w, const std
     auto rectOf = [&](int id) -> const Rect* { auto it = coords.find(id); return it == coords.end() ? nullptr : &it->second; };
     const Rect* r = rectOf(w.id);
     if (!r || w.text.empty()) return 0;
-    const StyleVal& bo = w.style[ST_DEFAULT][SP_BG_OPA];
+    const StyleVal bo = w.style.get(ST_DEFAULT, SP_BG_OPA);
     if (bo.set && bo.v >= 110) return 0;   // 글자 밑에 판이 있다
     const uint32_t tc = textColor;
     const double lt = lum(tc);

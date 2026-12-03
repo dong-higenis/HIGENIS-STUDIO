@@ -136,6 +136,29 @@ static void drawStylesSection(float W) {
         dl->AddLine(c - ImVec2(kk, kk), c + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
         dl->AddLine(c + ImVec2(-kk, kk), c + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
         if (dh) tooltip("스타일 삭제 · 위젯 모양은 그대로");
+        {   // 물려받기: 부모 스타일의 값을 먼저 쓰고 이 스타일이 덮는다
+            const ImVec2 lp = ImGui::GetCursorScreenPos();
+            textAt(dl, F.ui, 14, lp + ImVec2(px(4), px(4)), col::ink3, "물려받기");
+            ImGui::Dummy(ImVec2(px(70), px(24)));
+            ImGui::SameLine(0, 0);
+            pushFont(F.mono, 13);
+            if (comboField("##sparent", s.parent.empty() ? "없음" : s.parent.c_str(), W - px(70) - px(26))) {
+                const std::string me = s.name;
+                if (ImGui::Selectable("없음", s.parent.empty()) && !s.parent.empty()) { setStyleParent(d, me, ""); commit("스타일 " + me + " 물려받기 없음"); }
+                for (const SharedStyle& o : d.styles) {
+                    if (o.name == me || styleDescends(d, o.name, me)) continue;   // 돌고 도는 부모는 고를 수 없다
+                    if (ImGui::Selectable(o.name.c_str(), o.name == s.parent) && o.name != s.parent) {
+                        const std::string pn = o.name;
+                        setStyleParent(d, me, pn);
+                        commit("스타일 " + me + " 물려받기 " + pn);
+                        break;
+                    }
+                }
+                endComboField();
+            }
+            ImGui::PopFont();
+            tooltip("부모 스타일의 값을 먼저 붙이고 이 스타일이 덮습니다 (내보낸 코드는 lv_obj_add_style을 차례로)");
+        }
         gap(4);
         ImGui::PopID();
     }
@@ -156,18 +179,71 @@ static void drawPaletteSection(float W) {
     static std::vector<int*> slots;
     static int slotsFor = -1;
     int remove = -1;
+    if (g.theme < 0 || g.theme >= (int)d.themes.size()) g.theme = 0;
+    if (!d.themes.empty()) {   // 색 테마: 고르면 미리보기와 아래 색이 그 테마로
+        fieldLabel("색 테마", g.theme > 0);
+        pushFont(F.ui, 15);
+        if (comboField("##theme", d.themes[g.theme].c_str(), ImGui::GetContentRegionAvail().x)) {
+            for (int t = 0; t < (int)d.themes.size(); t++)
+                if (ImGui::Selectable((d.themes[t] + (t == 0 ? "  (기본)" : "") + "##t" + std::to_string(t)).c_str(), t == g.theme)) { g.theme = t; g.needsBuild = true; }
+            ImGui::Separator();
+            if (ImGui::Selectable("+ 테마 추가")) {
+                d.themes.push_back("테마 " + std::to_string(d.themes.size() + 1));
+                g.theme = (int)d.themes.size() - 1;
+                commit("색 테마 " + d.themes.back() + " 추가");
+            }
+            if (g.theme > 0 && ImGui::Selectable("이 테마 지우기")) {
+                const int t = g.theme;
+                const std::string n = d.themes[t];
+                d.themes.erase(d.themes.begin() + t);
+                for (NamedColor& c : d.colors) if (t - 1 < (int)c.alt.size()) c.alt.erase(c.alt.begin() + (t - 1));
+                if (d.themes.size() < 2) d.themes.clear();
+                g.theme = 0;
+                commit("색 테마 " + n + " 지우기");
+            }
+            endComboField();
+        }
+        ImGui::PopFont();
+        if (g.theme > 0) {
+            fieldLabel("테마 이름");
+            static std::string before;
+            pushFont(F.mono, 14);
+            const int rn = fieldText("##tname", &d.themes[g.theme], ImGui::GetContentRegionAvail().x);
+            if (ImGui::IsItemActivated()) before = d.themes[g.theme];
+            ImGui::PopFont();
+            if (rn == 2) {
+                if (d.themes[g.theme].empty()) d.themes[g.theme] = before;
+                else if (d.themes[g.theme] != before) commit("색 테마 " + before + " → " + d.themes[g.theme]);
+            }
+            noteText("이 테마의 색을 고칩니다. 장치에서는 ui_set_color_theme()로 바꿉니다.");
+        }
+        gap(4);
+    }
     for (int i = 0; i < (int)d.colors.size(); i++) {
         NamedColor& c = d.colors[i];
         ImGui::PushID(3000 + i);
         const float cw = floorf((W - px(30)) * 0.42f);
-        const int old = c.rgb;
-        const int r = colorField("##pc", &c.rgb, true, c.rgb, cw, false);
-        if (c.rgb != old) {   // 이 색을 쓰던 곳을 처음 잡은 자리 그대로 따라 바꾼다
-            if (slotsFor != i) { slots = colorSlots(d, old); slotsFor = i; }
-            for (int* s : slots) *s = c.rgb;
+        int r;
+        if (g.theme > 0) {   // 테마의 값만(위젯에는 기본 테마의 값이 들어 있다)
+            int v = themeColor(c, g.theme);
+            const int was = v;
+            r = colorField("##pc", &v, true, v, cw, false);
+            if (v != was) {
+                if ((int)c.alt.size() < (int)d.themes.size() - 1) c.alt.resize(d.themes.size() - 1, c.rgb);
+                c.alt[g.theme - 1] = v;
+                g.needsBuild = true;
+            }
+            if (r == 1 || r == 2) handleField(r, "테마 색 " + c.name);
+        } else {
+            const int old = c.rgb;
+            r = colorField("##pc", &c.rgb, true, c.rgb, cw, false);
+            if (c.rgb != old) {   // 이 색을 쓰던 곳을 처음 잡은 자리 그대로 따라 바꾼다
+                if (slotsFor != i) { slots = colorSlots(d, old); slotsFor = i; }
+                for (int* s : slots) *s = c.rgb;
+            }
+            if (r == 1 || r == 2) handleField(r, "색 " + c.name);
+            if (r == 2) slotsFor = -1;
         }
-        if (r == 1 || r == 2) handleField(r, "색 " + c.name);
-        if (r == 2) slotsFor = -1;
         ImGui::SameLine(0, px(8));
         static std::string before;
         pushFont(F.mono, 14);
@@ -197,6 +273,15 @@ static void drawPaletteSection(float W) {
         slotsFor = -1;
         commit("색 " + n + " 빼기");
     }
+    if (d.themes.empty() && !d.colors.empty()) {
+        if (textLink("+ 색 테마")) {
+            d.themes = {"기본", "테마 2"};
+            g.theme = 1;
+            commit("색 테마 만들기");
+        }
+        tooltip("같은 팔레트 이름에 테마마다 다른 색. 장치에서 ui_set_color_theme()로 바꿉니다");
+        ImGui::SameLine(0, px(16));
+    }
     if (textLink("+ 색 추가")) {
         NamedColor c;
         c.rgb = paletteOf(d, d.primary) ? 0x000000 : d.primary;
@@ -212,9 +297,8 @@ static void drawPaletteSection(float W) {
             if (sc.bgSet) addUsed(sc.bg);
             for (auto& w : sc.widgets) {
                 if (w.type == WType::Led) addUsed(w.color);
-                for (int st = 0; st < ST_COUNT; st++)
-                    for (int p = 0; p < SP_COUNT; p++)
-                        if (stylePropInfo(p).color && w.style[st][p].set) addUsed(w.style[st][p].v);
+                for (const auto& i : w.style.items)
+                    if (stylePropInfo(StyleSet::propOf(i.key)).color) addUsed(i.v);
             }
         }
         for (int v : used) d.colors.push_back({uniqueColorName(d, "color"), v});

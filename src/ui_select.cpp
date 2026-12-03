@@ -277,9 +277,9 @@ void copySelected(bool cut) {
     for (const Widget& w : c.ws) {
         for (const std::string& n : imageNames(w))
             if (const auto* a = image::find(g.doc, n)) c.images.push_back(*a);
-        for (int st = 0; st < ST_COUNT; st++)
-            if (w.style[st][SP_FACE].set)
-                if (const auto* f = fontface::find(g.doc, w.style[st][SP_FACE].v)) c.fonts.push_back(*f);
+        for (const auto& i : w.style.items)
+            if (StyleSet::propOf(i.key) == SP_FACE)
+                if (const auto* f = fontface::find(g.doc, i.v)) c.fonts.push_back(*f);
     }
     clip = std::move(c);
     const Widget* w0 = findWidget(s, roots[0]);
@@ -343,13 +343,14 @@ void pasteClip() {
             w.parent = remap[src.parent];
         }
         for (auto& e : w.events) if (remap.count(e.target)) e.target = remap[e.target];   // 함께 붙인 위젯을 가리키게
-        for (int st = 0; st < ST_COUNT; st++) {
-            StyleVal& v = w.style[st][SP_FACE];
-            if (!v.set) continue;
-            auto it = faceMap.find(v.v);
-            if (it != faceMap.end() && it->second >= 0) v.v = it->second;
-            else if (!fontface::find(g.doc, v.v)) { v.set = false; faceLost = true; }
+        std::vector<uint32_t> lost;
+        for (auto& i : w.style.items) {
+            if (StyleSet::propOf(i.key) != SP_FACE) continue;
+            auto it = faceMap.find(i.v);
+            if (it != faceMap.end() && it->second >= 0) i.v = it->second;
+            else if (!fontface::find(g.doc, i.v)) { lost.push_back(i.key); faceLost = true; }
         }
+        for (uint32_t k : lost) w.style.unsetKey(k);
         if (!w.styleName.empty() && !findStyle(g.doc, w.styleName)) w.styleName.clear();   // 다른 도면에서 온 것
         if (!w.compName.empty() && !findComp(g.doc, w.compName)) { w.compName.clear(); w.compId = 0; }
         w.name = uniqueName(s, w.name);

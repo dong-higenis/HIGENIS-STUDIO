@@ -44,7 +44,7 @@ void simToggle() {
     g.sim = true;
     g_seen = 0;
     g_seenCount = 0;
-    lvhost::simStart(viewDoc(), g.screen);
+    lvhost::simStart(viewDocRaw(), g.screen, g.theme);
     g.simBusy = g.now + 1.0;
 }
 

@@ -1,4 +1,4 @@
-// 오른쪽 패널: 위젯 속성 03 스타일(상태별 스타일 줄, 공유 스타일 연결)
+// 오른쪽 패널: 위젯 속성 03 스타일(파트·상태별 스타일 줄, 공유 스타일 연결)
 #include "ui.h"
 #include "fontface.h"
 #include "fontgen.h"
@@ -11,17 +11,19 @@
 #include <cmath>
 #include <cstdio>
 
-// 스타일 한 줄
-static void styleRow(Widget& w, int st, int p) {
+// 스타일 한 줄. 값은 w.style에서 읽어 고친 뒤 되돌려 넣는다
+static void styleRow(Widget& w, int st, int p, int part) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     char b[200];
     const StylePropInfo& pi = stylePropInfo(p);
-    StyleVal& sv = w.style[st][p];
+    StyleVal sv = w.style.get(st, p, part);
+    auto store = [&] { w.style.put(st, p, sv, part); };
     ImGui::PushID(p);
     fieldLabel(pi.ko, sv.set);
     const float fw = ImGui::GetContentRegionAvail().x;
-    const int themeVal = lvhost::styleValue(w.id, p);
-    snprintf(b, sizeof b, "%s %s %s", w.name.c_str(), stateKo(st), pi.ko);
+    const int themeVal = lvhost::styleValuePart(w.id, p, part);
+    if (part == PT_MAIN) snprintf(b, sizeof b, "%s %s %s", w.name.c_str(), stateKo(st), pi.ko);
+    else snprintf(b, sizeof b, "%s %s %s %s", w.name.c_str(), partName(part), stateKo(st), pi.ko);
     auto combo = [&](const char* preview) {
         pushFont(F.ui, 15);
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(sv.set ? col::ink : col::ink3));
@@ -32,7 +34,7 @@ static void styleRow(Widget& w, int st, int p) {
     auto resetButton = [&](float rw2) {
         ImGui::SameLine(0, 0);
         ImVec2 rp = ImGui::GetCursorScreenPos();
-        if (ImGui::InvisibleButton("##rs", ImVec2(rw2, px(26)))) { sv.set = false; commit(b + std::string(" 기본값")); }
+        if (ImGui::InvisibleButton("##rs", ImVec2(rw2, px(26)))) { sv.set = false; store(); commit(b + std::string(" 기본값")); }
         const bool rh = ImGui::IsItemHovered();
         const ImVec2 c = rp + ImVec2(rw2 * 0.5f, px(13));
         const float k = px(3.5f);
@@ -40,40 +42,59 @@ static void styleRow(Widget& w, int st, int p) {
         dl->AddLine(c + ImVec2(-k, k), c + ImVec2(k, -k), rh ? col::red : col::ink3, 1.2f);
         if (rh) tooltip("테마 기본값으로");
     };
+    // 숫자 칸: 보이는 값(show)과 저장 값을 바꾸는 함수로(% · ° 등)
+    auto scaled = [&](int lo, int hi, const char* unit, int (*toShow)(int), int (*toStore)(int)) {
+        int v = toShow(sv.set ? sv.v : themeVal);
+        const float rw2 = sv.set ? px(22) : 0.f;
+        const ImVec2 bp = ImGui::GetCursorScreenPos();
+        const float uw = unit ? textW(F.mono, 12, unit) + px(6) : 0.f;
+        const int r = scrubInt("##n", "", &v, lo, hi, fw - rw2 - uw, !sv.set);
+        if (unit) textAt(dl, F.mono, 12, ImVec2(bp.x + fw - rw2 - uw + px(3), bp.y + px(5)), sv.set ? col::ink2 : col::ink3, unit);
+        if (r) { sv.set = true; sv.v = std::clamp(toStore(v), pi.minv, pi.maxv); store(); }
+        handleField(r, b);
+        if (sv.set) {
+            ImGui::SetCursorScreenPos(ImVec2(bp.x + fw - rw2, bp.y));
+            resetButton(rw2);
+        }
+    };
     if (pi.kind == SK_COLOR) {
         int v = sv.set ? sv.v : themeVal;
         const int r = colorField("##c", &v, sv.set, themeVal, fw);
         if (r == 1 || r == 2) {
-            if (!sv.set && p == SP_BG_COLOR && !w.style[st][SP_BG_OPA].set && lvhost::styleValue(w.id, SP_BG_OPA) == 0)
-                w.style[st][SP_BG_OPA] = {true, 255};  // 투명한 배경에 색만 주면 안 보이므로
-            if (!sv.set && p == SP_IMG_TINT && !w.style[st][SP_IMG_TINT_OPA].set) w.style[st][SP_IMG_TINT_OPA] = {true, 110};
+            if (!sv.set && p == SP_BG_COLOR && !w.style.has(st, SP_BG_OPA, part) && lvhost::styleValuePart(w.id, SP_BG_OPA, part) == 0)
+                w.style.set(st, SP_BG_OPA, 255, part);  // 투명한 배경에 색만 주면 안 보이므로
+            if (!sv.set && p == SP_IMG_TINT && !w.style.has(st, SP_IMG_TINT_OPA, part)) w.style.set(st, SP_IMG_TINT_OPA, 110, part);
+            if (!sv.set && p == SP_BG_IMAGE_RECOLOR && !w.style.has(st, SP_BG_IMAGE_RECOLOR_OPA, part)) w.style.set(st, SP_BG_IMAGE_RECOLOR_OPA, 110, part);
+            if (!sv.set && p == SP_OUTLINE_COLOR && !w.style.has(st, SP_OUTLINE_WIDTH, part) && lvhost::styleValuePart(w.id, SP_OUTLINE_WIDTH, part) == 0)
+                w.style.set(st, SP_OUTLINE_WIDTH, 2, part);
             sv.set = true;
             sv.v = v;
         }
         if (r == 3) sv.set = false;
+        store();
         handleField(r == 3 ? 2 : r, b);
     } else if (pi.kind == SK_FONT) {
         int fs, ff;
-        resolveFont(curScreen(), w, st, fs, ff);
+        resolveFont(curScreen(), w, st, fs, ff, part);
         char pv[32];
         snprintf(pv, sizeof pv, "%d px", sv.set ? sv.v : fs);
         if (combo(pv)) {
-            if (ImGui::Selectable("기본값", !sv.set)) { sv.set = false; commit(b); }
+            if (ImGui::Selectable("기본값", !sv.set)) { sv.set = false; store(); commit(b); }
             for (int k = 0; k < kFontSizeCount; k++) {
                 char it[32];
                 snprintf(it, sizeof it, "%d px", kFontSizes[k]);
-                if (ImGui::Selectable(it, sv.set && sv.v == kFontSizes[k])) { sv = {true, kFontSizes[k]}; commit(b); }
+                if (ImGui::Selectable(it, sv.set && sv.v == kFontSizes[k])) { sv = {true, kFontSizes[k]}; store(); commit(b); }
             }
             endComboField();
         }
         ImGui::PopFont();
     } else if (pi.kind == SK_FACE) {
         int fs, ff;
-        resolveFont(curScreen(), w, st, fs, ff);
+        resolveFont(curScreen(), w, st, fs, ff, part);
         const auto* cur = fontface::find(g.doc, ff);
         if (combo(cur ? (*cur)->name.c_str() : "기본 (Montserrat · Plex)")) {
-            auto set = [&](int id, const std::string& nm) { sv = {true, id}; commit(b + std::string(" ") + nm); };
-            if (ImGui::Selectable("기본 (Montserrat · Plex)", !sv.set || sv.v == 0)) { sv.set = w.parent != 0; sv.v = 0; commit(b + std::string(" 기본")); }
+            auto set = [&](int id, const std::string& nm) { sv = {true, id}; store(); commit(b + std::string(" ") + nm); };
+            if (ImGui::Selectable("기본 (Montserrat · Plex)", !sv.set || sv.v == 0)) { sv.set = w.parent != 0 || part != PT_MAIN; sv.v = 0; store(); commit(b + std::string(" 기본")); }
             for (int i = 0; i < fontface::kBundledCount; i++) {
                 const std::string key = std::string("@") + fontface::kBundled[i].file;
                 if (ImGui::Selectable(fontface::kBundled[i].name, cur && (*cur)->key == key)) { const int id = fontface::add(g.doc, key, 0, fontface::kBundled[i].name); if (id) set(id, fontface::kBundled[i].name); }
@@ -107,15 +128,14 @@ static void styleRow(Widget& w, int st, int p) {
             for (int i = 0; i < 3; i++)
                 if (ImGui::Selectable(gd[i], i == cur) && i != cur) {
                     sv = {true, i};
+                    store();
                     // 끝 색이 없으면 배경색보다 조금 밝은 색에서 시작한다(LVGL 기본은 검정)
-                    StyleVal& gc = w.style[st][SP_GRAD_COLOR];
-                    if (i && !gc.set) {
-                        const int bg = w.style[st][SP_BG_COLOR].set ? w.style[st][SP_BG_COLOR].v : lvhost::styleValue(w.id, SP_BG_COLOR);
+                    if (i && !w.style.has(st, SP_GRAD_COLOR, part)) {
+                        const int bg = w.style.value(st, SP_BG_COLOR, lvhost::styleValuePart(w.id, SP_BG_COLOR, part), part);
                         int r = (bg >> 16) & 255, gg = (bg >> 8) & 255, bb = bg & 255;
                         r += (255 - r) * 45 / 100; gg += (255 - gg) * 45 / 100; bb += (255 - bb) * 45 / 100;
-                        gc = {true, r << 16 | gg << 8 | bb};
-                        StyleVal& bo = w.style[st][SP_BG_OPA];
-                        if (!bo.set && lvhost::styleValue(w.id, SP_BG_OPA) == 0) bo = {true, 255};
+                        w.style.set(st, SP_GRAD_COLOR, r << 16 | gg << 8 | bb, part);
+                        if (!w.style.has(st, SP_BG_OPA, part) && lvhost::styleValuePart(w.id, SP_BG_OPA, part) == 0) w.style.set(st, SP_BG_OPA, 255, part);
                     }
                     commit(b + std::string(" ") + gd[i]);
                 }
@@ -128,40 +148,48 @@ static void styleRow(Widget& w, int st, int p) {
         const char** names = pi.kind == SK_ALIGN ? al : dc;
         if (combo(names[sv.set ? sv.v & 3 : 0])) {
             for (int i = 0; i < 4; i++)
-                if (ImGui::Selectable(names[i], sv.set ? sv.v == i : i == 0)) { sv = {i != 0, i}; commit(b + std::string(" ") + names[i]); }
+                if (ImGui::Selectable(names[i], sv.set ? sv.v == i : i == 0)) { sv = {i != 0, i}; store(); commit(b + std::string(" ") + names[i]); }
             endComboField();
         }
         ImGui::PopFont();
-    } else if (pi.kind == SK_PCT) {
-        int v = (int)lround((sv.set ? sv.v : themeVal) / 2.55);
-        const float rw2 = sv.set ? px(22) : 0.f;
-        // 막대: 투명할수록 비어 보인다
-        const ImVec2 bp = ImGui::GetCursorScreenPos();
-        dl->AddRectFilled(bp + ImVec2(0, px(22)), bp + ImVec2((fw - rw2) * v / 100.f, px(25)), alpha(col::ink, sv.set ? 0.35f : 0.12f));
-        const int r = scrubInt("##n", "", &v, 0, 100, fw - rw2 - px(16), !sv.set);
-        textAt(dl, F.mono, 12, ImVec2(bp.x + fw - rw2 - px(13), bp.y + px(5)), sv.set ? col::ink2 : col::ink3, "%");
-        if (r) { sv.set = true; sv.v = ImClamp((int)lround(v * 2.55), 0, 255); }
-        handleField(r, b);
-        if (sv.set) {
-            if (r == 0) { ImGui::SameLine(0, px(16)); ImGui::SetCursorScreenPos(ImVec2(bp.x + fw - rw2, bp.y)); }
-            ImGui::SetCursorScreenPos(ImVec2(bp.x + fw - rw2, bp.y));
-            ImGui::Dummy(ImVec2(0, 0));
-            ImGui::SameLine(0, 0);
-            ImGui::SetCursorScreenPos(ImVec2(bp.x + fw - rw2, bp.y));
-            const ImVec2 rp = ImGui::GetCursorScreenPos();
-            if (ImGui::InvisibleButton("##rs", ImVec2(rw2, px(26)))) { sv.set = false; commit(b + std::string(" 기본값")); }
-            const bool rh = ImGui::IsItemHovered();
-            const ImVec2 c = rp + ImVec2(rw2 * 0.5f, px(13));
-            const float k = px(3.5f);
-            dl->AddLine(c - ImVec2(k, k), c + ImVec2(k, k), rh ? col::red : col::ink3, 1.2f);
-            dl->AddLine(c + ImVec2(-k, k), c + ImVec2(k, -k), rh ? col::red : col::ink3, 1.2f);
-            if (rh) tooltip("테마 기본값으로");
+    } else if (pi.kind == SK_ENUM) {
+        if (combo(sv.set ? enumKo(p, sv.v) : (std::string("기본값 · ") + enumKo(p, themeVal)).c_str())) {
+            if (ImGui::Selectable("기본값", !sv.set) && sv.set) { sv.set = false; store(); commit(b + std::string(" 기본값")); }
+            for (int i = 0; i < pi.optCount; i++)
+                if (ImGui::Selectable(pi.opts[i].ko, sv.set && sv.v == pi.opts[i].v)) { sv = {true, pi.opts[i].v}; store(); commit(b + std::string(" ") + pi.opts[i].ko); }
+            endComboField();
         }
+        ImGui::PopFont();
+    } else if (pi.kind == SK_IMAGE) {
+        const std::string cur = w.style.str(st, p, part);
+        if (combo(cur.empty() ? "없음" : cur.c_str())) {
+            if (ImGui::Selectable("없음", cur.empty()) && !cur.empty()) { w.style.unset(st, p, part); commit(b + std::string(" 없음")); }
+            for (const auto& a : g.doc.images)
+                if (ImGui::Selectable(a->name.c_str(), a->name == cur) && a->name != cur) { w.style.setStr(st, p, a->name, part); commit(std::string(b) + " " + a->name); }
+            if (g.doc.images.empty()) ImGui::TextDisabled("도면에 그림이 없습니다");
+            endComboField();
+        }
+        ImGui::PopFont();
+    } else if (pi.kind == SK_BOOL) {
+        bool v = (sv.set ? sv.v : themeVal) != 0;
+        if (toggleField("##b", &v)) { sv = {true, v ? 1 : 0}; store(); commit(std::string(b) + (v ? " 켬" : " 끔")); }
+        if (sv.set) {
+            ImGui::SameLine(0, px(8));
+            resetButton(px(22));
+        }
+    } else if (pi.kind == SK_PCT) {
+        scaled(0, 100, "%", [](int v) { return (int)lround(v / 2.55); }, [](int v) { return (int)lround(v * 2.55); });
+    } else if (pi.kind == SK_SCALE) {
+        scaled(0, 1000, "%", [](int v) { return (int)lround(v * 100 / 256.0); }, [](int v) { return (int)lround(v * 256 / 100.0); });
+    } else if (pi.kind == SK_DEG10) {
+        scaled(pi.minv / 10, pi.maxv / 10, "°", [](int v) { return (int)lround(v / 10.0); }, [](int v) { return v * 10; });
+    } else if (pi.kind == SK_MS) {
+        scaled(pi.minv, pi.maxv, "ms", [](int v) { return v; }, [](int v) { return v; });
     } else {
         int v = sv.set ? sv.v : themeVal;
         const float rw2 = sv.set ? px(22) : 0.f;
         const int r = scrubInt("##n", "", &v, pi.minv, pi.maxv, fw - rw2, !sv.set);
-        if (r) { sv.set = true; sv.v = v; }
+        if (r) { sv.set = true; sv.v = v; store(); }
         handleField(r, b);
         if (sv.set) resetButton(rw2);
     }
@@ -202,7 +230,7 @@ static void drawSharedStyleLink(Widget& w, ImVec2 hp, float hw) {
         if (ImGui::MenuItem("지금 모양으로 새 스타일")) {
             SharedStyle s;
             s.name = uniqueStyleName(g.doc, std::string(typeInfo(w.type).abbr) + "_style");
-            for (int st = 0; st < ST_COUNT; st++) for (int p = 0; p < SP_COUNT; p++) s.v[st][p] = w.style[st][p];
+            s.v = w.style;
             g.doc.styles.push_back(s);
             w.styleName = s.name;
             commit("스타일 " + s.name + " 만들기");
@@ -224,7 +252,36 @@ static void drawSharedStyleLink(Widget& w, ImVec2 hp, float hw) {
     ImGui::SetCursorScreenPos(back);
 }
 
-// 03 스타일: 상태 탭과 속성 묶음
+// 속성 묶음
+struct StyleGroup { const char* title; std::vector<int> props; };
+static const StyleGroup kText = {"글자", {SP_FACE, SP_TEXT_FONT, SP_TEXT_COLOR, SP_TEXT_OPA, SP_TALIGN, SP_LETTER, SP_LINE, SP_DECOR}};
+static const StyleGroup kBack = {"바탕", {SP_BG_COLOR, SP_BG_OPA, SP_GRAD_DIR, SP_GRAD_COLOR, SP_RADIUS, SP_PAD, SP_SHADOW}};
+static const StyleGroup kLine = {"테두리", {SP_BORDER_COLOR, SP_BORDER_WIDTH}};
+static const StyleGroup kPic = {"그림", {SP_IMG_OPA, SP_IMG_TINT, SP_IMG_TINT_OPA}};
+static const StyleGroup kArc = {"호", {SP_ARC_COLOR, SP_ARC_WIDTH}};
+static const StyleGroup kAll = {"전체", {SP_OPA}};
+// 속성 더 보기
+static const StyleGroup kMore[] = {
+    {"패딩·마진", {SP_PAD_TOP, SP_PAD_BOTTOM, SP_PAD_LEFT, SP_PAD_RIGHT, SP_PAD_ROW, SP_PAD_COLUMN, SP_MARGIN_TOP, SP_MARGIN_BOTTOM, SP_MARGIN_LEFT, SP_MARGIN_RIGHT}},
+    {"그라데이션·배경 이미지", {SP_BG_MAIN_STOP, SP_BG_GRAD_STOP, SP_BG_MAIN_OPA, SP_BG_GRAD_OPA, SP_BG_IMAGE_SRC, SP_BG_IMAGE_OPA, SP_BG_IMAGE_RECOLOR,
+                               SP_BG_IMAGE_RECOLOR_OPA, SP_BG_IMAGE_TILED}},
+    {"테두리·아웃라인", {SP_BORDER_OPA, SP_BORDER_SIDE, SP_BORDER_POST, SP_OUTLINE_WIDTH, SP_OUTLINE_COLOR, SP_OUTLINE_OPA, SP_OUTLINE_PAD}},
+    {"그림자", {SP_SHADOW_OFS_X, SP_SHADOW_OFS_Y, SP_SHADOW_SPREAD, SP_SHADOW_COLOR, SP_SHADOW_OPA}},
+    {"라인", {SP_LINE_WIDTH, SP_LINE_DASH_WIDTH, SP_LINE_DASH_GAP, SP_LINE_ROUNDED, SP_LINE_COLOR, SP_LINE_OPA}},
+    {"호 끝", {SP_ARC_ROUNDED, SP_ARC_OPA}},
+    {"변형", {SP_TR_WIDTH, SP_TR_HEIGHT, SP_TRANSLATE_X, SP_TRANSLATE_Y, SP_TR_SCALE_X, SP_TR_SCALE_Y, SP_TR_ROTATION, SP_TR_PIVOT_X, SP_TR_PIVOT_Y,
+             SP_TR_SKEW_X, SP_TR_SKEW_Y}},
+    {"기타", {SP_CLIP_CORNER, SP_OPA_LAYERED, SP_COLOR_FILTER_OPA, SP_BLEND_MODE, SP_BASE_DIR, SP_ANIM_DURATION, SP_TRANSITION}},
+};
+
+static void groupTitle(ImDrawList* dl, const char* title, float W) {
+    const ImVec2 gp = ImGui::GetCursorScreenPos();
+    textAt(dl, F.med, 14, gp + ImVec2(0, px(4)), col::ink3, title, 1.f);
+    hline(dl, gp.x + textW(F.med, 14, title, 1.f) + px(10), gp.x + W, gp.y + px(14), col::hair);
+    ImGui::Dummy(ImVec2(W, px(26)));
+}
+
+// 03 스타일: 상태 탭, 파트·다른 상태, 속성 묶음
 void propsStyle(Widget& w, float W) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     char b[160];
@@ -235,48 +292,101 @@ void propsStyle(Widget& w, float W) {
         styleOpen = sectionHeader("03", "스타일", nullptr, true, "빨간 표시: 테마 값을 덮어쓴 속성");
         drawSharedStyleLink(w, hp, hw);
     }
-    if (styleOpen) {
-        const char* states[ST_COUNT];
-        bool marks[ST_COUNT];
-        for (int i = 0; i < ST_COUNT; i++) {
-            states[i] = stateKo(i);
-            marks[i] = false;
-            for (int p = 0; p < SP_COUNT; p++) if (w.style[i][p].set) marks[i] = true;
-        }
-        if (segTabs("##states", states, ST_COUNT, &g.editState, marks)) g.needsBuild = true;
-        gap(4);
-        int st = g.editState;
-        struct Group { const char* title; std::vector<int> props; };
-        static const Group text = {"글자", {SP_FACE, SP_TEXT_FONT, SP_TEXT_COLOR, SP_TEXT_OPA, SP_TALIGN, SP_LETTER, SP_LINE, SP_DECOR}};
-        static const Group back = {"바탕", {SP_BG_COLOR, SP_BG_OPA, SP_GRAD_DIR, SP_GRAD_COLOR, SP_RADIUS, SP_PAD, SP_SHADOW}};
-        static const Group line = {"테두리", {SP_BORDER_COLOR, SP_BORDER_WIDTH}};
-        static const Group pic = {"그림", {SP_IMG_OPA, SP_IMG_TINT, SP_IMG_TINT_OPA}};
-        static const Group arc = {"호", {SP_ARC_COLOR, SP_ARC_WIDTH}};
-        static const Group all = {"전체", {SP_OPA}};
-        const bool textFirst = w.type == WType::Label || w.type == WType::Button || w.type == WType::Checkbox;
-        std::vector<const Group*> order;
-        if (textFirst) order = {&text, &back, &line, &all};
-        else order = {&pic, &arc, &back, &line, &text, &all};
-        for (const Group* gr : order) {
-            bool any = false;
-            for (int p : gr->props) any = any || styleShown(p, w.type) || w.style[st][p].set;
-            if (!any) continue;
-            const ImVec2 gp = ImGui::GetCursorScreenPos();
-            textAt(dl, F.med, 14, gp + ImVec2(0, px(4)), col::ink3, gr->title, 1.f);
-            hline(dl, gp.x + textW(F.med, 14, gr->title, 1.f) + px(10), gp.x + W, gp.y + px(14), col::hair);
-            ImGui::Dummy(ImVec2(W, px(26)));
-            for (int p : gr->props) {
-                if (!styleShown(p, w.type) && !w.style[st][p].set) continue;
-                // 끝 색은 그라데이션을 켰을 때만
-                if (p == SP_GRAD_COLOR && !w.style[st][p].set && lvhost::styleValue(w.id, SP_GRAD_DIR) == 0) continue;
-                styleRow(w, st, p);
+    if (!styleOpen) return;
+    if (!partShown(g.editPart, w.type)) g.editPart = PT_MAIN;
+    const int part = g.editPart;
+    {   // 상태 탭(앞의 다섯)
+        const char* states[ST_TABS];
+        bool marks[ST_TABS];
+        for (int i = 0; i < ST_TABS; i++) { states[i] = stateKo(i); marks[i] = w.style.any(part, i); }
+        int tab = g.editState < ST_TABS ? g.editState : -1;
+        if (segTabs("##states", states, ST_TABS, &tab, marks) && tab >= 0) { g.editState = tab; g.needsBuild = true; }
+    }
+    gap(4);
+    {   // 파트와 다른 상태
+        const float half = (W - px(8)) * 0.5f;
+        pushFont(F.ui, 15);
+        int nparts = 0;
+        for (int k = 0; k < PT_COUNT; k++) nparts += partShown(k, w.type);
+        snprintf(b, sizeof b, "파트 %s", partName(part));
+        if (nparts > 1) {
+            if (comboField("##part", b, half)) {
+                for (int k = 0; k < PT_COUNT; k++) {
+                    if (!partShown(k, w.type)) continue;
+                    bool any = false;
+                    for (int s2 = 0; s2 < ST_COUNT; s2++) any = any || w.style.any(k, s2);
+                    char it[64];
+                    snprintf(it, sizeof it, "%s%s", partName(k), any ? "  ●" : "");
+                    if (ImGui::Selectable(it, k == part)) g.editPart = k;
+                }
+                endComboField();
             }
-            gap(6);
+            tooltip("LVGL 파트: 위젯의 부분마다 따로 꾸밉니다 (MAIN 바탕, INDICATOR 값, KNOB 손잡이, ITEMS 항목 …)");
+        } else {
+            const ImVec2 tp = ImGui::GetCursorScreenPos();
+            textAt(dl, F.ui, 15, tp + ImVec2(0, px(4)), col::ink3, b);
+            ImGui::Dummy(ImVec2(half, px(26)));
         }
-        if (st != ST_DEFAULT) {
-            gap(2);
-            snprintf(b, sizeof b, "%s 상태로 미리 보는 중", stateKo(st));
-            noteText(b);
+        ImGui::SameLine(0, px(8));
+        const char* more = g.editState >= ST_TABS ? stateKo(g.editState) : "다른 상태";
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(g.editState >= ST_TABS ? col::ink : col::ink3));
+        const bool open = comboField("##morestate", more, half);
+        ImGui::PopStyleColor();
+        if (open) {
+            for (int k = ST_TABS; k < ST_COUNT; k++) {
+                char it[64];
+                snprintf(it, sizeof it, "%s%s", stateKo(k), w.style.any(part, k) ? "  ●" : "");
+                if (ImGui::Selectable(it, k == g.editState)) { g.editState = k; g.needsBuild = true; }
+            }
+            endComboField();
         }
+        tooltip("호버·키 포커스·편집·스크롤·USER_1~4 상태");
+        ImGui::PopFont();
+    }
+    gap(4);
+    const int st = g.editState;
+    auto shown = [&](int p) { return stylePartShown(p, w.type, part) || w.style.has(st, p, part); };
+    auto drawGroup = [&](const StyleGroup& gr, bool onlySet) {
+        bool any = false;
+        for (int p : gr.props) any = any || (onlySet ? w.style.has(st, p, part) : shown(p));
+        if (!any) return;
+        groupTitle(dl, gr.title, W);
+        for (int p : gr.props) {
+            if (onlySet ? !w.style.has(st, p, part) : !shown(p)) continue;
+            // 끝 색은 그라데이션을 켰을 때만
+            if (p == SP_GRAD_COLOR && !w.style.has(st, p, part) && lvhost::styleValuePart(w.id, SP_GRAD_DIR, part) == 0) continue;
+            styleRow(w, st, p, part);
+        }
+        gap(6);
+    };
+    const bool textFirst = w.type == WType::Label || w.type == WType::Button || w.type == WType::Checkbox;
+    std::vector<const StyleGroup*> order;
+    if (part == PT_MAIN && textFirst) order = {&kText, &kBack, &kLine, &kAll};
+    else if (part == PT_MAIN) order = {&kPic, &kArc, &kBack, &kLine, &kText, &kAll};
+    else order = {&kBack, &kLine, &kArc, &kText, &kAll};
+    for (const StyleGroup* gr : order) drawGroup(*gr, false);
+    // 속성 더 보기: 접혀 있어도 정한 값은 보인다
+    int setMore = 0;
+    for (const StyleGroup& gr : kMore) for (int p : gr.props) setMore += w.style.has(st, p, part);
+    {
+        snprintf(b, sizeof b, g.styleMore ? "속성 접기" : setMore ? "속성 더 보기 · %d개 정함" : "속성 더 보기", setMore);
+        const ImVec2 lp = ImGui::GetCursorScreenPos();
+        const float lw = textW(F.ui, 14, b) + px(16);
+        if (ImGui::InvisibleButton("##more", ImVec2(lw, px(24)))) g.styleMore = !g.styleMore;
+        const bool hv = ImGui::IsItemHovered();
+        if (hv) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        textAt(dl, F.ui, 14, lp + ImVec2(0, px(4)), hv ? col::ink : col::ink2, b);
+        const ImVec2 c(lp.x + lw - px(6), lp.y + px(12));
+        const float a = px(3.5f), t = px(2.f);
+        if (g.styleMore) dl->AddTriangleFilled(c + ImVec2(-a, -t), c + ImVec2(a, -t), c + ImVec2(0, a - t + px(1)), hv ? col::ink : col::ink3);
+        else dl->AddTriangleFilled(c + ImVec2(-t, -a), c + ImVec2(-t, a), c + ImVec2(a - t + px(1), 0), hv ? col::ink : col::ink3);
+        tooltip("패딩·마진, 배경 이미지, 아웃라인, 그림자, 라인, 변형, 트랜지션 등");
+    }
+    for (const StyleGroup& gr : kMore) drawGroup(gr, !g.styleMore);
+    if (st != ST_DEFAULT || part != PT_MAIN) {
+        gap(2);
+        if (part == PT_MAIN) snprintf(b, sizeof b, "%s 상태로 미리 보는 중", stateKo(st));
+        else snprintf(b, sizeof b, "%s 파트 · %s 상태", partName(part), stateKo(st));
+        noteText(b);
     }
 }

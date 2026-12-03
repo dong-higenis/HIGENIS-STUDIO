@@ -35,6 +35,38 @@ static std::string unesc(const std::string& s) {
     return o;
 }
 
+// 스타일 한 줄: 태그 상태 속성 값 [파트 [글자]]. 메인 파트이고 글자가 없으면 예전 도면과 같은 줄
+static std::string styleLines(const char* tag, const StyleSet& s) {
+    std::string o;
+    for (const auto& i : s.items) {
+        const int part = StyleSet::partOf(i.key);
+        o += std::string(tag) + "\t" + stateKey(StyleSet::stateOf(i.key)) + "\t" + stylePropInfo(StyleSet::propOf(i.key)).key + "\t" + std::to_string(i.v);
+        if (part != PT_MAIN || !i.s.empty()) o += std::string("\t") + partName(part);
+        if (!i.s.empty()) o += "\t" + esc(i.s);
+        o += "\n";
+    }
+    return o;
+}
+
+static void readStyleLine(const std::vector<std::string>& F, StyleSet& out) {
+    const int st = stateFromKey(F[1]), p = propFromKey(F[2]);
+    if (st < 0 || p < 0) return;
+    int part = PT_MAIN;
+    if (F.size() > 4)
+        for (int k = 0; k < PT_COUNT; k++) if (F[4] == partName(k)) part = k;
+    int v = atoi(F[3].c_str());
+    const StylePropInfo& pi = stylePropInfo(p);
+    if (p == SP_TEXT_FONT) {   // 기본 글꼴에 있는 크기 가운데 가장 가까운 것으로
+        int best = 14;
+        for (int k = 0; k < kFontSizeCount; k++)
+            if (abs(kFontSizes[k] - v) < abs(best - v)) best = kFontSizes[k];
+        v = best;
+    } else if (!pi.color && pi.kind != SK_IMAGE) {
+        v = std::clamp(v, pi.minv, pi.maxv);
+    }
+    out.setKey(StyleSet::key(st, p, part), v, F.size() > 5 ? unesc(F[5]) : std::string());
+}
+
 static std::vector<std::string> splitTabs(const std::string& line) {
     std::vector<std::string> f;
     size_t st = 0;
@@ -72,7 +104,7 @@ std::string serializeDocument(const Document& d, bool withData) {
         const fontgen::Plan pl = withData ? fontgen::plan(d) : fontgen::Plan();
         for (auto& f : d.fonts) {
             bool used = false;
-            for (auto& sc : d.screens) for (auto& w : sc.widgets) for (int st = 0; st < ST_COUNT; st++) if (w.style[st][SP_FACE].set && w.style[st][SP_FACE].v == f->id) used = true;
+            for (auto& sc : d.screens) for (auto& w : sc.widgets) for (auto& i : w.style.items) if (StyleSet::propOf(i.key) == SP_FACE && i.v == f->id) used = true;
             if (!used) continue;
             int a = 0, de = 0, g = 0;
             float em = 1000;
@@ -89,16 +121,17 @@ std::string serializeDocument(const Document& d, bool withData) {
     }
     snprintf(b, sizeof b, "nextid\t%d\n", d.nextId); o += b;
     for (auto& v : d.vars) { snprintf(b, sizeof b, "\t%d\t%d\t%d\n", v.init, v.minv, v.maxv); o += "var\t" + esc(v.name) + b; }
-    for (auto& c : d.colors) { snprintf(b, sizeof b, "\t%06X\n", c.rgb & 0xFFFFFF); o += "color\t" + esc(c.name) + b; }
+    if (!d.themes.empty()) { o += "themes"; for (auto& t : d.themes) o += "\t" + esc(t); o += "\n"; }
+    for (auto& c : d.colors) {
+        o += "color\t" + esc(c.name);
+        snprintf(b, sizeof b, "\t%06X", c.rgb & 0xFFFFFF); o += b;
+        for (size_t t = 1; t < d.themes.size(); t++) { snprintf(b, sizeof b, "\t%06X", themeColor(c, (int)t) & 0xFFFFFF); o += b; }
+        o += "\n";
+    }
     if (!d.langs.empty()) { o += "langs"; for (auto& l : d.langs) o += "\t" + esc(l); o += "\n"; }
     for (auto& s : d.styles) {
-        o += "style\t" + esc(s.name) + "\n";
-        for (int st = 0; st < ST_COUNT; st++)
-            for (int p = 0; p < SP_COUNT; p++)
-                if (s.v[st][p].set) {
-                    snprintf(b, sizeof b, "ss\t%s\t%s\t%d\n", stateKey(st), stylePropInfo(p).key, s.v[st][p].v);
-                    o += b;
-                }
+        o += "style\t" + esc(s.name) + (s.parent.empty() ? "" : "\t" + esc(s.parent)) + "\n";
+        o += styleLines("ss", s.v);
     }
     for (int v : d.guidesV) o += "guide\tv\t" + std::to_string(v) + "\n";
     for (int v : d.guidesH) o += "guide\th\t" + std::to_string(v) + "\n";
@@ -126,12 +159,7 @@ std::string serializeDocument(const Document& d, bool withData) {
             o += b;
             if (!w.text3.empty()) o += "\t" + esc(w.text3);   // 셋째 글자는 있을 때만(옛 도면과 같은 줄)
             o += "\n";
-            for (int st = 0; st < ST_COUNT; st++)
-                for (int p = 0; p < SP_COUNT; p++)
-                    if (w.style[st][p].set) {
-                        snprintf(b, sizeof b, "s\t%s\t%s\t%d\n", stateKey(st), stylePropInfo(p).key, w.style[st][p].v);
-                        o += b;
-                    }
+            o += styleLines("s", w.style);
             {
                 Extra cur = w.x2, dx;
                 for (int i = 0; i < kExtraFieldCount; i++)
@@ -231,14 +259,10 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
         } else if (k == "fg" && cf && F.size() >= 4) fontface::unpackLine(*cf, F[1], F[2], F[3]);
         else if (k == "nextid") d.nextId = I(1);
         else if (k == "langs") { d.langs.clear(); for (size_t i = 1; i < F.size(); i++) d.langs.push_back(S(i)); }
-        else if (k == "color" && F.size() >= 3) { NamedColor c; c.name = S(1); c.rgb = H(2); d.colors.push_back(c); }
-        else if (k == "style" && F.size() >= 2) { d.styles.push_back({}); d.styles.back().name = S(1); }
-        else if (k == "ss" && !d.styles.empty() && F.size() >= 4) {
-            for (int st = 0; st < ST_COUNT; st++)
-                if (F[1] == stateKey(st))
-                    for (int p = 0; p < SP_COUNT; p++)
-                        if (F[2] == stylePropInfo(p).key) d.styles.back().v[st][p] = {true, I(3)};
-        }
+        else if (k == "themes") { d.themes.clear(); for (size_t i = 1; i < F.size(); i++) d.themes.push_back(S(i)); }
+        else if (k == "color" && F.size() >= 3) { NamedColor c; c.name = S(1); c.rgb = H(2); for (size_t i = 3; i < F.size(); i++) c.alt.push_back(H(i)); d.colors.push_back(c); }
+        else if (k == "style" && F.size() >= 2) { d.styles.push_back({}); d.styles.back().name = S(1); d.styles.back().parent = S(2); }
+        else if (k == "ss" && !d.styles.empty() && F.size() >= 4) readStyleLine(F, d.styles.back().v);
         else if (k == "var" && F.size() >= 2) { Var v; v.name = S(1); v.init = I(2); v.minv = I(3); v.maxv = I(4); d.vars.push_back(v); }
         else if (k == "guide" && F.size() >= 3) (S(1) == "v" ? d.guidesV : d.guidesH).push_back(I(2));
         else if (k == "screen") {
@@ -263,21 +287,7 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
             cs->widgets.push_back(w);
             cw = &cs->widgets.back();
         } else if (k == "s" && cw && F.size() >= 4) {
-            int sti = -1, pi = -1;
-            for (int i = 0; i < ST_COUNT; i++) if (F[1] == stateKey(i)) sti = i;
-            for (int i = 0; i < SP_COUNT; i++) if (F[2] == stylePropInfo(i).key) pi = i;
-            if (sti >= 0 && pi >= 0) {
-                int v = I(3);
-                if (pi == SP_TEXT_FONT) {   // 기본 글꼴에 있는 크기 가운데 가장 가까운 것으로
-                    int best = 14;
-                    for (int k = 0; k < kFontSizeCount; k++)
-                        if (abs(kFontSizes[k] - v) < abs(best - v)) best = kFontSizes[k];
-                    v = best;
-                } else if (!stylePropInfo(pi).color) {
-                    v = std::clamp(v, stylePropInfo(pi).minv, stylePropInfo(pi).maxv);
-                }
-                cw->style[sti][pi] = {true, v};
-            }
+            readStyleLine(F, cw->style);
         } else if (k == "x" && cw && F.size() >= 3) {
             for (int i = 0; i < kExtraFieldCount; i++)
                 if (F[1] == kExtraFields[i].key) kExtraFields[i].get(cw->x2) = std::clamp(I(2), kExtraFields[i].minv, kExtraFields[i].maxv);

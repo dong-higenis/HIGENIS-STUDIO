@@ -4,6 +4,7 @@
 #include "higenis_widgets.h"
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -11,6 +12,7 @@ namespace lvhost {
 
 // 변수: 도면의 변수마다 LVGL subject 하나. 위젯을 묶으면 값이 함께 바뀐다
 std::map<std::string, lv_subject_t> g_subj;
+static const Document* g_doc = nullptr;           // 만드는 중인 도면
 std::map<int, int> g_baseFlags;   // 위젯 id → 덧씌우기 전의 플래그(kObjFlags 비트)
 
 // kObjFlags·kObjStates와 같은 순서
@@ -24,6 +26,158 @@ const lv_state_t kLvStates[] = {LV_STATE_CHECKED, LV_STATE_DISABLED, LV_STATE_FO
                                 LV_STATE_PRESSED, LV_STATE_SCROLLED, LV_STATE_USER_1, LV_STATE_USER_2, LV_STATE_USER_3, LV_STATE_USER_4};
 static_assert(sizeof kLvFlags / sizeof kLvFlags[0] == 23, "kObjFlags");
 static_assert(sizeof kLvStates / sizeof kLvStates[0] == 12, "kObjStates");
+
+// ───────────────────────── 스타일 ─────────────────────────
+lv_part_t lvPart(int part) {
+    static const lv_part_t parts[PT_COUNT] = {LV_PART_MAIN, LV_PART_INDICATOR, LV_PART_KNOB, LV_PART_SELECTED, LV_PART_ITEMS, LV_PART_SCROLLBAR, LV_PART_CURSOR};
+    return parts[std::clamp(part, 0, PT_COUNT - 1)];
+}
+
+// SP_FIRST_LV부터 차례로(속성 하나에 LVGL 속성 하나)
+const lv_style_prop_t kLvProps[] = {
+    LV_STYLE_PAD_TOP, LV_STYLE_PAD_BOTTOM, LV_STYLE_PAD_LEFT, LV_STYLE_PAD_RIGHT, LV_STYLE_PAD_ROW, LV_STYLE_PAD_COLUMN,
+    LV_STYLE_MARGIN_TOP, LV_STYLE_MARGIN_BOTTOM, LV_STYLE_MARGIN_LEFT, LV_STYLE_MARGIN_RIGHT,
+    LV_STYLE_BG_MAIN_STOP, LV_STYLE_BG_GRAD_STOP, LV_STYLE_BG_MAIN_OPA, LV_STYLE_BG_GRAD_OPA,
+    LV_STYLE_BG_IMAGE_SRC, LV_STYLE_BG_IMAGE_OPA, LV_STYLE_BG_IMAGE_RECOLOR, LV_STYLE_BG_IMAGE_RECOLOR_OPA, LV_STYLE_BG_IMAGE_TILED,
+    LV_STYLE_BORDER_OPA, LV_STYLE_BORDER_SIDE, LV_STYLE_BORDER_POST,
+    LV_STYLE_OUTLINE_WIDTH, LV_STYLE_OUTLINE_COLOR, LV_STYLE_OUTLINE_OPA, LV_STYLE_OUTLINE_PAD,
+    LV_STYLE_SHADOW_OFFSET_X, LV_STYLE_SHADOW_OFFSET_Y, LV_STYLE_SHADOW_SPREAD, LV_STYLE_SHADOW_COLOR, LV_STYLE_SHADOW_OPA,
+    LV_STYLE_LINE_WIDTH, LV_STYLE_LINE_DASH_WIDTH, LV_STYLE_LINE_DASH_GAP, LV_STYLE_LINE_ROUNDED, LV_STYLE_LINE_COLOR, LV_STYLE_LINE_OPA,
+    LV_STYLE_ARC_ROUNDED, LV_STYLE_ARC_OPA,
+    LV_STYLE_TRANSFORM_WIDTH, LV_STYLE_TRANSFORM_HEIGHT, LV_STYLE_TRANSLATE_X, LV_STYLE_TRANSLATE_Y, LV_STYLE_TRANSFORM_SCALE_X, LV_STYLE_TRANSFORM_SCALE_Y,
+    LV_STYLE_TRANSFORM_ROTATION, LV_STYLE_TRANSFORM_PIVOT_X, LV_STYLE_TRANSFORM_PIVOT_Y, LV_STYLE_TRANSFORM_SKEW_X, LV_STYLE_TRANSFORM_SKEW_Y,
+    LV_STYLE_CLIP_CORNER, LV_STYLE_OPA_LAYERED, LV_STYLE_COLOR_FILTER_OPA, LV_STYLE_BLEND_MODE, LV_STYLE_BASE_DIR, LV_STYLE_ANIM_DURATION, LV_STYLE_TRANSITION};
+static_assert(sizeof kLvProps / sizeof kLvProps[0] == SP_COUNT - SP_FIRST_LV, "kLvProps");
+
+lv_style_prop_t lvStyleProp(int p) { return p >= SP_FIRST_LV && p < SP_COUNT ? kLvProps[p - SP_FIRST_LV] : LV_STYLE_PROP_INV; }
+
+lv_style_value_t lvNum(int32_t v) { lv_style_value_t x{}; x.num = v; return x; }
+lv_style_value_t lvCol(int rgb) { lv_style_value_t x{}; x.color = lv_color_hex((uint32_t)rgb & 0xFFFFFF); return x; }
+lv_style_value_t lvPtr(const void* p) { lv_style_value_t x{}; x.ptr = p; return x; }
+
+// 값 하나 → LVGL 속성(들). 글꼴은 위젯마다 물려받으므로 여기서 다루지 않는다
+void lvPropsOf(int p, const StyleSet::Item& it, const std::function<void(lv_style_prop_t, lv_style_value_t)>& out) {
+    const int v = it.v;
+    switch (p) {
+    case SP_BG_COLOR: out(LV_STYLE_BG_COLOR, lvCol(v)); break;
+    case SP_BG_OPA: out(LV_STYLE_BG_OPA, lvNum(v)); break;
+    case SP_BORDER_COLOR: out(LV_STYLE_BORDER_COLOR, lvCol(v)); break;
+    case SP_BORDER_WIDTH: out(LV_STYLE_BORDER_WIDTH, lvNum(v)); break;
+    case SP_RADIUS: out(LV_STYLE_RADIUS, lvNum(v)); break;
+    case SP_TEXT_COLOR: out(LV_STYLE_TEXT_COLOR, lvCol(v)); break;
+    case SP_PAD: for (lv_style_prop_t q : {LV_STYLE_PAD_TOP, LV_STYLE_PAD_BOTTOM, LV_STYLE_PAD_LEFT, LV_STYLE_PAD_RIGHT}) out(q, lvNum(v)); break;
+    case SP_SHADOW: out(LV_STYLE_SHADOW_WIDTH, lvNum(v)); break;
+    case SP_ARC_COLOR: out(LV_STYLE_ARC_COLOR, lvCol(v)); break;
+    case SP_ARC_WIDTH: out(LV_STYLE_ARC_WIDTH, lvNum(v)); break;
+    case SP_OPA: out(LV_STYLE_OPA, lvNum(v)); break;
+    case SP_TEXT_OPA: out(LV_STYLE_TEXT_OPA, lvNum(v)); break;
+    case SP_LETTER: out(LV_STYLE_TEXT_LETTER_SPACE, lvNum(v)); break;
+    case SP_LINE: out(LV_STYLE_TEXT_LINE_SPACE, lvNum(v)); break;
+    case SP_TALIGN: out(LV_STYLE_TEXT_ALIGN, lvNum(v == 1 ? LV_TEXT_ALIGN_LEFT : v == 2 ? LV_TEXT_ALIGN_CENTER : v == 3 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_AUTO)); break;
+    case SP_DECOR: out(LV_STYLE_TEXT_DECOR, lvNum((v & 1 ? LV_TEXT_DECOR_UNDERLINE : 0) | (v & 2 ? LV_TEXT_DECOR_STRIKETHROUGH : 0))); break;
+    case SP_IMG_OPA: out(LV_STYLE_IMAGE_OPA, lvNum(v)); break;
+    case SP_IMG_TINT: out(LV_STYLE_IMAGE_RECOLOR, lvCol(v)); break;
+    case SP_IMG_TINT_OPA: out(LV_STYLE_IMAGE_RECOLOR_OPA, lvNum(v)); break;
+    case SP_GRAD_COLOR: out(LV_STYLE_BG_GRAD_COLOR, lvCol(v)); break;
+    case SP_GRAD_DIR: out(LV_STYLE_BG_GRAD_DIR, lvNum(v == 1 ? LV_GRAD_DIR_VER : v == 2 ? LV_GRAD_DIR_HOR : LV_GRAD_DIR_NONE)); break;
+    case SP_TEXT_FONT: case SP_FACE: break;
+    case SP_BG_IMAGE_SRC:
+        if (const lv_image_dsc_t* src = g_doc && !it.s.empty() ? hostImage(*g_doc, bgImageProxy(it.s)) : nullptr) out(LV_STYLE_BG_IMAGE_SRC, lvPtr(src));
+        break;
+    case SP_COLOR_FILTER_OPA:   // 어둡게: LVGL의 lv_color_filter_shade
+        out(LV_STYLE_COLOR_FILTER_DSC, lvPtr(&lv_color_filter_shade));
+        out(LV_STYLE_COLOR_FILTER_OPA, lvNum(v));
+        break;
+    case SP_TRANSITION: out(LV_STYLE_TRANSITION, lvPtr(higenis_transition_dsc((uint32_t)std::max(0, v)))); break;
+    default:
+        if (p >= SP_FIRST_LV && p < SP_COUNT) out(kLvProps[p - SP_FIRST_LV], stylePropInfo(p).kind == SK_COLOR ? lvCol(v) : lvNum(v));
+    }
+}
+
+// 공유 스타일: 파트·상태마다 lv_style_t. 앞선 화면이 지워질 때까지 한 번 더 남겨 둔다
+struct HostStyle { std::vector<std::pair<lv_style_selector_t, lv_style_t*>> parts; };
+std::map<std::string, HostStyle> g_styleCur;
+std::vector<std::shared_ptr<lv_style_t>> g_styleObjs, g_styleObjsPrev;
+
+void rotateHostStyles() {
+    g_styleObjsPrev = std::move(g_styleObjs);
+    g_styleObjs.clear();
+    g_styleCur.clear();
+}
+
+HostStyle* hostStyle(const std::string& name) {
+    auto it = g_styleCur.find(name);
+    if (it != g_styleCur.end()) return &it->second;
+    const SharedStyle* s = g_doc ? findStyle(*g_doc, name) : nullptr;
+    if (!s) return nullptr;
+    HostStyle& hs = g_styleCur[name];
+    std::map<uint32_t, lv_style_t*> bySel;
+    for (const auto& i : s->v.items) {
+        const int part = StyleSet::partOf(i.key), st = StyleSet::stateOf(i.key);
+        const lv_style_selector_t sel = (lv_style_selector_t)lvPart(part) | (lv_style_selector_t)lvState(st);
+        lv_style_t*& ls = bySel[sel];
+        if (!ls) {
+            auto sp = std::shared_ptr<lv_style_t>(new lv_style_t, [](lv_style_t* x) { lv_style_reset(x); delete x; });
+            lv_style_init(sp.get());
+            g_styleObjs.push_back(sp);
+            ls = sp.get();
+            hs.parts.push_back({sel, ls});
+        }
+        lvPropsOf(StyleSet::propOf(i.key), i, [&](lv_style_prop_t q, lv_style_value_t v) { lv_style_set_prop(ls, q, v); });
+    }
+    return &hs;
+}
+
+// 물려받는 스타일부터 붙인다(나중에 붙인 것이 이긴다)
+void addHostStyle(lv_obj_t* o, const std::string& name, int depth) {
+    const SharedStyle* s = g_doc ? findStyle(*g_doc, name) : nullptr;
+    if (!s || depth > 16) return;
+    if (!s->parent.empty()) addHostStyle(o, s->parent, depth + 1);
+    if (HostStyle* hs = hostStyle(name))
+        for (auto& [sel, ls] : hs->parts) lv_obj_add_style(o, ls, sel);
+}
+void removeHostStyle(lv_obj_t* o, const std::string& name, int depth) {
+    const SharedStyle* s = g_doc ? findStyle(*g_doc, name) : nullptr;
+    if (!s || depth > 16) return;
+    if (HostStyle* hs = hostStyle(name))
+        for (auto& [sel, ls] : hs->parts) lv_obj_remove_style(o, ls, sel);
+    if (!s->parent.empty()) removeHostStyle(o, s->parent, depth + 1);
+}
+
+// 위젯의 스타일 값을 LVGL 객체에(로컬 스타일). 공유 스타일에 연결했으면 그것을 붙이고 다른 값만
+void applyStyles(const Screen& scr, const Widget& w, lv_obj_t* o, const StyleSet& set) {
+    const bool linked = g_doc && !w.styleName.empty() && findStyle(*g_doc, w.styleName);
+    const StyleSet shared = linked ? effectiveStyle(*g_doc, w.styleName) : StyleSet();
+    if (linked) addHostStyle(o, w.styleName, 0);
+    // 글꼴: 정한 파트·상태마다 물려받기까지 풀어서
+    std::vector<std::pair<int, int>> fonts;
+    for (const auto& i : set.items) {
+        const int p = StyleSet::propOf(i.key);
+        if (p != SP_TEXT_FONT && p != SP_FACE) continue;
+        const std::pair<int, int> ps{StyleSet::partOf(i.key), StyleSet::stateOf(i.key)};
+        if (std::find(fonts.begin(), fonts.end(), ps) == fonts.end()) fonts.push_back(ps);
+    }
+    for (auto [part, st] : fonts) {
+        int size, face;
+        resolveFont(scr, w, st, size, face, part);
+        const lv_style_selector_t sel = (lv_style_selector_t)lvPart(part) | (lv_style_selector_t)lvState(st);
+        lv_obj_set_style_text_font(o, fontFor(size, face), sel);
+        // LVGL은 상태에 따른 글꼴 변화만으로는 글자 배치를 다시 하지 않는다.
+        // 배치 속성인 translate_y를 0으로 함께 지정하면 모양은 그대로인 채 다시 배치한다 (내보낸 코드도 같다)
+        if (st != ST_DEFAULT) lv_obj_set_style_translate_y(o, 0, sel);
+    }
+    for (const auto& i : set.items) {
+        const int part = StyleSet::partOf(i.key), st = StyleSet::stateOf(i.key), p = StyleSet::propOf(i.key);
+        if (part == PT_MAIN && (p == SP_ARC_COLOR || p == SP_ARC_WIDTH) && !styleApplies(p, w.type)) continue;
+        const lv_style_selector_t sel = (lv_style_selector_t)lvPart(part) | (lv_style_selector_t)lvState(st);
+        if (!(linked && sameItem(&i, shared.find(i.key))))
+            lvPropsOf(p, i, [&](lv_style_prop_t q, lv_style_value_t v) { lv_obj_set_local_style_prop(o, q, v, sel); });
+        // 바·슬라이더의 모서리, 아크의 두께는 값 부분(INDICATOR)에도 함께
+        const lv_style_selector_t ind = (lv_style_selector_t)LV_PART_INDICATOR | (lv_style_selector_t)lvState(st);
+        if (part == PT_MAIN && p == SP_RADIUS && radiusOnIndicator(w.type) && !set.has(st, SP_RADIUS, PT_INDICATOR)) lv_obj_set_style_radius(o, i.v, ind);
+        if (part == PT_MAIN && p == SP_ARC_WIDTH && !set.has(st, SP_ARC_WIDTH, PT_INDICATOR)) lv_obj_set_style_arc_width(o, i.v, ind);
+    }
+}
 
 int flagBits(lv_obj_t* o) {
     int b = 0;
@@ -41,7 +195,6 @@ lv_obj_t* childParent(const Widget* parent, lv_obj_t* o) {
 }
 
 namespace {
-const Document* g_doc = nullptr;
 const Screen* g_scrModel = nullptr;                 // 만드는 중인 시트
 std::vector<std::unique_ptr<std::string>> g_fmts;   // 라벨 틀(묶인 동안 살아 있어야 한다)
 std::vector<std::shared_ptr<void>> g_keep;          // LVGL이 주소만 들고 있는 것(버튼 지도, 선의 점, 그림 목록, 캔버스 버퍼, 표시할 날짜)
@@ -495,54 +648,7 @@ void applyCommon(const Screen& scr, const Widget& w, lv_obj_t* o) {
     }
     if (w.x2.snapX) lv_obj_set_scroll_snap_x(o, (lv_scroll_snap_t)(w.x2.snapX - 1));
     if (w.x2.snapY) lv_obj_set_scroll_snap_y(o, (lv_scroll_snap_t)(w.x2.snapY - 1));
-    for (int st = 0; st < ST_COUNT; st++) {
-        const lv_style_selector_t sel = LV_PART_MAIN | lvState(st);
-        if (w.style[st][SP_TEXT_FONT].set || w.style[st][SP_FACE].set) {
-            int size, face;
-            resolveFont(scr, w, st, size, face);
-            lv_obj_set_style_text_font(o, fontFor(size, face), sel);
-            // LVGL은 상태에 따른 글꼴 변화만으로는 글자 배치를 다시 하지 않는다.
-            // 배치 속성인 translate_y를 0으로 함께 지정하면 모양은 그대로인 채 다시 배치한다 (내보낸 코드도 같다)
-            if (st != ST_DEFAULT) lv_obj_set_style_translate_y(o, 0, sel);
-        }
-        for (int p = 0; p < SP_COUNT; p++) {
-            const StyleVal& v = w.style[st][p];
-            if (!v.set) continue;
-            switch (p) {
-            case SP_BG_COLOR: lv_obj_set_style_bg_color(o, lv_color_hex((uint32_t)v.v), sel); break;
-            case SP_BG_OPA: lv_obj_set_style_bg_opa(o, (lv_opa_t)v.v, sel); break;
-            case SP_BORDER_COLOR: lv_obj_set_style_border_color(o, lv_color_hex((uint32_t)v.v), sel); break;
-            case SP_BORDER_WIDTH: lv_obj_set_style_border_width(o, v.v, sel); break;
-            case SP_RADIUS:
-                lv_obj_set_style_radius(o, v.v, sel);
-                if (radiusOnIndicator(w.type)) lv_obj_set_style_radius(o, v.v, (lv_style_selector_t)LV_PART_INDICATOR | (lv_style_selector_t)lvState(st));
-                break;
-            case SP_TEXT_COLOR: lv_obj_set_style_text_color(o, lv_color_hex((uint32_t)v.v), sel); break;
-            case SP_OPA: lv_obj_set_style_opa(o, (lv_opa_t)v.v, sel); break;
-            case SP_TEXT_OPA: lv_obj_set_style_text_opa(o, (lv_opa_t)v.v, sel); break;
-            case SP_LETTER: lv_obj_set_style_text_letter_space(o, v.v, sel); break;
-            case SP_LINE: lv_obj_set_style_text_line_space(o, v.v, sel); break;
-            case SP_TALIGN: lv_obj_set_style_text_align(o, v.v == 1 ? LV_TEXT_ALIGN_LEFT : v.v == 2 ? LV_TEXT_ALIGN_CENTER : v.v == 3 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_AUTO, sel); break;
-            case SP_DECOR: lv_obj_set_style_text_decor(o, (lv_text_decor_t)((v.v & 1 ? LV_TEXT_DECOR_UNDERLINE : 0) | (v.v & 2 ? LV_TEXT_DECOR_STRIKETHROUGH : 0)), sel); break;
-            case SP_IMG_OPA: lv_obj_set_style_image_opa(o, (lv_opa_t)v.v, sel); break;
-            case SP_IMG_TINT: lv_obj_set_style_image_recolor(o, lv_color_hex((uint32_t)v.v), sel); break;
-            case SP_IMG_TINT_OPA: lv_obj_set_style_image_recolor_opa(o, (lv_opa_t)v.v, sel); break;
-            case SP_GRAD_COLOR: lv_obj_set_style_bg_grad_color(o, lv_color_hex((uint32_t)v.v), sel); break;
-            case SP_GRAD_DIR: lv_obj_set_style_bg_grad_dir(o, v.v == 1 ? LV_GRAD_DIR_VER : v.v == 2 ? LV_GRAD_DIR_HOR : LV_GRAD_DIR_NONE, sel); break;
-            case SP_PAD: lv_obj_set_style_pad_all(o, v.v, sel); break;
-            case SP_SHADOW: lv_obj_set_style_shadow_width(o, v.v, sel); break;
-            case SP_ARC_COLOR:
-                if (styleApplies(p, w.type)) lv_obj_set_style_arc_color(o, lv_color_hex((uint32_t)v.v), sel);
-                break;
-            case SP_ARC_WIDTH:   // 바탕과 값의 두께를 함께
-                if (styleApplies(p, w.type)) {
-                    lv_obj_set_style_arc_width(o, v.v, sel);
-                    lv_obj_set_style_arc_width(o, v.v, (lv_style_selector_t)LV_PART_INDICATOR | (lv_style_selector_t)lvState(st));
-                }
-                break;
-            }
-        }
-    }
+    applyStyles(scr, w, o, w.style);
 }
 
 // 상태 조건. 편집 화면에서는 HIDDEN 조건을 걸지 않는다(위젯을 고를 수 있게)
@@ -599,13 +705,10 @@ void bindWidget(const Widget& w, lv_obj_t* o) {
 }  // namespace
 
 lv_state_t lvState(int s) {
-    switch (s) {
-    case ST_PRESSED: return LV_STATE_PRESSED;
-    case ST_CHECKED: return LV_STATE_CHECKED;
-    case ST_FOCUSED: return LV_STATE_FOCUSED;
-    case ST_DISABLED: return LV_STATE_DISABLED;
-    default: return LV_STATE_DEFAULT;
-    }
+    static const lv_state_t st[ST_COUNT] = {LV_STATE_DEFAULT, LV_STATE_PRESSED, LV_STATE_CHECKED, LV_STATE_FOCUSED, LV_STATE_DISABLED,
+                                            LV_STATE_HOVERED, LV_STATE_FOCUS_KEY, LV_STATE_EDITED, LV_STATE_SCROLLED,
+                                            LV_STATE_USER_1, LV_STATE_USER_2, LV_STATE_USER_3, LV_STATE_USER_4};
+    return st[std::clamp(s, 0, ST_COUNT - 1)];
 }
 
 void initSubjects(const Document& d) {
@@ -627,6 +730,7 @@ lv_obj_t* makeScreen(const Document& d, int si, const fontgen::Plan& pl, std::ma
     const Screen& s = d.screens[si];
     g_doc = &d;
     g_scrModel = &s;
+    rotateHostStyles();
     lv_obj_t* scr = lv_obj_create(nullptr);
     if (pl.base[si]) lv_obj_set_style_text_font(scr, fontFor(14), 0);
     if (s.bgSet) lv_obj_set_style_bg_color(scr, lv_color_hex((uint32_t)s.bg), 0);

@@ -8,19 +8,62 @@
 #include <ctime>
 #include <set>
 
-void resolveFont(const Screen& s, const Widget& w, int state, int& size, int& face) {
+// ───────────────────────── 스타일 값 모음 ─────────────────────────
+const StyleSet::Item* StyleSet::find(uint32_t k) const {
+    auto it = std::lower_bound(items.begin(), items.end(), k, [](const Item& a, uint32_t b) { return a.key < b; });
+    return it != items.end() && it->key == k ? &*it : nullptr;
+}
+void StyleSet::setKey(uint32_t k, int v, const std::string& s) {
+    auto it = std::lower_bound(items.begin(), items.end(), k, [](const Item& a, uint32_t b) { return a.key < b; });
+    if (it != items.end() && it->key == k) { it->v = v; it->s = s; }
+    else items.insert(it, Item{k, v, s});
+}
+void StyleSet::setStr(int st, int p, const std::string& s, int part) { setKey(key(st, p, part), 0, s); }
+void StyleSet::unsetKey(uint32_t k) {
+    auto it = std::lower_bound(items.begin(), items.end(), k, [](const Item& a, uint32_t b) { return a.key < b; });
+    if (it != items.end() && it->key == k) items.erase(it);
+}
+bool StyleSet::any(int part, int st) const {
+    for (const Item& i : items) if (partOf(i.key) == part && stateOf(i.key) == st) return true;
+    return false;
+}
+bool StyleSet::operator==(const StyleSet& o) const {
+    if (items.size() != o.items.size()) return false;
+    for (size_t i = 0; i < items.size(); i++)
+        if (items[i].key != o.items[i].key || items[i].v != o.items[i].v || items[i].s != o.items[i].s) return false;
+    return true;
+}
+bool sameItem(const StyleSet::Item* a, const StyleSet::Item* b) { return a && b ? a->v == b->v && a->s == b->s : a == b; }
+std::vector<uint32_t> styleKeys(const StyleSet& a, const StyleSet& b) {
+    std::vector<uint32_t> out;
+    size_t i = 0, j = 0;
+    while (i < a.items.size() || j < b.items.size()) {
+        if (j >= b.items.size() || (i < a.items.size() && a.items[i].key < b.items[j].key)) out.push_back(a.items[i++].key);
+        else if (i >= a.items.size() || b.items[j].key < a.items[i].key) out.push_back(b.items[j++].key);
+        else { out.push_back(a.items[i].key); i++; j++; }
+    }
+    return out;
+}
+
+void resolveFont(const Screen& s, const Widget& w, int state, int& size, int& face, int part) {
     size = 0;
     face = -1;
+    if (part != PT_MAIN) {   // 파트에 정한 것이 먼저, 없으면 메인 파트처럼
+        if (const StyleSet::Item* i = w.style.find(state, SP_TEXT_FONT, part)) size = i->v;
+        else if (const StyleSet::Item* d = w.style.find(ST_DEFAULT, SP_TEXT_FONT, part)) size = d->v;
+        if (const StyleSet::Item* i = w.style.find(state, SP_FACE, part)) face = i->v;
+        else if (const StyleSet::Item* d = w.style.find(ST_DEFAULT, SP_FACE, part)) face = d->v;
+    }
     const Widget* p = &w;
     int st = state;
     while (p) {
         if (size <= 0) {
-            if (p->style[st][SP_TEXT_FONT].set) size = p->style[st][SP_TEXT_FONT].v;
-            else if (p->style[ST_DEFAULT][SP_TEXT_FONT].set) size = p->style[ST_DEFAULT][SP_TEXT_FONT].v;
+            if (p->style.has(st, SP_TEXT_FONT)) size = p->style.value(st, SP_TEXT_FONT, 0);
+            else if (p->style.has(ST_DEFAULT, SP_TEXT_FONT)) size = p->style.value(ST_DEFAULT, SP_TEXT_FONT, 0);
         }
         if (face < 0) {
-            if (p->style[st][SP_FACE].set) face = p->style[st][SP_FACE].v;
-            else if (p->style[ST_DEFAULT][SP_FACE].set) face = p->style[ST_DEFAULT][SP_FACE].v;
+            if (p->style.has(st, SP_FACE)) face = p->style.value(st, SP_FACE, 0);
+            else if (p->style.has(ST_DEFAULT, SP_FACE)) face = p->style.value(ST_DEFAULT, SP_FACE, 0);
         }
         if (size > 0 && face >= 0) return;
         st = ST_DEFAULT;
@@ -285,11 +328,11 @@ static void applyTypeDefaults(Widget& w) {
     case WType::Led: w.checked = true; break;
     case WType::Modal:   // 어두운 막: 모양은 스타일이라 고칠 수 있다
         w.checked = true;
-        w.style[ST_DEFAULT][SP_BG_COLOR] = {true, 0x000000};
-        w.style[ST_DEFAULT][SP_BG_OPA] = {true, 128};
-        w.style[ST_DEFAULT][SP_BORDER_WIDTH] = {true, 0};
-        w.style[ST_DEFAULT][SP_RADIUS] = {true, 0};
-        w.style[ST_DEFAULT][SP_PAD] = {true, 0};
+        w.style.set(ST_DEFAULT, SP_BG_COLOR, 0x000000);
+        w.style.set(ST_DEFAULT, SP_BG_OPA, 128);
+        w.style.set(ST_DEFAULT, SP_BORDER_WIDTH, 0);
+        w.style.set(ST_DEFAULT, SP_RADIUS, 0);
+        w.style.set(ST_DEFAULT, SP_PAD, 0);
         break;
     case WType::TabPage: w.text = "Tab"; break;
     case WType::Qrcode: w.text = "https://lvgl.io"; w.color = 0x000000; break;
@@ -702,12 +745,30 @@ Widget imageProxy(const Widget& w, const std::string& name) {
     return p;
 }
 
+Widget bgImageProxy(const std::string& name) {
+    Widget p;
+    p.type = WType::Image;
+    p.text = name;
+    p.autoSize = true;   // 원래 크기
+    return p;
+}
+
+std::vector<std::string> styleImages(const StyleSet& s) {
+    std::vector<std::string> o;
+    for (const auto& i : s.items)
+        if (stylePropInfo(StyleSet::propOf(i.key)).kind == SK_IMAGE && !i.s.empty() && std::find(o.begin(), o.end(), i.s) == o.end()) o.push_back(i.s);
+    return o;
+}
+
 bool usesImage(const Widget& w, const std::string& name) {
     for (const std::string& n : imageNames(w)) if (n == name) return true;
+    for (const std::string& n : styleImages(w.style)) if (n == name) return true;
     return false;
 }
 
 void renameImageRefs(Widget& w, const std::string& from, const std::string& to) {
+    for (auto& i : w.style.items)
+        if (stylePropInfo(StyleSet::propOf(i.key)).kind == SK_IMAGE && i.s == from) i.s = to;
     if ((w.type == WType::Image || w.type == WType::ImageButton) && w.text == from) w.text = to;
     if (w.type == WType::ImageButton && w.text2 == from) w.text2 = to;
     if (w.type == WType::AnimImg || w.type == WType::ImageButton) {

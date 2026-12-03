@@ -40,6 +40,9 @@ void higenis_scale_section(lv_obj_t * scale, int32_t min, int32_t max, uint32_t 
 void higenis_calendar_setup(lv_obj_t * cal, int header, uint32_t year, uint32_t month, uint32_t day);
 void higenis_calendar_korean(lv_obj_t * cal);   /* 요일을 일 월 화 수 목 금 토로 */
 
+/* 트랜지션: 상태가 바뀔 때 ms 동안 부드럽게(배경·테두리·글자 색, 불투명도, 변형). 같은 시간이면 같은 설명을 함께 쓴다 */
+const lv_style_transition_dsc_t * higenis_transition_dsc(uint32_t ms);
+
 #ifdef __cplusplus
 }
 #endif

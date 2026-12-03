@@ -4,7 +4,6 @@
 #include <algorithm>
 
 
-static bool sameStyleVal(const StyleVal& a, const StyleVal& b) { return a.set == b.set && (!a.set || a.v == b.v); }
 
 SharedStyle* findStyle(Document& d, const std::string& name) {
     for (auto& s : d.styles) if (s.name == name) return &s;
@@ -16,51 +15,92 @@ const SharedStyle* findStyle(const Document& d, const std::string& name) {
     return nullptr;
 }
 
+// 물려받은 것까지 합친 값: 맨 위 부모부터 차례로 덮는다
+StyleSet effectiveStyle(const Document& d, const std::string& name) {
+    std::vector<const SharedStyle*> chain;
+    for (const SharedStyle* s = findStyle(d, name); s && chain.size() < 16; s = s->parent.empty() ? nullptr : findStyle(d, s->parent)) {
+        if (std::find(chain.begin(), chain.end(), s) != chain.end()) break;   // 돌고 도는 부모
+        chain.push_back(s);
+    }
+    StyleSet out;
+    for (auto it = chain.rbegin(); it != chain.rend(); ++it)
+        for (const auto& i : (*it)->v.items) out.setKey(i.key, i.v, i.s);
+    return out;
+}
+
+bool styleDescends(const Document& d, const std::string& name, const std::string& ancestor) {
+    int guard = 0;
+    for (const SharedStyle* s = findStyle(d, name); s && guard++ < 16; s = s->parent.empty() ? nullptr : findStyle(d, s->parent))
+        if (s->name == ancestor) return true;
+    return false;
+}
+
 int styleDiffs(const Document& d, const Widget& w) {
-    const SharedStyle* s = w.styleName.empty() ? nullptr : findStyle(d, w.styleName);
-    if (!s) return -1;
+    if (w.styleName.empty() || !findStyle(d, w.styleName)) return -1;
+    const StyleSet eff = effectiveStyle(d, w.styleName);
     int n = 0;
-    for (int st = 0; st < ST_COUNT; st++)
-        for (int p = 0; p < SP_COUNT; p++) n += !sameStyleVal(w.style[st][p], s->v[st][p]);
+    for (uint32_t k : styleKeys(w.style, eff)) n += !sameItem(w.style.find(k), eff.find(k));
     return n;
 }
 
 void linkStyle(Document& d, Widget& w, const std::string& name) {
     const SharedStyle* s = findStyle(d, name);
     w.styleName = s ? name : "";
-    if (!s) return;
-    for (int st = 0; st < ST_COUNT; st++)
-        for (int p = 0; p < SP_COUNT; p++)
-            w.style[st][p] = s->v[st][p];   // 연결하면 스타일과 똑같은 모양으로
+    if (s) w.style = effectiveStyle(d, name);   // 연결하면 스타일과 똑같은 모양으로
 }
 
 void revertToStyle(const Document& d, Widget& w) {
-    const SharedStyle* s = findStyle(d, w.styleName);
-    if (!s) return;
-    for (int st = 0; st < ST_COUNT; st++)
-        for (int p = 0; p < SP_COUNT; p++) w.style[st][p] = s->v[st][p];
+    if (findStyle(d, w.styleName)) w.style = effectiveStyle(d, w.styleName);
+}
+
+std::map<std::string, StyleSet> allEffective(const Document& d) {
+    std::map<std::string, StyleSet> m;
+    for (const SharedStyle& s : d.styles) m[s.name] = effectiveStyle(d, s.name);
+    return m;
+}
+
+// 공유 스타일이 바뀐 뒤: 그 스타일(과 물려받는 스타일)을 쓰는 위젯 가운데 고치지 않은 속성만 따라온다
+int followStyles(Document& d, const std::map<std::string, StyleSet>& before, int skipId) {
+    int changed = 0;
+    std::map<std::string, StyleSet> after = allEffective(d);
+    for (auto& sc : d.screens)
+        for (auto& w : sc.widgets) {
+            if (w.id == skipId || w.styleName.empty()) continue;
+            auto bo = before.find(w.styleName);
+            auto ao = after.find(w.styleName);
+            if (bo == before.end() || ao == after.end() || bo->second == ao->second) continue;
+            bool any = false;
+            for (uint32_t k : styleKeys(bo->second, ao->second)) {
+                const StyleSet::Item* was = bo->second.find(k);
+                const StyleSet::Item* now = ao->second.find(k);
+                if (!sameItem(w.style.find(k), was) || sameItem(was, now)) continue;
+                if (now) w.style.setKey(k, now->v, now->s);
+                else w.style.unsetKey(k);
+                any = true;
+            }
+            changed += any;
+        }
+    return changed;
 }
 
 int pushStyle(Document& d, const Widget& src) {
     SharedStyle* s = findStyle(d, src.styleName);
     if (!s) return 0;
-    const SharedStyle old = *s;
-    for (int st = 0; st < ST_COUNT; st++)
-        for (int p = 0; p < SP_COUNT; p++) s->v[st][p] = src.style[st][p];
-    int changed = 0;
-    for (auto& sc : d.screens)
-        for (auto& w : sc.widgets) {
-            if (w.styleName != src.styleName || w.id == src.id) continue;
-            bool any = false;
-            for (int st = 0; st < ST_COUNT; st++)
-                for (int p = 0; p < SP_COUNT; p++)
-                    if (sameStyleVal(w.style[st][p], old.v[st][p]) && !sameStyleVal(w.style[st][p], s->v[st][p])) {   // 고치지 않은 속성만 따라온다
-                        w.style[st][p] = s->v[st][p];
-                        any = true;
-                    }
-            changed += any;
-        }
-    return changed;
+    const std::map<std::string, StyleSet> before = allEffective(d);
+    const StyleSet base = s->parent.empty() ? StyleSet() : effectiveStyle(d, s->parent);
+    s->v = StyleSet();
+    for (const auto& i : src.style.items)   // 부모와 같은 것은 물려받는다
+        if (!sameItem(&i, base.find(i.key))) s->v.setKey(i.key, i.v, i.s);
+    return followStyles(d, before, src.id);
+}
+
+bool setStyleParent(Document& d, const std::string& name, const std::string& parent) {
+    SharedStyle* s = findStyle(d, name);
+    if (!s || (!parent.empty() && (!findStyle(d, parent) || styleDescends(d, parent, name)))) return false;
+    const std::map<std::string, StyleSet> before = allEffective(d);
+    s->parent = parent;
+    followStyles(d, before, 0);
+    return true;
 }
 
 int styleUsers(const Document& d, const std::string& name) {
@@ -71,6 +111,24 @@ int styleUsers(const Document& d, const std::string& name) {
 
 void renameStyleRefs(Document& d, const std::string& from, const std::string& to) {
     for (auto& sc : d.screens) for (auto& w : sc.widgets) if (w.styleName == from) w.styleName = to;
+    for (auto& s : d.styles) if (s.parent == from) s.parent = to;
+}
+
+int themeColor(const NamedColor& c, int theme) {
+    return theme >= 1 && theme - 1 < (int)c.alt.size() ? c.alt[theme - 1] : c.rgb;
+}
+
+Document themedDoc(const Document& d, int theme) {
+    Document o = d;
+    if (theme <= 0 || theme >= (int)d.themes.size()) return o;
+    std::vector<std::pair<int*, int>> to;   // 먼저 모두 찾고 나서 바꾼다(바꾼 값이 다른 색과 같아도 다시 바뀌지 않게)
+    for (const NamedColor& c : d.colors) {
+        const int v = themeColor(c, theme);
+        if ((v & 0xFFFFFF) == (c.rgb & 0xFFFFFF)) continue;
+        for (int* s : colorSlots(o, c.rgb)) to.push_back({s, v});
+    }
+    for (auto& [s, v] : to) *s = v;
+    return o;
 }
 
 const NamedColor* paletteOf(const Document& d, int rgb) {
@@ -82,10 +140,9 @@ std::vector<int*> colorSlots(Document& d, int rgb) {
     std::vector<int*> out;
     auto add = [&](int& v) { if ((v & 0xFFFFFF) == (rgb & 0xFFFFFF)) out.push_back(&v); };
     add(d.primary);
-    auto addStyle = [&](StyleVal (&sv)[ST_COUNT][SP_COUNT]) {
-        for (int st = 0; st < ST_COUNT; st++)
-            for (int p = 0; p < SP_COUNT; p++)
-                if (stylePropInfo(p).color && sv[st][p].set) add(sv[st][p].v);
+    auto addStyle = [&](StyleSet& sv) {
+        for (auto& i : sv.items)
+            if (stylePropInfo(StyleSet::propOf(i.key)).color) add(i.v);
     };
     for (auto& s : d.styles) addStyle(s.v);
     for (auto& sc : d.screens) {

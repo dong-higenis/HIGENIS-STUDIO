@@ -10,7 +10,7 @@ static Widget& put(Document& d, Screen& s, WType t, const char* name, int parent
     return *wd;
 }
 
-static void setStyle(Widget& w, int st, int prop, int v) { w.style[st][prop] = {true, v}; }
+static void setStyle(Widget& w, int st, int prop, int v) { w.style.set(st, prop, v); }
 
 Document makeDemoDocument() {
     Document d;

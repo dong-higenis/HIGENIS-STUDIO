@@ -44,7 +44,10 @@ const TypeInfo& typeInfo(WType t);
 int typeFromKey(const char* key);
 bool inPalette(WType t);              // 위젯 목록에 나오는가(탭 페이지는 탭 뷰에서 만든다)
 
-enum StateIdx { ST_DEFAULT, ST_PRESSED, ST_CHECKED, ST_FOCUSED, ST_DISABLED, ST_COUNT };
+// 앞의 다섯은 상태 탭, 나머지는 "다른 상태"에서 고른다. 순서는 저장 형식과 상관없다(키 이름으로 저장)
+enum StateIdx { ST_DEFAULT, ST_PRESSED, ST_CHECKED, ST_FOCUSED, ST_DISABLED,
+                ST_HOVERED, ST_FOCUS_KEY, ST_EDITED, ST_SCROLLED, ST_USER_1, ST_USER_2, ST_USER_3, ST_USER_4, ST_COUNT };
+enum { ST_TABS = 5 };
 const char* stateKo(int s);
 const char* stateLv(int s);
 const char* stateKey(int s);
@@ -52,9 +55,32 @@ const char* stateKey(int s);
 enum StyleProp { SP_BG_COLOR, SP_BG_OPA, SP_BORDER_COLOR, SP_BORDER_WIDTH, SP_RADIUS,
                  SP_TEXT_COLOR, SP_TEXT_FONT, SP_PAD, SP_SHADOW, SP_ARC_COLOR, SP_ARC_WIDTH,
                  SP_OPA, SP_TEXT_OPA, SP_FACE, SP_LETTER, SP_LINE, SP_TALIGN, SP_DECOR, SP_IMG_OPA, SP_IMG_TINT, SP_IMG_TINT_OPA,
-                 SP_GRAD_COLOR, SP_GRAD_DIR, SP_COUNT };
-enum StyleKind { SK_NUM, SK_COLOR, SK_PCT, SK_FONT, SK_FACE, SK_ALIGN, SK_DECOR, SK_GRAD };
-struct StylePropInfo { const char* key; const char* ko; bool color; int minv, maxv; int kind = SK_NUM; };
+                 SP_GRAD_COLOR, SP_GRAD_DIR,
+                 // 아래는 LVGL 스타일 이름 그대로(lv_obj_set_style_이름)
+                 SP_PAD_TOP, SP_PAD_BOTTOM, SP_PAD_LEFT, SP_PAD_RIGHT, SP_PAD_ROW, SP_PAD_COLUMN,
+                 SP_MARGIN_TOP, SP_MARGIN_BOTTOM, SP_MARGIN_LEFT, SP_MARGIN_RIGHT,
+                 SP_BG_MAIN_STOP, SP_BG_GRAD_STOP, SP_BG_MAIN_OPA, SP_BG_GRAD_OPA,
+                 SP_BG_IMAGE_SRC, SP_BG_IMAGE_OPA, SP_BG_IMAGE_RECOLOR, SP_BG_IMAGE_RECOLOR_OPA, SP_BG_IMAGE_TILED,
+                 SP_BORDER_OPA, SP_BORDER_SIDE, SP_BORDER_POST,
+                 SP_OUTLINE_WIDTH, SP_OUTLINE_COLOR, SP_OUTLINE_OPA, SP_OUTLINE_PAD,
+                 SP_SHADOW_OFS_X, SP_SHADOW_OFS_Y, SP_SHADOW_SPREAD, SP_SHADOW_COLOR, SP_SHADOW_OPA,
+                 SP_LINE_WIDTH, SP_LINE_DASH_WIDTH, SP_LINE_DASH_GAP, SP_LINE_ROUNDED, SP_LINE_COLOR, SP_LINE_OPA,
+                 SP_ARC_ROUNDED, SP_ARC_OPA,
+                 SP_TR_WIDTH, SP_TR_HEIGHT, SP_TRANSLATE_X, SP_TRANSLATE_Y, SP_TR_SCALE_X, SP_TR_SCALE_Y, SP_TR_ROTATION,
+                 SP_TR_PIVOT_X, SP_TR_PIVOT_Y, SP_TR_SKEW_X, SP_TR_SKEW_Y,
+                 SP_CLIP_CORNER, SP_OPA_LAYERED, SP_COLOR_FILTER_OPA, SP_BLEND_MODE, SP_BASE_DIR, SP_ANIM_DURATION, SP_TRANSITION,
+                 SP_COUNT };
+enum { SP_FIRST_LV = SP_PAD_TOP };    // 여기부터는 LVGL 스타일 속성 하나에 그대로 대응한다
+// SK_SCALE: 256이 100%, SK_DEG10: 0.1°, SK_IMAGE: 그림 이름(StyleSet::Item::s), SK_ENUM: opts 가운데 하나
+enum StyleKind { SK_NUM, SK_COLOR, SK_PCT, SK_FONT, SK_FACE, SK_ALIGN, SK_DECOR, SK_GRAD, SK_BOOL, SK_ENUM, SK_IMAGE, SK_SCALE, SK_DEG10, SK_MS };
+struct EnumOpt { int v; const char* ko; const char* c; };
+struct StylePropInfo { const char* key; const char* ko; bool color; int minv, maxv; int kind = SK_NUM; const EnumOpt* opts = nullptr; int optCount = 0; };
+int stateFromKey(const std::string& key);   // 없으면 -1
+int propFromKey(const std::string& key);    // 없으면 -1
+const char* enumC(int p, int v);            // SK_ENUM 값의 C 이름
+const char* enumKo(int p, int v);
+bool partShown(int part, WType t);           // 이 형식에 있는 파트인가
+bool stylePartShown(int p, WType t, int part);   // 그 파트에서 속성 칸을 보여 주는가
 const StylePropInfo& stylePropInfo(int p);
 bool radiusOnIndicator(WType t);      // 모서리를 값 부분에도 함께 주는 형식
 bool styleApplies(int p, WType t);   // 이 형식에 뜻이 있는 속성인가
@@ -75,6 +101,35 @@ const char* eventKey(int e);
 const char* eventKo(int e);
 
 struct StyleVal { bool set = false; int v = 0; };
+// 스타일 값 모음: 파트 × 상태 × 속성 가운데 정한 것만 담는다(히스토리가 도면을 통째로 들고 있어서 가볍게)
+enum StylePart { PT_MAIN, PT_INDICATOR, PT_KNOB, PT_SELECTED, PT_ITEMS, PT_SCROLLBAR, PT_CURSOR, PT_COUNT };
+const char* partName(int part);       // MAIN INDICATOR …
+const char* partLv(int part);         // LV_PART_MAIN …
+struct StyleSet {
+    struct Item { uint32_t key; int v; std::string s; };   // s: 그림 이름(배경 그림 등)
+    std::vector<Item> items;          // key 순
+    static uint32_t key(int st, int p, int part) { return (uint32_t)part << 16 | (uint32_t)st << 8 | (uint32_t)p; }
+    static int partOf(uint32_t k) { return (int)(k >> 16); }
+    static int stateOf(uint32_t k) { return (int)((k >> 8) & 255); }
+    static int propOf(uint32_t k) { return (int)(k & 255); }
+    const Item* find(uint32_t k) const;
+    const Item* find(int st, int p, int part = PT_MAIN) const { return find(key(st, p, part)); }
+    bool has(int st, int p, int part = PT_MAIN) const { return find(st, p, part) != nullptr; }
+    StyleVal get(int st, int p, int part = PT_MAIN) const { const Item* i = find(st, p, part); return i ? StyleVal{true, i->v} : StyleVal{}; }
+    int value(int st, int p, int def, int part = PT_MAIN) const { const Item* i = find(st, p, part); return i ? i->v : def; }
+    std::string str(int st, int p, int part = PT_MAIN) const { const Item* i = find(st, p, part); return i ? i->s : std::string(); }
+    void set(int st, int p, int v, int part = PT_MAIN) { setKey(key(st, p, part), v); }
+    void setStr(int st, int p, const std::string& s, int part = PT_MAIN);
+    void setKey(uint32_t k, int v, const std::string& s = std::string());
+    void put(int st, int p, StyleVal v, int part = PT_MAIN) { if (v.set) set(st, p, v.v, part); else unset(st, p, part); }
+    void unset(int st, int p, int part = PT_MAIN) { unsetKey(key(st, p, part)); }
+    void unsetKey(uint32_t k);
+    bool empty() const { return items.empty(); }
+    bool any(int part, int st) const;   // 그 파트·상태에 정한 것이 있는가
+    bool operator==(const StyleSet& o) const;
+};
+bool sameItem(const StyleSet::Item* a, const StyleSet::Item* b);   // 둘 다 없거나 값이 같다
+std::vector<uint32_t> styleKeys(const StyleSet& a, const StyleSet& b);   // 두 모음에 있는 키(겹침 없이, 순서대로)
 // 시트를 옮길 때의 전환 효과 (LV_SCREEN_LOAD_ANIM_*)
 enum TransKind { TR_NONE, TR_FADE, TR_MOVE_LEFT, TR_MOVE_RIGHT, TR_MOVE_TOP, TR_MOVE_BOTTOM,
                  TR_OVER_LEFT, TR_OVER_RIGHT, TR_OVER_TOP, TR_OVER_BOTTOM, TR_COUNT };
@@ -83,11 +138,15 @@ const char* transKey(int t);
 const char* transLv(int t);
 // 코드 없이 하는 동작: 같은 시트의 위젯이나 변수를 바꾼다
 enum ActKind { ACT_NONE, ACT_SHOW, ACT_HIDE, ACT_TOGGLE_SHOW, ACT_CHECK, ACT_UNCHECK, ACT_TOGGLE_CHECK, ACT_SET_VALUE, ACT_ADD_VALUE,
-               ACT_VAR_SET, ACT_VAR_ADD, ACT_VAR_TOGGLE, ACT_COUNT };
+               ACT_VAR_SET, ACT_VAR_ADD, ACT_VAR_TOGGLE,
+               ACT_STYLE_ADD, ACT_STYLE_REMOVE,   // 대상 위젯에 공유 스타일(var에 이름) 붙이기·떼기
+               ACT_THEME,                         // 색 테마 바꾸기(val: 테마 번호)
+               ACT_COUNT };
 const char* actKo(int a);
 const char* actKey(int a);
 bool actOnVar(int a);        // 대상이 변수인가(아니면 위젯)
 bool actUsesVal(int a);      // 값 칸이 있는가
+bool actUsesStyle(int a);    // 공유 스타일을 고르는가(var에 이름)
 struct EventBind {
     int code = EV_CLICKED;
     std::string cb, go;               // go: 옮겨 갈 시트 이름(비면 없음)
@@ -219,7 +278,7 @@ struct Widget {
                                       // value: 탭 뷰는 처음 보이는 탭
     int color = 0x2196F3;             // LED 색
     Extra x2;
-    StyleVal style[ST_COUNT][SP_COUNT];
+    StyleSet style;
     std::vector<EventBind> events;
     std::vector<Motion> motions;
     std::string bind;                 // 값을 묶은 변수 이름(비면 없음)
@@ -245,9 +304,9 @@ struct FontAsset;                     // fontface.h
 // 변수: 내보낸 코드에서는 lv_subject_t. 위젯에 묶으면 값이 함께 바뀐다
 struct Var { std::string name; int init = 0, minv = 0, maxv = 100; };
 // 공유 스타일: 여러 위젯이 같은 모양을 쓴다. 위젯에는 값이 복사되어 있고, 스타일을 고치면 같은 값이던 곳만 따라 바뀐다
-struct SharedStyle { std::string name; StyleVal v[ST_COUNT][SP_COUNT]; };
+struct SharedStyle { std::string name; StyleSet v; std::string parent; };   // parent: 물려받는 공유 스타일(비면 없음). v에는 이 스타일이 정한 것만
 // 팔레트: 이름 붙인 색. 내보낸 코드에서는 UI_COLOR_이름
-struct NamedColor { std::string name; int rgb = 0; };
+struct NamedColor { std::string name; int rgb = 0; std::vector<int> alt; };   // alt: 색 테마 1, 2 …의 값(없으면 rgb)
 
 // 도면에 담은 그림. 원본 파일을 그대로 품는다
 struct ImageAsset {
@@ -289,6 +348,7 @@ struct Document {
     std::vector<SharedStyle> styles;
     std::vector<NamedColor> colors;
     std::vector<std::string> langs;   // 언어(첫째가 위젯 글자의 언어). 둘 이상이면 번역
+    std::vector<std::string> themes;  // 색 테마 이름(첫째가 기본). 둘 이상이면 실행 중에 바꿀 수 있다
     std::vector<Screen> comps;        // 컴포넌트 정의: 이름과 위젯 묶음(번호는 1부터, 맨 위가 1)
     std::vector<int> guidesV, guidesH;   // 자에서 끌어낸 안내선(장치 px): 세로선의 x, 가로선의 y
 };
@@ -325,6 +385,11 @@ void revertToStyle(const Document& d, Widget& w);                // 위젯을 �
 int  pushStyle(Document& d, const Widget& w);                    // 위젯 모양을 스타일로, 같은 스타일 위젯에 퍼뜨린다(바뀐 위젯 수)
 int  styleUsers(const Document& d, const std::string& name);
 void renameStyleRefs(Document& d, const std::string& from, const std::string& to);
+StyleSet effectiveStyle(const Document& d, const std::string& name);   // 물려받은 것까지 합친 공유 스타일 값
+bool styleDescends(const Document& d, const std::string& name, const std::string& ancestor);   // name이 ancestor이거나 그것을 물려받는가
+bool setStyleParent(Document& d, const std::string& name, const std::string& parent);   // 부모 바꾸기(돌고 돌면 거절), 쓰는 위젯이 따라온다
+std::map<std::string, StyleSet> allEffective(const Document& d);
+int  followStyles(Document& d, const std::map<std::string, StyleSet>& before, int skipId);   // 공유 스타일을 고친 뒤 위젯이 따라오게
 const NamedColor* paletteOf(const Document& d, int rgb);        // 이 색에 붙인 이름
 std::vector<int*> colorSlots(Document& d, int rgb);              // 이 색을 쓰는 모든 자리(팔레트 색을 바꾸면 함께)
 void renameVarRefs(Document& d, const std::string& from, const std::string& to);
@@ -348,6 +413,8 @@ const Widget* flexParentOf(const Screen& s, const Widget& w);   // 배치가 자
 std::string* trSource(Widget& w);                   // 번역할 글자(라벨·버튼·체크박스 글자, 드롭다운·롤러 옵션, 텍스트 영역 플레이스홀더). 없으면 nullptr
 const std::string* trSource(const Widget& w);
 Document translatedDoc(const Document& d, int lang); // 그 언어로 글자를 바꾼 사본(미리보기·시뮬레이터용)
+Document themedDoc(const Document& d, int theme);    // 그 색 테마로 팔레트 색을 바꾼 사본
+int themeColor(const NamedColor& c, int theme);      // 그 테마에서의 값
 void removeLang(Document& d, int lang);
 // 컴포넌트 (comp.cpp)
 Screen* findComp(Document& d, const std::string& name);
@@ -397,10 +464,12 @@ const char* const* koDayNames();                                         // 일 
 std::vector<std::string> imageNames(const Widget& w);
 Widget imageProxy(const Widget& w, const std::string& name);
 bool usesImage(const Widget& w, const std::string& name);
+Widget bgImageProxy(const std::string& name);       // 배경 이미지(스타일)를 원래 크기의 이미지처럼
+std::vector<std::string> styleImages(const StyleSet& s);   // 스타일이 쓰는 그림 이름
 void renameImageRefs(Widget& w, const std::string& from, const std::string& to);
 std::string lineAt(const std::string& t, int k);               // k번째 줄(앞뒤 빈칸 뺌, 없으면 빈 글자)
 void setLineAt(std::string& t, int k, const std::string& v);   // k번째 줄을 바꾼다(모자라면 빈 줄을 채운다)
-void resolveFont(const Screen& s, const Widget& w, int state, int& size, int& face);   // 실제로 쓰일 글꼴(지정이 없으면 물려받은 것)
+void resolveFont(const Screen& s, const Widget& w, int state, int& size, int& face, int part = PT_MAIN);   // 실제로 쓰일 글꼴(지정이 없으면 물려받은 것)
 const char* alignLv(int a);
 const char* alignKo(int a);
 std::vector<const std::string*> renderedTexts(const Widget& w);   // 장치 화면에 실제로 그려지는 글자들

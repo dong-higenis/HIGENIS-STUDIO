@@ -35,6 +35,11 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
             if (!w.sb[k].var.empty() && !findVar(d, w.sb[k].var)) out.push_back({w.id, true, std::string(sbLv(k)) + " 조건: 없는 변수 " + w.sb[k].var});
         for (auto& e : w.events) {
             if (e.act == ACT_NONE) continue;
+            if (e.act == ACT_THEME) {
+                if (d.themes.size() < 2 || e.val < 0 || e.val >= (int)d.themes.size()) out.push_back({w.id, true, std::string("이벤트 동작 ") + actKo(e.act) + ": 없는 테마"});
+                continue;
+            }
+            if (actUsesStyle(e.act) && !findStyle(d, e.var)) out.push_back({w.id, true, std::string("이벤트 동작 ") + actKo(e.act) + ": 없는 공유 스타일 " + e.var});
             if (actOnVar(e.act) ? !findVar(d, e.var) : !findWidget(s, e.target))
                 out.push_back({w.id, true, std::string("이벤트 동작 ") + actKo(e.act) + ": 대상이 없음"});
         }
@@ -56,7 +61,7 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
         // 원형 화면: 네 귀가 원 밖이면 보이지 않는다
         if (d.round && d.resW == d.resH && r && !w.hidden && w.type != WType::Arc && w.type != WType::Spinner && w.type != WType::Led &&
             w.type != WType::Modal && !isPage(w.type)) {
-            const bool disc = w.type == WType::Container && w.style[ST_DEFAULT][SP_RADIUS].set && w.style[ST_DEFAULT][SP_RADIUS].v * 2 >= std::min(rw(*r), rh(*r));
+            const bool disc = w.type == WType::Container && w.style.has(ST_DEFAULT, SP_RADIUS) && w.style.value(ST_DEFAULT, SP_RADIUS, 0) * 2 >= std::min(rw(*r), rh(*r));
             const double c = d.resW * 0.5;
             const double dx = std::max(std::abs(r->x1 - c), std::abs(r->x2 + 1 - c)), dy = std::max(std::abs(r->y1 - c), std::abs(r->y2 + 1 - c));
             if (!disc && dx * dx + dy * dy > (c + 1) * (c + 1)) out.push_back({w.id, false, "원형 화면 밖으로 모서리가 잘림"});
@@ -114,8 +119,8 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
             if (!e.go.empty() && screenByName(d, e.go) < 0)
                 out.push_back({w.id, true, std::string("이벤트 ") + eventKo(e.code) + ": 없는 시트 " + e.go});
         }
-        if (w.style[ST_DEFAULT][SP_BG_COLOR].set && w.style[ST_DEFAULT][SP_BG_OPA].set &&
-            w.style[ST_DEFAULT][SP_BG_OPA].v == 0)
+        if (w.style.has(ST_DEFAULT, SP_BG_COLOR) && w.style.has(ST_DEFAULT, SP_BG_OPA) &&
+            w.style.value(ST_DEFAULT, SP_BG_OPA, 0) == 0)
             out.push_back({w.id, false, "배경색을 지정했지만 불투명도가 0"});
     }
     // 형제끼리 겹침 (컨테이너처럼 다른 것을 담는 것은 제외)

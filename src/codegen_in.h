@@ -19,6 +19,13 @@ std::string varIdent(const std::string& name);                      // 변수의
 // 이동 함수 이름: 전환 효과가 없으면 go_to_시트, 있으면 go_to_시트_효과_ms
 std::string goFn(const std::string& target, int anim, int ms);
 
+// 스타일 값 하나 → (속성 이름, C 값) 목록. lv_obj_set_style_이름 · lv_style_set_이름에 함께 쓴다. 글꼴은 위젯마다 따로.
+// images: 선언할 그림 이름을 더한다
+std::vector<std::pair<std::string, std::string>> styleCalls(const Document& d, int p, const StyleSet::Item& it, std::vector<std::string>& images);
+bool styleNeedsWg(const StyleSet& s);
+inline bool themesOn(const Document& d) { return d.themes.size() > 1 && !d.colors.empty(); }   // 색 테마를 실행 중에 바꾼다       // higenis_widgets가 필요한 값(트랜지션)이 있는가
+std::string styleSel(int part, int st);     // 0, LV_STATE_PRESSED, (lv_style_selector_t)LV_PART_KNOB | …
+
 using TextTable = std::vector<std::pair<std::string, std::vector<std::string>>>;   // 번역 표: 글자 번호 → 언어별 글자
 
 // 도면 하나를 내보내는 동안 시트들이 함께 보고 채우는 것

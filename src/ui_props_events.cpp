@@ -201,7 +201,7 @@ static bool eventRow(Widget& w, int k, float W) {
         pushFont(F.ui, 15);
         if (comboField("##act", actKo(e.act), lw)) {
             for (int a = 0; a < ACT_COUNT; a++) {
-                if (a == ACT_SHOW || a == ACT_VAR_SET) ImGui::Separator();
+                if (a == ACT_SHOW || a == ACT_VAR_SET || a == ACT_STYLE_ADD) ImGui::Separator();
                 if (ImGui::Selectable(actKo(a), a == e.act) && a != e.act) {
                     e.act = a;
                     if (actOnVar(a) && !findVar(g.doc, e.var) && !g.doc.vars.empty()) e.var = g.doc.vars[0].name;
@@ -210,15 +210,28 @@ static bool eventRow(Widget& w, int k, float W) {
                         for (auto& o : s.widgets) if (actFits(a, s, o.id)) { e.target = o.id; break; }
                     }
                     if (a == ACT_ADD_VALUE || a == ACT_VAR_ADD) e.val = e.val ? e.val : 1;
+                    if (actUsesStyle(a) && !findStyle(g.doc, e.var)) e.var = g.doc.styles.empty() ? "" : g.doc.styles[0].name;
+                    if (a == ACT_THEME) e.val = g.doc.themes.size() > 1 ? 1 : 0;
                     commit(w.name + " 동작 " + actKo(a));
                 }
             }
             endComboField();
         }
         ImGui::PopFont();
-        if (e.act != ACT_NONE) {
+        if (e.act == ACT_THEME) {   // 대상 위젯 없이 테마만 고른다
             ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(62), 0));
-            const bool uv = actUsesVal(e.act);
+            pushFont(F.ui, 15);
+            const std::string pv = e.val >= 0 && e.val < (int)g.doc.themes.size() ? g.doc.themes[e.val] : std::string("테마 고르기");
+            if (comboField("##theme", pv.c_str(), lw)) {
+                for (int t = 0; t < (int)g.doc.themes.size(); t++)
+                    if (ImGui::Selectable(g.doc.themes[t].c_str(), t == e.val)) { e.val = t; commit(w.name + " 동작 테마 " + g.doc.themes[t]); }
+                if (g.doc.themes.size() < 2) ImGui::TextDisabled("색 테마가 없습니다 (시트 속성 05 색에서 만듭니다)");
+                endComboField();
+            }
+            ImGui::PopFont();
+        } else if (e.act != ACT_NONE) {
+            ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(62), 0));
+            const bool uv = actUsesVal(e.act) || actUsesStyle(e.act);
             const float tw = uv ? floorf(lw * 0.58f) : lw;
             const Widget* tg = actOnVar(e.act) ? nullptr : findWidget(s, e.target);
             const std::string pv = actOnVar(e.act) ? (findVar(g.doc, e.var) ? e.var : std::string("변수 고르기")) : (tg ? tg->name : std::string("위젯 고르기"));
@@ -240,7 +253,17 @@ static bool eventRow(Widget& w, int k, float W) {
                 endComboField();
             }
             ImGui::PopFont();
-            if (uv) {
+            if (actUsesStyle(e.act)) {   // 붙이거나 뗄 공유 스타일
+                ImGui::SameLine(0, px(8));
+                pushFont(F.ui, 15);
+                if (comboField("##astyle", e.var.empty() ? "스타일" : e.var.c_str(), lw - tw - px(8))) {
+                    for (const SharedStyle& ss : g.doc.styles)
+                        if (ImGui::Selectable(ss.name.c_str(), ss.name == e.var)) { e.var = ss.name; commit(w.name + " 동작 스타일 " + ss.name); }
+                    if (g.doc.styles.empty()) ImGui::TextDisabled("공유 스타일이 없습니다");
+                    endComboField();
+                }
+                ImGui::PopFont();
+            } else if (uv) {
                 ImGui::SameLine(0, px(8));
                 const bool add = e.act == ACT_ADD_VALUE || e.act == ACT_VAR_ADD;
                 handleField(scrubInt("##aval", add ? "+" : "=", &e.val, -100000, 100000, lw - tw - px(8)), w.name + " 동작 값");

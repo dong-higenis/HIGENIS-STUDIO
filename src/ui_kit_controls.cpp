@@ -88,7 +88,7 @@ void fieldLabel(const char* label, bool mark) {
     float h = px(26);
     if (mark) dl->AddRectFilled(ImVec2(p.x - px(8), p.y + px(8)), ImVec2(p.x - px(6), p.y + h - px(8)), col::red);
     textAt(dl, F.ui, 15, ImVec2(p.x, p.y + px(4)), mark ? col::ink : col::ink2, label);
-    ImGui::Dummy(ImVec2(px(96), h));
+    ImGui::Dummy(ImVec2(std::max(px(96), textW(F.ui, 15, label) + px(10)), h));   // 긴 이름은 칸을 밀어낸다(겹치지 않게)
     ImGui::SameLine(0, 0);
 }
 

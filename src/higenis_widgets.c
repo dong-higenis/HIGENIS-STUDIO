@@ -339,3 +339,20 @@ void higenis_calendar_korean(lv_obj_t * cal)
     static const char * names[7] = {"일", "월", "화", "수", "목", "금", "토"};
     lv_calendar_set_day_names(cal, names);
 }
+
+/* ───────────── 트랜지션 ───────────── */
+const lv_style_transition_dsc_t * higenis_transition_dsc(uint32_t ms)
+{
+    static const lv_style_prop_t props[] = {LV_STYLE_BG_COLOR, LV_STYLE_BG_OPA, LV_STYLE_BORDER_COLOR, LV_STYLE_BORDER_WIDTH, LV_STYLE_TEXT_COLOR,
+                                            LV_STYLE_OUTLINE_WIDTH, LV_STYLE_OUTLINE_OPA, LV_STYLE_SHADOW_WIDTH, LV_STYLE_SHADOW_OPA,
+                                            LV_STYLE_OPA, LV_STYLE_IMAGE_RECOLOR_OPA, LV_STYLE_TRANSFORM_WIDTH, LV_STYLE_TRANSFORM_HEIGHT,
+                                            LV_STYLE_TRANSLATE_X, LV_STYLE_TRANSLATE_Y, LV_STYLE_TRANSFORM_SCALE_X, LV_STYLE_TRANSFORM_SCALE_Y,
+                                            LV_STYLE_TRANSFORM_ROTATION, LV_STYLE_PROP_INV};
+    static struct { uint32_t ms; lv_style_transition_dsc_t dsc; } cache[8];
+    static int n = 0;
+    for (int i = 0; i < n; i++) if (cache[i].ms == ms) return &cache[i].dsc;
+    const int k = n < 8 ? n++ : 7;   /* 시간이 여덟 가지를 넘으면 마지막 칸을 다시 쓴다 */
+    cache[k].ms = ms;
+    lv_style_transition_dsc_init(&cache[k].dsc, props, lv_anim_path_ease_out, ms, 0, NULL);
+    return &cache[k].dsc;
+}

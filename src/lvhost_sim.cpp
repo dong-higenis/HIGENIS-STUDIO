@@ -87,6 +87,8 @@ std::string pressedText(lv_obj_t* t) {
 
 void simLoad(int si, int anim = TR_NONE, int ms = 0);
 std::map<int, lv_obj_t*> g_simObjs;   // 시운전 중인 시트의 위젯
+Document g_simRaw;                    // 색 테마를 적용하기 전
+int g_simThemeNext = -1;              // 이벤트가 끝나면 바꿀 색 테마
 
 // 코드 없이 하는 동작(내보낸 코드와 같은 일을 한다). 한 줄 설명을 돌려준다
 std::string runAction(const EventBind& b) {
@@ -104,6 +106,8 @@ std::string runAction(const EventBind& b) {
             if (b.act == ACT_VAR_TOGGLE) lv_subject_set_int(s, !v);
             note = b.var + " = " + std::to_string(lv_subject_get_int(s));
         }
+    } else if (b.act == ACT_THEME) {   // 화면을 다시 만들어야 하므로 이벤트가 끝난 뒤에
+        if (b.val >= 0 && b.val < (int)g_simRaw.themes.size()) { g_simThemeNext = b.val; note = actKo(b.act) + std::string(" ") + g_simRaw.themes[b.val]; }
     } else {
         auto it = g_simObjs.find(b.target);
         const Widget* tw = findWidget(g_simDoc.screens[g_simScr], b.target);
@@ -117,6 +121,8 @@ std::string runAction(const EventBind& b) {
                 if (tw->type == WType::Modal) lv_obj_move_foreground(t);
                 break;
             case ACT_HIDE: lv_obj_add_flag(t, LV_OBJ_FLAG_HIDDEN); break;
+            case ACT_STYLE_ADD: addHostStyle(t, b.var); note += " " + b.var; break;
+            case ACT_STYLE_REMOVE: removeHostStyle(t, b.var); note += " " + b.var; break;
             case ACT_TOGGLE_SHOW: lv_obj_set_flag(t, LV_OBJ_FLAG_HIDDEN, !lv_obj_has_flag(t, LV_OBJ_FLAG_HIDDEN)); break;
             case ACT_CHECK: lv_obj_add_state(t, LV_STATE_CHECKED); changed = true; break;
             case ACT_UNCHECK: lv_obj_remove_state(t, LV_STATE_CHECKED); changed = true; break;
@@ -201,7 +207,13 @@ void simEventCb(lv_event_t* e) {
         }
     const bool click = w->type == WType::Button || w->type == WType::ImageButton || ((w->type == WType::List || w->type == WType::Msgbox) && inner);
     if (!bound && ((code == EV_CLICKED && click) || code == EV_VALUE_CHANGED)) push("", "");
-    if (!go.empty()) {
+    bool reloaded = false;
+    if (g_simThemeNext >= 0) {   // 색 테마: 내보낸 코드처럼 지금 화면을 그 색으로 다시 만든다(변수 값은 그대로)
+        g_simDoc = themedDoc(g_simRaw, g_simThemeNext);
+        g_simThemeNext = -1;
+        if (go.empty()) { simLoad(g_simScr); reloaded = true; }
+    }
+    if (!go.empty() && !reloaded) {
         const int t = screenByName(g_simDoc, go);
         if (t >= 0 && t != g_simScr) simLoad(t, goAnim, goMs);
     }
@@ -247,8 +259,9 @@ void simLoad(int si, int anim, int ms) {
 }
 }  // namespace
 
-void simStart(const Document& d, int si) {
-    g_simDoc = d;
+void simStart(const Document& d, int si, int theme) {
+    g_simRaw = d;
+    g_simDoc = themedDoc(d, theme);
     g_simLog.clear();
     prepare(g_simDoc);
     g_simPlan = fontgen::plan(g_simDoc);
@@ -317,6 +330,10 @@ int objValue(int id) {
 bool objHidden(int id) {
     lv_obj_t* o = liveObj(id);
     return o && lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+int objStyle(int id, int prop, int part) {
+    lv_obj_t* o = liveObj(id);
+    return o ? readStyle(o, prop, part) : -1;
 }
 int objFlags(int id) {
     lv_obj_t* o = liveObj(id);

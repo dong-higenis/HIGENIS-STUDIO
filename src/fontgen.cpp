@@ -172,9 +172,9 @@ int countExtra(const std::string& s) {
 static void effectiveSizes(const Screen& s, const Widget& w, std::set<int>& out, bool& base) {
     const Widget* p = &w;
     while (p) {
-        for (int st = 0; st < ST_COUNT; st++)
-            if (p->style[st][SP_TEXT_FONT].set) out.insert(p->style[st][SP_TEXT_FONT].v);
-        if (p->style[ST_DEFAULT][SP_TEXT_FONT].set) return;
+        for (const auto& i : p->style.items)   // 모든 상태와 파트
+            if (StyleSet::propOf(i.key) == SP_TEXT_FONT) out.insert(i.v);
+        if (p->style.has(ST_DEFAULT, SP_TEXT_FONT)) return;
         p = p->parent ? findWidget(s, p->parent) : nullptr;
     }
     base = true;
@@ -184,8 +184,8 @@ static void effectiveSizes(const Screen& s, const Widget& w, std::set<int>& out,
 static void effectiveFaces(const Screen& s, const Widget& w, std::set<int>& out) {
     const Widget* p = &w;
     while (p) {
-        for (int st = 0; st < ST_COUNT; st++) if (p->style[st][SP_FACE].set) out.insert(p->style[st][SP_FACE].v);
-        if (p->style[ST_DEFAULT][SP_FACE].set) return;
+        for (const auto& i : p->style.items) if (StyleSet::propOf(i.key) == SP_FACE) out.insert(i.v);
+        if (p->style.has(ST_DEFAULT, SP_FACE)) return;
         p = p->parent ? findWidget(s, p->parent) : nullptr;
     }
     out.insert(0);

@@ -237,11 +237,15 @@ void thumbnail(const Document& d, int maxW, int maxH, std::vector<uint32_t>& out
     }
 }
 
-int styleValue(int id, int prop) {
+int styleValue(int id, int prop) { return styleValuePart(id, prop, PT_MAIN); }
+
+int styleValuePart(int id, int prop, int part) {
     auto it = g_objs.find(id);
-    if (it == g_objs.end()) return 0;
-    lv_obj_t* o = it->second;
-    const lv_part_t m = LV_PART_MAIN;
+    return it == g_objs.end() ? 0 : readStyle(it->second, prop, part);
+}
+
+int readStyle(lv_obj_t* o, int prop, int part) {
+    const lv_part_t m = lvPart(part);
     switch (prop) {
     case SP_BG_COLOR: return (int)(lv_color_to_u32(lv_obj_get_style_bg_color(o, m)) & 0xFFFFFF);
     case SP_BG_OPA: return lv_obj_get_style_bg_opa(o, m);
@@ -263,6 +267,14 @@ int styleValue(int id, int prop) {
     case SP_IMG_TINT_OPA: return lv_obj_get_style_image_recolor_opa(o, m);
     case SP_GRAD_COLOR: return (int)(lv_color_to_u32(lv_obj_get_style_bg_grad_color(o, m)) & 0xFFFFFF);
     case SP_GRAD_DIR: { const lv_grad_dir_t d = lv_obj_get_style_bg_grad_dir(o, m); return d == LV_GRAD_DIR_VER ? 1 : d == LV_GRAD_DIR_HOR ? 2 : 0; }
+    case SP_TALIGN: { const lv_text_align_t a = lv_obj_get_style_text_align(o, m); return a == LV_TEXT_ALIGN_LEFT ? 1 : a == LV_TEXT_ALIGN_CENTER ? 2 : a == LV_TEXT_ALIGN_RIGHT ? 3 : 0; }
+    case SP_DECOR: { const int d = lv_obj_get_style_text_decor(o, m); return (d & LV_TEXT_DECOR_UNDERLINE ? 1 : 0) | (d & LV_TEXT_DECOR_STRIKETHROUGH ? 2 : 0); }
+    case SP_BG_IMAGE_SRC: case SP_TRANSITION: case SP_FACE: return 0;
+    case SP_COLOR_FILTER_OPA: return lv_obj_get_style_color_filter_opa(o, m);
+    }
+    if (prop >= SP_FIRST_LV && prop < SP_COUNT) {   // 나머지는 LVGL 속성 하나 그대로
+        const lv_style_value_t v = lv_obj_get_style_prop(o, m, lvStyleProp(prop));
+        return stylePropInfo(prop).kind == SK_COLOR ? (int)(lv_color_to_u32(v.color) & 0xFFFFFF) : (int)v.num;
     }
     return 0;
 }

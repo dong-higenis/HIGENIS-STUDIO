@@ -138,9 +138,8 @@ static int colorBoard(int* rgb) {
         if (sc.bgSet) addUsed(sc.bg);
         for (auto& w : sc.widgets) {
             if (w.type == WType::Led) addUsed(w.color);
-            for (int st = 0; st < ST_COUNT; st++)
-                for (int pr = 0; pr < SP_COUNT; pr++)
-                    if (stylePropInfo(pr).color && w.style[st][pr].set) addUsed(w.style[st][pr].v);
+            for (const auto& i : w.style.items)
+                if (stylePropInfo(StyleSet::propOf(i.key)).color) addUsed(i.v);
         }
     }
     {

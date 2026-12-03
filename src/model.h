@@ -119,6 +119,23 @@ struct Extra {
     int calHeader = 1;                // 달력 머리: 0 없음, 1 화살표, 2 드롭다운
     int digits = 4, decimals = 0;     // 스핀박스: 자리 수, 그 가운데 소수 자리
     int btnClose = 1;                 // 메시지 상자: 아래 버튼을 누르면 숨기기
+    int arcMode = 0;                  // 아크: 0 보통, 1 가운데에서 양쪽, 2 거꾸로
+    int arcBgStart = 135, arcBgEnd = 45, arcRot = 0;   // 아크: 바탕 호의 시작·끝 각도, 전체 회전
+    int barMode = 0, startValue = 0;  // 막대·슬라이더: 0 보통, 1 가운데에서 양쪽, 2 범위(startValue~value)
+    int pwd = 0, maxLen = 0;          // 입력창: 비밀번호처럼 가리기, 최대 글자 수(0 제한 없음). 받을 글자는 text3
+    int ddDir = 0;                    // 드롭다운: 펼치는 쪽 0 아래, 1 위, 2 왼쪽, 3 오른쪽
+    int rollInf = 0;                  // 롤러: 끝없이 돌기
+    int imgRot = 0, imgScale = 100;   // 이미지: 실행 중 회전(도), 확대(%)
+    int pivotX = 50, pivotY = 50;     // 이미지: 회전·확대 중심(위젯 안 %)
+    int sclMode = 0;                  // 게이지: 0 둥근 안쪽, 1 둥근 바깥, 2 가로(숫자 아래), 3 가로(숫자 위), 4 세로(숫자 왼쪽), 5 세로(숫자 오른쪽)
+    int ticks = 21, major = 5;        // 게이지: 눈금 수, 굵은 눈금 간격
+    int sclAngle = 270, sclRot = 135; // 게이지: 둥근 눈금의 각도 범위와 시작 각도
+    int sclLabels = 1;                // 게이지: 숫자 보이기. 글자는 text2(한 줄에 하나), 색 구간은 text3("최소 최대 RRGGBB")
+    int divH = 3, divV = 5;           // 차트: 가로·세로 구분선 수
+    int recolor = 0;                  // 라벨: 글자 안의 #RRGGBB 글자# 색 바꾸기
+    int spanOverflow = 0, spanLines = 0, spanIndent = 0;   // 스팬: 넘치면 0 자르기·1 점줄임, 최대 줄 수(0 제한 없음), 첫 줄 들여쓰기
+    int tileCols = 0;                 // 타일 뷰: 한 줄에 놓을 타일 수(0이면 한 줄로 길게)
+    int step = 1;                     // 스핀박스: 한 번에 바뀌는 크기(1, 10, 100 …)
     ImageFx img;
 };
 struct ExtraField { const char* key; int& (*get)(Extra&); int minv, maxv; };
@@ -315,6 +332,19 @@ int  screenByName(const Document& d, const std::string& name);
 void moveZ(Screen& s, int id, int dir);                    // -2 맨 뒤, -1 뒤로, +1 앞으로, +2 맨 앞
 bool moveSiblingTo(Screen& s, int id, int pos);            // 형제 사이에서 pos번째로 옮긴다(하위 트리째). 바뀌면 true
 std::vector<int> chartPoints(const std::string& text);      // 차트 값 "20, 45 30" → 20 45 30 (최대 100개)
+inline bool labelScrolls(const Widget& w) { return w.x2.longMode == 2 || w.x2.longMode == 4; }   // 흐르기(한 방향·왕복)
+// 버튼 매트릭스 칸: "OK*2"(너비 2), "~OK"(누를 수 없음), "^OK"(켜고 끄기), "!OK"(켜진 채 시작), 빈칸은 숨은 자리
+struct BmCell { std::string text; int width = 1; bool disabled = false, checkable = false, checked = false, hidden = false; };
+BmCell bmCell(const std::string& raw);
+struct ScaleSection { int minv = 0, maxv = 0, color = 0; };
+std::vector<ScaleSection> scaleSections(const std::string& t);          // "70 100 E53935" 한 줄에 하나
+std::vector<int> hexColors(const std::string& t);                        // "E53935 43A047" → 색들
+const int* chartPalette();                                               // 시리즈 기본 색 8개
+std::vector<std::vector<int>> chartSeries(const Widget& w);              // 차트 text2의 줄마다 시리즈 하나
+int  chartColor(const Widget& w, int i);                                 // 시리즈 색: 첫째는 color, 다음은 text3, 없으면 기본 색
+std::vector<int> tableWidths(const Widget& w, int cols);                 // 표 열 너비: text3의 수(px), 없는 열은 남은 너비를 똑같이
+struct TilePos { int col = 0, row = 0, dir = 0; };                       // dir: LV_DIR_* 값(이웃 타일 쪽)
+TilePos tilePos(const Screen& s, const Widget& tileview, int tileId);
 // 새 위젯의 글자 풀기
 std::vector<std::string> splitLines(const std::string& t);              // 줄마다(맨 끝 빈 줄은 버림)
 std::vector<std::vector<std::string>> splitCells(const std::string& t); // 줄은 행, '|'는 칸(앞뒤 빈칸은 버림)
@@ -332,6 +362,8 @@ std::vector<std::string> imageNames(const Widget& w);
 Widget imageProxy(const Widget& w, const std::string& name);
 bool usesImage(const Widget& w, const std::string& name);
 void renameImageRefs(Widget& w, const std::string& from, const std::string& to);
+std::string lineAt(const std::string& t, int k);               // k번째 줄(앞뒤 빈칸 뺌, 없으면 빈 글자)
+void setLineAt(std::string& t, int k, const std::string& v);   // k번째 줄을 바꾼다(모자라면 빈 줄을 채운다)
 void resolveFont(const Screen& s, const Widget& w, int state, int& size, int& face);   // 실제로 쓰일 글꼴(지정이 없으면 물려받은 것)
 const char* alignLv(int a);
 const char* alignKo(int a);

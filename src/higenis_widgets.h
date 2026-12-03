@@ -33,6 +33,9 @@ void higenis_msgbox_setup(lv_obj_t * mbox, bool close_btn, bool btn_hides);
 lv_style_t * higenis_span_add(lv_obj_t * group, const char * text);
 void higenis_span_done(lv_obj_t * group);
 
+/* 게이지(lv_scale): min~max 구간의 눈금·숫자·바탕선을 rgb 색으로. 모양은 게이지가 지워질 때 함께 풀린다 */
+void higenis_scale_section(lv_obj_t * scale, int32_t min, int32_t max, uint32_t rgb);
+
 /* 달력: header 0 없음, 1 화살표, 2 드롭다운. 오늘과 처음 보일 달 */
 void higenis_calendar_setup(lv_obj_t * cal, int header, uint32_t year, uint32_t month, uint32_t day);
 void higenis_calendar_korean(lv_obj_t * cal);   /* 요일을 일 월 화 수 목 금 토로 */

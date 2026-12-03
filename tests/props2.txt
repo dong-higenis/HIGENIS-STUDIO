@@ -1,0 +1,93 @@
+# 위젯별 설정: 아크·막대·슬라이더 모드, 입력창 비밀번호, 드롭다운 방향, 롤러, 키보드, 게이지, 차트, 버튼 매트릭스 칸, 표, 스핀박스, 스팬, 타일 뷰, 라벨
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 6
+add arc arc_1 - 0 0 100 100
+add slider sl_1 - 110 10 150 10
+add bar bar_1 - 110 40 150 12
+add textarea ta_1 - 110 60 150 40
+add dropdown dd_1 - 270 0 100 40
+add roller rol_1 - 380 0 90 100
+add scale scl_1 - 0 110 200 60
+add chart cht_1 - 210 110 120 70
+add buttonmatrix bm_1 - 340 110 140 60
+add table tbl_1 - 0 180 200 80
+add spinbox sbx_1 - 210 190 120 40
+add span span_1 - 340 180 130 30
+add label lbl_1 - 340 220 130 20
+add tileview tlv_1 - 270 50 60 50
+wait 6
+expect widgets 17
+
+setx arc_1 arc_mode 1
+setx arc_1 arc_bg_start 180
+setx arc_1 arc_rot 90
+setx sl_1 bar_mode 2
+setx sl_1 start_value 20
+setx bar_1 bar_mode 1
+setx ta_1 pwd 1
+setx ta_1 max_len 8
+set ta_1 text3 0123456789
+setx dd_1 dd_dir 1
+set dd_1 value 2
+setx rol_1 roll_inf 1
+setx scl_1 scl_mode 2
+setx scl_1 ticks 11
+setx scl_1 major 2
+set scl_1 text3 70 100 E53935
+setx cht_1 div_h 5
+set bm_1 text2 1|OK*2|~X|^T|
+set tbl_1 text2 Head|<|C
+set tbl_1 text3 50 80
+setx sbx_1 step 10
+setx span_1 span_overflow 1
+setx span_1 span_lines 1
+setx lbl_1 long 4
+setx lbl_1 recolor 1
+setx tlv_1 tile_cols 2
+wait 8
+expect errors 0
+
+# 미리보기
+expect objvalue:dd_1 2
+expect objvalue:sl_1 40
+
+# 내보낸 코드
+expect gencode:LV_ARC_MODE_SYMMETRICAL 1
+expect gencode:lv_arc_set_bg_angles 1
+expect gencode:lv_arc_set_rotation 1
+expect gencode:LV_SLIDER_MODE_RANGE 1
+expect gencode:lv_slider_set_start_value 1
+expect gencode:LV_BAR_MODE_SYMMETRICAL 1
+expect gencode:lv_textarea_set_password_mode 1
+expect gencode:lv_textarea_set_max_length 1
+expect gencode:lv_textarea_set_accepted_chars 1
+expect gencode:lv_dropdown_set_dir 1
+expect gencode:lv_dropdown_set_selected 1
+expect gencode:LV_ROLLER_MODE_INFINITE 1
+expect gencode:LV_SCALE_MODE_HORIZONTAL_BOTTOM 1
+expect gencode:higenis_scale_section 1
+expect gencode:lv_chart_set_div_line_count 1
+expect gencode:lv_buttonmatrix_set_button_width 1
+expect gencode:LV_BUTTONMATRIX_CTRL_DISABLED 1
+expect gencode:LV_BUTTONMATRIX_CTRL_HIDDEN 1
+expect gencode:LV_TABLE_CELL_CTRL_MERGE_RIGHT 1
+expect gencode:lv_spinbox_set_step 1
+expect gencode:LV_SPAN_OVERFLOW_ELLIPSIS 1
+expect gencode:lv_spangroup_set_max_lines 1
+expect gencode:LV_LABEL_LONG_SCROLL) 1
+expect gencode:lv_label_set_recolor 1
+
+# 저장하고 다시 열어도 그대로
+save @tmp_props2.hg
+wait 4
+load @tmp_props2.hg
+wait 8
+expect widgets 17
+expect text3:ta_1 0123456789
+expect text3:scl_1 70 100 E53935
+expect errors 0
+expect gencode:LV_SCALE_MODE_HORIZONTAL_BOTTOM 1

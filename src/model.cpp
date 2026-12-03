@@ -172,6 +172,7 @@ static std::vector<const std::string*> renderedBase(const Widget& w) {
         if (days.empty()) for (int i = 0; i < 7; i++) days += koDayNames()[i];
         return {&days};
     }
+    case WType::Scale: return {&w.text2};   // 눈금 숫자 대신 쓸 글자
     case WType::Spinbox: { static const std::string digits = "-+.0123456789"; return {&digits}; }
     default: return {};   // 이미지의 글자는 C 이름이라 화면에 나오지 않는다
     }
@@ -566,6 +567,100 @@ std::vector<Ymd> parseDates(const std::string& t) {
     return o;
 }
 
+BmCell bmCell(const std::string& raw) {
+    BmCell c;
+    std::string t = trimmed(raw);
+    while (!t.empty() && (t[0] == '~' || t[0] == '^' || t[0] == '!')) {
+        if (t[0] == '~') c.disabled = true;
+        if (t[0] == '^') c.checkable = true;
+        if (t[0] == '!') c.checkable = c.checked = true;
+        t.erase(0, 1);
+    }
+    const size_t star = t.rfind('*');
+    if (star != std::string::npos && star + 1 < t.size() && t.find_first_not_of("0123456789", star + 1) == std::string::npos) {
+        c.width = std::clamp(atoi(t.c_str() + star + 1), 1, 15);
+        t.erase(star);
+    }
+    c.text = trimmed(t);
+    c.hidden = c.text.empty();
+    return c;
+}
+
+std::vector<ScaleSection> scaleSections(const std::string& t) {
+    std::vector<ScaleSection> o;
+    for (const std::string& l : splitLines(t)) {
+        ScaleSection s;
+        char c[16] = "";
+        if (sscanf(l.c_str(), "%d %d %15s", &s.minv, &s.maxv, c) < 2) continue;
+        s.color = c[0] ? (int)(strtoul(c[0] == '#' ? c + 1 : c, nullptr, 16) & 0xFFFFFF) : 0xE53935;
+        if (s.minv > s.maxv) std::swap(s.minv, s.maxv);
+        if (o.size() < 8) o.push_back(s);
+    }
+    return o;
+}
+
+std::vector<int> hexColors(const std::string& t) {
+    std::vector<int> o;
+    const char* p = t.c_str();
+    while (*p) {
+        while (*p && !isxdigit((unsigned char)*p)) p++;
+        if (!*p) break;
+        char* e = nullptr;
+        o.push_back((int)(strtoul(p, &e, 16) & 0xFFFFFF));
+        p = e;
+    }
+    return o;
+}
+
+const int* chartPalette() {
+    static const int c[8] = {0x2196F3, 0xE53935, 0x43A047, 0xFB8C00, 0x8E24AA, 0x00ACC1, 0x6D4C41, 0x546E7A};
+    return c;
+}
+
+std::vector<std::vector<int>> chartSeries(const Widget& w) {
+    std::vector<std::vector<int>> o;
+    for (const std::string& l : splitLines(w.text2)) {
+        std::vector<int> v = chartPoints(l);
+        if (!v.empty() && o.size() < 8) o.push_back(v);
+    }
+    return o;
+}
+
+int chartColor(const Widget& w, int i) {
+    if (i <= 0) return w.color;
+    const std::vector<int> c = hexColors(w.text3);
+    return i - 1 < (int)c.size() ? c[i - 1] : chartPalette()[i % 8];
+}
+
+std::vector<int> tableWidths(const Widget& w, int cols) {
+    cols = std::max(1, cols);
+    const std::vector<int> given = chartPoints(w.text3);
+    std::vector<int> o(cols, 0);
+    int used = 0, rest = 0;
+    for (int c = 0; c < cols; c++) {
+        if (c < (int)given.size() && given[c] > 0) { o[c] = given[c]; used += given[c]; }
+        else rest++;
+    }
+    for (int c = 0; c < cols; c++)
+        if (!o[c]) o[c] = std::max(20, (w.w - used) / std::max(1, rest));
+    return o;
+}
+
+TilePos tilePos(const Screen& s, const Widget& tv, int tileId) {
+    enum { L = 0x01, R = 0x02, T = 0x04, B = 0x08 };   // LV_DIR_LEFT·RIGHT·TOP·BOTTOM
+    const int n = (int)pagesOf(s, tv.id).size(), k = std::max(0, pageIndex(s, tileId));
+    TilePos p;
+    const int cols = tv.x2.tileCols > 0 ? tv.x2.tileCols : tv.checked ? 1 : std::max(1, n);   // 0: 한 줄(세로로면 한 열)
+    p.col = k % cols;
+    p.row = k / cols;
+    auto has = [&](int c, int r) { return c >= 0 && r >= 0 && c < cols && r * cols + c < n; };
+    if (has(p.col - 1, p.row)) p.dir |= L;
+    if (has(p.col + 1, p.row)) p.dir |= R;
+    if (has(p.col, p.row - 1)) p.dir |= T;
+    if (has(p.col, p.row + 1)) p.dir |= B;
+    return p;
+}
+
 const char* const* koDayNames() {
     static const char* const n[7] = {"일", "월", "화", "수", "목", "금", "토"};
     return n;
@@ -574,9 +669,12 @@ const char* const* koDayNames() {
 std::vector<std::string> imageNames(const Widget& w) {
     switch (w.type) {
     case WType::Image: return {w.text};
-    case WType::ImageButton: {
-        std::vector<std::string> o{w.text};
-        if (!w.text2.empty() && w.text2 != w.text) o.push_back(w.text2);
+    case WType::ImageButton: {   // 평소, 눌림, 그리고 text3 줄마다 켜짐·켜짐 눌림·비활성
+        std::vector<std::string> o;
+        auto add = [&](const std::string& n) { if (!n.empty() && std::find(o.begin(), o.end(), n) == o.end()) o.push_back(n); };
+        add(w.text);
+        add(w.text2);
+        for (const std::string& l : splitLines(w.text3)) add(trimmed(l));
         return o;
     }
     case WType::AnimImg: {
@@ -612,10 +710,26 @@ bool usesImage(const Widget& w, const std::string& name) {
 void renameImageRefs(Widget& w, const std::string& from, const std::string& to) {
     if ((w.type == WType::Image || w.type == WType::ImageButton) && w.text == from) w.text = to;
     if (w.type == WType::ImageButton && w.text2 == from) w.text2 = to;
-    if (w.type == WType::AnimImg) {
-        const std::vector<std::string> ls = splitLines(w.text2);
+    if (w.type == WType::AnimImg || w.type == WType::ImageButton) {
+        std::string& t = w.type == WType::AnimImg ? w.text2 : w.text3;
+        const std::vector<std::string> ls = splitLines(t);
         std::string o;
         for (size_t i = 0; i < ls.size(); i++) o += (i ? "\n" : "") + (trimmed(ls[i]) == from ? to : ls[i]);
-        w.text2 = o;
+        t = o;
     }
+}
+
+std::string lineAt(const std::string& t, int k) {
+    const std::vector<std::string> ls = splitLines(t);
+    return k >= 0 && k < (int)ls.size() ? trimmed(ls[k]) : std::string();
+}
+
+void setLineAt(std::string& t, int k, const std::string& v) {
+    std::vector<std::string> ls = splitLines(t);
+    if ((int)ls.size() <= k) ls.resize(k + 1);
+    ls[k] = v;
+    while (!ls.empty() && ls.back().empty()) ls.pop_back();
+    std::string o;
+    for (size_t i = 0; i < ls.size(); i++) o += (i ? "\n" : "") + ls[i];
+    t = o;
 }

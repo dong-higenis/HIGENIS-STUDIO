@@ -129,7 +129,14 @@ const ExtraField kExtraFields[] = {
     XF("shade", img.shade, 0, 100), XF("shade_dir", img.shadeDir, 0, 2), XF("crisp", img.crisp, 0, 1), XF("cut", img.cut, 0, 100),
     XF("flex", flex, 0, 4), XF("flex_main", flexMain, 0, 5), XF("flex_cross", flexCross, 0, 2), XF("flex_gap", flexGap, 0, 400), XF("grow", grow, 0, 20),
     XF("tab_pos", tabPos, 0, 4), XF("tab_size", tabSize, 0, 200),
-    XF("anim_ms", animMs, 50, 60000), XF("cal_header", calHeader, 0, 2), XF("digits", digits, 1, 10), XF("decimals", decimals, 0, 9), XF("btn_close", btnClose, 0, 1)};
+    XF("anim_ms", animMs, 50, 60000), XF("cal_header", calHeader, 0, 2), XF("digits", digits, 1, 10), XF("decimals", decimals, 0, 9), XF("btn_close", btnClose, 0, 1),
+    XF("arc_mode", arcMode, 0, 2), XF("arc_bg_start", arcBgStart, 0, 360), XF("arc_bg_end", arcBgEnd, 0, 360), XF("arc_rot", arcRot, 0, 359),
+    XF("bar_mode", barMode, 0, 2), XF("start_value", startValue, -100000, 100000), XF("pwd", pwd, 0, 1), XF("max_len", maxLen, 0, 10000),
+    XF("dd_dir", ddDir, 0, 3), XF("roll_inf", rollInf, 0, 1), XF("img_rot", imgRot, -360, 360), XF("img_scale", imgScale, 10, 800),
+    XF("pivot_x", pivotX, 0, 100), XF("pivot_y", pivotY, 0, 100), XF("scl_mode", sclMode, 0, 5), XF("ticks", ticks, 2, 201), XF("major", major, 1, 100),
+    XF("scl_angle", sclAngle, 10, 360), XF("scl_rot", sclRot, 0, 359), XF("scl_labels", sclLabels, 0, 1), XF("div_h", divH, 0, 20), XF("div_v", divV, 0, 20),
+    XF("recolor", recolor, 0, 1), XF("span_overflow", spanOverflow, 0, 1), XF("span_lines", spanLines, 0, 50), XF("span_indent", spanIndent, 0, 400),
+    XF("tile_cols", tileCols, 0, 20), XF("step", step, 1, 1000000)};
 
 #undef XF
 

@@ -387,6 +387,26 @@ int32_t evaluate(lv_draw_unit_t*, lv_draw_task_t* t) {
             }
             px = cut.data();
         }
+        if (d->rotation != 0 || d->scale_x != LV_SCALE_NONE || d->scale_y != LV_SCALE_NONE) {
+            // 이미지의 회전·확대: 화면 배율로 만든 픽셀을 그림으로 보고 LVGL이 변환해 그린다(중심도 같은 배율로)
+            lv_draw_buf_t* buf = lv_draw_buf_create((uint32_t)W, (uint32_t)H, LV_COLOR_FORMAT_ARGB8888, (uint32_t)W * 4);
+            if (!buf) break;
+            for (int y = 0; y < H; y++) memcpy(buf->data + (size_t)y * buf->header.stride, px + (size_t)y * W, (size_t)W * 4);
+            lv_draw_image_dsc_t nd = *d;
+            nd.src = buf;
+            nd.header = buf->header;
+            nd.pivot.x = (int32_t)lroundf(d->pivot.x * g_k);
+            nd.pivot.y = (int32_t)lroundf(d->pivot.y * g_k);
+            nd.image_area = a;
+            nd.clip_radius = 0;
+            nd.recolor_opa = LV_OPA_TRANSP;
+            nd.bitmap_mask_src = nullptr;
+            T.draw_dsc = &nd;
+            lv_draw_sw_image(&T, &nd, &a);
+            lv_image_cache_drop(buf);
+            lv_draw_buf_destroy(buf);
+            break;
+        }
         lv_draw_sw_blend_dsc_t bd;
         memset(&bd, 0, sizeof bd);
         bd.blend_area = &a;

@@ -289,6 +289,35 @@ void higenis_span_done(lv_obj_t * group)
 #endif
 }
 
+/* ───────────── 게이지 구간 ───────────── */
+static void section_free_cb(lv_event_t * e)
+{
+    lv_style_t * st = (lv_style_t *)lv_event_get_user_data(e);
+    for (int i = 0; i < 3; i++) lv_style_reset(&st[i]);
+    lv_free(st);
+}
+
+void higenis_scale_section(lv_obj_t * scale, int32_t min, int32_t max, uint32_t rgb)
+{
+    lv_style_t * st = (lv_style_t *)lv_malloc(sizeof(lv_style_t) * 3);   /* 바탕선, 굵은 눈금·숫자, 가는 눈금 */
+    if (st == NULL) return;
+    const lv_color_t c = lv_color_hex(rgb);
+    for (int i = 0; i < 3; i++) {
+        lv_style_init(&st[i]);
+        lv_style_set_line_color(&st[i], c);
+        lv_style_set_arc_color(&st[i], c);
+    }
+    lv_style_set_text_color(&st[1], c);
+    lv_style_set_line_width(&st[0], 4);
+    lv_style_set_arc_width(&st[0], 4);
+    lv_scale_section_t * sec = lv_scale_add_section(scale);
+    lv_scale_section_set_range(sec, min, max);
+    lv_scale_section_set_style(sec, LV_PART_MAIN, &st[0]);
+    lv_scale_section_set_style(sec, LV_PART_INDICATOR, &st[1]);
+    lv_scale_section_set_style(sec, LV_PART_ITEMS, &st[2]);
+    lv_obj_add_event_cb(scale, section_free_cb, LV_EVENT_DELETE, st);
+}
+
 /* ───────────── 달력 ───────────── */
 void higenis_calendar_setup(lv_obj_t * cal, int header, uint32_t year, uint32_t month, uint32_t day)
 {

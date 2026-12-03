@@ -50,9 +50,13 @@ lv_obj_t* createMore(const Widget& w, lv_obj_t* par) {
     case WType::ButtonMatrix: {
         o = lv_buttonmatrix_create(par);
         auto strs = std::make_shared<std::vector<std::string>>();
+        std::vector<BmCell> cells;
         for (const auto& row : splitCells(w.text2)) {
             if (!strs->empty()) strs->push_back("\n");
-            for (const std::string& c : row) strs->push_back(c);
+            for (const std::string& c : row) {
+                cells.push_back(bmCell(c));
+                strs->push_back(cells.back().hidden ? " " : cells.back().text);   // 빈 글자는 지도의 끝이므로 숨은 칸은 띄어쓰기
+            }
         }
         auto map = std::make_shared<std::vector<const char*>>();
         for (const std::string& t : *strs) map->push_back(t.c_str());
@@ -62,6 +66,16 @@ lv_obj_t* createMore(const Widget& w, lv_obj_t* par) {
         if (w.checked) {
             lv_buttonmatrix_set_button_ctrl_all(o, LV_BUTTONMATRIX_CTRL_CHECKABLE);
             lv_buttonmatrix_set_one_checked(o, true);
+        }
+        for (size_t k = 0; k < cells.size(); k++) {   // 칸마다: 너비, 숨김, 누를 수 없음, 켜고 끄기
+            const BmCell& c = cells[k];
+            if (c.width > 1) lv_buttonmatrix_set_button_width(o, (uint32_t)k, (uint32_t)c.width);
+            int ctrl = 0;
+            if (c.hidden) ctrl |= LV_BUTTONMATRIX_CTRL_HIDDEN;
+            if (c.disabled) ctrl |= LV_BUTTONMATRIX_CTRL_DISABLED;
+            if (c.checkable) ctrl |= LV_BUTTONMATRIX_CTRL_CHECKABLE;
+            if (c.checked) ctrl |= LV_BUTTONMATRIX_CTRL_CHECKED;
+            if (ctrl) lv_buttonmatrix_set_button_ctrl(o, (uint32_t)k, (lv_buttonmatrix_ctrl_t)ctrl);
         }
         break;
     }
@@ -96,6 +110,12 @@ lv_obj_t* createMore(const Widget& w, lv_obj_t* par) {
         const lv_image_dsc_t* pr = g_doc && !w.text2.empty() ? hostImage(*g_doc, imageProxy(w, w.text2)) : nullptr;
         if (rel) lv_imagebutton_set_src(o, LV_IMAGEBUTTON_STATE_RELEASED, nullptr, rel, nullptr);
         if (rel || pr) lv_imagebutton_set_src(o, LV_IMAGEBUTTON_STATE_PRESSED, nullptr, pr ? pr : rel, nullptr);
+        static const lv_imagebutton_state_t more[] = {LV_IMAGEBUTTON_STATE_CHECKED_RELEASED, LV_IMAGEBUTTON_STATE_CHECKED_PRESSED, LV_IMAGEBUTTON_STATE_DISABLED};
+        for (int k = 0; k < 3; k++) {   // 켜짐, 켜짐 눌림, 비활성(text3 줄마다)
+            const std::string n = lineAt(w.text3, k);
+            if (const lv_image_dsc_t* src = g_doc && !n.empty() ? hostImage(*g_doc, imageProxy(w, n)) : nullptr) lv_imagebutton_set_src(o, more[k], nullptr, src, nullptr);
+        }
+        if (w.checked) lv_obj_add_flag(o, LV_OBJ_FLAG_CHECKABLE);
         break;
     }
     case WType::Line: {
@@ -147,6 +167,9 @@ lv_obj_t* createMore(const Widget& w, lv_obj_t* par) {
             }
             if (p.decor) lv_style_set_text_decor(st, (lv_text_decor_t)((p.decor & 1 ? LV_TEXT_DECOR_UNDERLINE : 0) | (p.decor & 2 ? LV_TEXT_DECOR_STRIKETHROUGH : 0)));
         }
+        if (w.x2.spanOverflow) lv_spangroup_set_overflow(o, LV_SPAN_OVERFLOW_ELLIPSIS);
+        if (w.x2.spanLines) lv_spangroup_set_max_lines(o, w.x2.spanLines);
+        if (w.x2.spanIndent) lv_spangroup_set_indent(o, w.x2.spanIndent);
         higenis_span_done(o);
         break;
     }
@@ -157,6 +180,7 @@ lv_obj_t* createMore(const Widget& w, lv_obj_t* par) {
         lv_spinbox_set_range(o, w.minv, w.maxv);
         lv_spinbox_set_value(o, w.value);
         lv_spinbox_set_rollover(o, w.checked);
+        if (w.x2.step > 1) lv_spinbox_set_step(o, (uint32_t)w.x2.step);
         break;
     }
     case WType::Table: {
@@ -166,19 +190,21 @@ lv_obj_t* createMore(const Widget& w, lv_obj_t* par) {
         for (const auto& r : rows) cols = std::max(cols, r.size());
         lv_table_set_column_count(o, (uint32_t)cols);
         lv_table_set_row_count(o, (uint32_t)std::max<size_t>(1, rows.size()));
-        for (size_t c = 0; c < cols; c++) lv_table_set_column_width(o, (uint32_t)c, std::max(1, w.w / (int)cols));
+        const std::vector<int> widths = tableWidths(w, (int)cols);
+        for (size_t c = 0; c < cols; c++) lv_table_set_column_width(o, (uint32_t)c, widths[c]);
         for (size_t r = 0; r < rows.size(); r++)
-            for (size_t c = 0; c < rows[r].size(); c++) lv_table_set_cell_value(o, (uint32_t)r, (uint32_t)c, rows[r][c].c_str());
+            for (size_t c = 0; c < rows[r].size(); c++) {
+                if (rows[r][c] == "<" && c > 0) { lv_table_set_cell_ctrl(o, (uint32_t)r, (uint32_t)c - 1, LV_TABLE_CELL_CTRL_MERGE_RIGHT); continue; }   // 왼쪽 칸과 합치기
+                lv_table_set_cell_value(o, (uint32_t)r, (uint32_t)c, rows[r][c].c_str());
+            }
         break;
     }
     case WType::Tileview: o = lv_tileview_create(par); break;
     case WType::Tile: {   // 타일 뷰 안에만 놓인다(canHold). 가로(세로)로 한 줄, 이웃 타일 쪽으로만 넘긴다
         const Widget* pw = g_scrModel ? findWidget(*g_scrModel, w.parent) : nullptr;
         if (pw && pw->type == WType::Tileview && lv_obj_check_type(par, &lv_tileview_class)) {
-            const int n = (int)pagesOf(*g_scrModel, pw->id).size(), k = pageIndex(*g_scrModel, w.id);
-            const bool ver = pw->checked;
-            const lv_dir_t dir = (lv_dir_t)((k > 0 ? (ver ? LV_DIR_TOP : LV_DIR_LEFT) : 0) | (k + 1 < n ? (ver ? LV_DIR_BOTTOM : LV_DIR_RIGHT) : 0));
-            o = lv_tileview_add_tile(par, (uint8_t)(ver ? 0 : k), (uint8_t)(ver ? k : 0), dir);
+            const TilePos t = tilePos(*g_scrModel, *pw, w.id);
+            o = lv_tileview_add_tile(par, (uint8_t)t.col, (uint8_t)t.row, (lv_dir_t)t.dir);
         } else o = lv_obj_create(par);
         break;
     }
@@ -194,14 +220,29 @@ const lv_align_t kAlign[9] = {LV_ALIGN_TOP_LEFT, LV_ALIGN_TOP_MID, LV_ALIGN_TOP_
 
 // 게이지: 270° 눈금 21개(굵은 눈금 5마다, 숫자), 바늘
 static void buildScale(lv_obj_t* o, const Widget& w) {
-    lv_scale_set_mode(o, LV_SCALE_MODE_ROUND_INNER);
+    static const lv_scale_mode_t modes[] = {LV_SCALE_MODE_ROUND_INNER, LV_SCALE_MODE_ROUND_OUTER, LV_SCALE_MODE_HORIZONTAL_BOTTOM,
+                                            LV_SCALE_MODE_HORIZONTAL_TOP, LV_SCALE_MODE_VERTICAL_LEFT, LV_SCALE_MODE_VERTICAL_RIGHT};
+    const bool round = w.x2.sclMode < 2;
+    lv_scale_set_mode(o, modes[std::clamp(w.x2.sclMode, 0, 5)]);
     lv_scale_set_range(o, w.minv, w.maxv);
-    lv_scale_set_total_tick_count(o, 21);
-    lv_scale_set_major_tick_every(o, 5);
-    lv_scale_set_label_show(o, true);
-    lv_scale_set_angle_range(o, 270);
-    lv_scale_set_rotation(o, 135);
-    if (w.checked) {
+    lv_scale_set_total_tick_count(o, (uint32_t)std::max(2, w.x2.ticks));
+    lv_scale_set_major_tick_every(o, (uint32_t)std::max(1, w.x2.major));
+    lv_scale_set_label_show(o, w.x2.sclLabels != 0);
+    if (round) {
+        lv_scale_set_angle_range(o, (uint32_t)w.x2.sclAngle);
+        lv_scale_set_rotation(o, w.x2.sclRot);
+    }
+    const std::vector<std::string> labels = splitLines(w.text2);
+    if (!labels.empty()) {   // 굵은 눈금마다 이 글자를 차례로
+        auto strs = std::make_shared<std::vector<std::string>>(labels);
+        auto ptrs = std::make_shared<std::vector<const char*>>();
+        for (const std::string& t : *strs) ptrs->push_back(t.c_str());
+        ptrs->push_back(nullptr);
+        keep(strs);
+        lv_scale_set_text_src(o, keep(ptrs)->data());
+    }
+    for (const ScaleSection& sec : scaleSections(w.text3)) higenis_scale_section(o, sec.minv, sec.maxv, (uint32_t)sec.color);
+    if (w.checked && round) {
         lv_obj_t* needle = lv_line_create(o);
         lv_obj_set_style_line_width(needle, 4, 0);
         lv_obj_set_style_line_color(needle, lv_color_hex((uint32_t)w.color), 0);
@@ -217,11 +258,12 @@ lv_obj_t* createObj(const Widget& w, lv_obj_t* par) {
     case WType::Label: {
         o = lv_label_create(par);
         lv_label_set_text(o, w.text.c_str());
-        static const lv_label_long_mode_t modes[] = {LV_LABEL_LONG_MODE_WRAP, LV_LABEL_LONG_MODE_DOTS, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR, LV_LABEL_LONG_MODE_CLIP};
+        static const lv_label_long_mode_t modes[] = {LV_LABEL_LONG_MODE_WRAP, LV_LABEL_LONG_MODE_DOTS, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR, LV_LABEL_LONG_MODE_CLIP, LV_LABEL_LONG_MODE_SCROLL};
         // 흐르는 글자는 편집 중에는 멈춰 두고 시운전에서만 흐른다
-        const int lm = w.x2.longMode == 2 && !g_simOn ? 3 : w.x2.longMode;
-        if (lm) lv_label_set_long_mode(o, modes[lm & 3]);
-        if (w.x2.fx && w.x2.longMode != 2) higenis_fx(o, w.x2.fx, w.x2.fxSize, w.x2.fxDx, w.x2.fxDy, (uint32_t)w.x2.fxColor, w.x2.fxOpa);
+        const int lm = labelScrolls(w) && !g_simOn ? 3 : w.x2.longMode;
+        if (lm) lv_label_set_long_mode(o, modes[std::clamp(lm, 0, 4)]);
+        if (w.x2.recolor) lv_label_set_recolor(o, true);
+        if (w.x2.fx && !labelScrolls(w)) higenis_fx(o, w.x2.fx, w.x2.fxSize, w.x2.fxDx, w.x2.fxDy, (uint32_t)w.x2.fxColor, w.x2.fxOpa);
         break;
     }
     case WType::Button: {
@@ -237,18 +279,29 @@ lv_obj_t* createObj(const Widget& w, lv_obj_t* par) {
         lv_checkbox_set_text(o, w.text.c_str());
         if (w.checked) lv_obj_add_state(o, LV_STATE_CHECKED);
         break;
-    case WType::Slider:
+    case WType::Slider: {
         o = lv_slider_create(par);
+        static const lv_slider_mode_t sm[] = {LV_SLIDER_MODE_NORMAL, LV_SLIDER_MODE_SYMMETRICAL, LV_SLIDER_MODE_RANGE};
+        if (w.x2.barMode) lv_slider_set_mode(o, sm[std::clamp(w.x2.barMode, 0, 2)]);
         lv_slider_set_range(o, w.minv, w.maxv);
         lv_slider_set_value(o, w.value, LV_ANIM_OFF);
+        if (w.x2.barMode == 2) lv_slider_set_start_value(o, w.x2.startValue, LV_ANIM_OFF);
         break;
-    case WType::Bar:
+    }
+    case WType::Bar: {
         o = lv_bar_create(par);
+        static const lv_bar_mode_t bm[] = {LV_BAR_MODE_NORMAL, LV_BAR_MODE_SYMMETRICAL, LV_BAR_MODE_RANGE};
+        if (w.x2.barMode) lv_bar_set_mode(o, bm[std::clamp(w.x2.barMode, 0, 2)]);
         lv_bar_set_range(o, w.minv, w.maxv);
         lv_bar_set_value(o, w.value, LV_ANIM_OFF);
+        if (w.x2.barMode == 2) lv_bar_set_start_value(o, w.x2.startValue, LV_ANIM_OFF);
         break;
+    }
     case WType::Arc:
         o = lv_arc_create(par);
+        if (w.x2.arcMode) lv_arc_set_mode(o, w.x2.arcMode == 1 ? LV_ARC_MODE_SYMMETRICAL : LV_ARC_MODE_REVERSE);
+        lv_arc_set_bg_angles(o, (lv_value_precise_t)w.x2.arcBgStart, (lv_value_precise_t)w.x2.arcBgEnd);
+        if (w.x2.arcRot) lv_arc_set_rotation(o, w.x2.arcRot);
         lv_arc_set_range(o, w.minv, w.maxv);
         lv_arc_set_value(o, w.value);
         if (w.checked) {   // 게이지: 손잡이 없이 보기만
@@ -256,15 +309,32 @@ lv_obj_t* createObj(const Widget& w, lv_obj_t* par) {
             lv_obj_set_clickable(o, false);
         }
         break;
-    case WType::Dropdown: o = lv_dropdown_create(par); lv_dropdown_set_options(o, w.text2.c_str()); break;
+    case WType::Dropdown: {
+        o = lv_dropdown_create(par);
+        lv_dropdown_set_options(o, w.text2.c_str());
+        if (w.value > 0) lv_dropdown_set_selected(o, (uint32_t)w.value);
+        static const lv_dir_t dirs[] = {LV_DIR_BOTTOM, LV_DIR_TOP, LV_DIR_LEFT, LV_DIR_RIGHT};
+        static const char* syms[] = {LV_SYMBOL_DOWN, LV_SYMBOL_UP, LV_SYMBOL_LEFT, LV_SYMBOL_RIGHT};
+        if (w.x2.ddDir) {   // 화살표도 펼치는 쪽으로
+            lv_dropdown_set_dir(o, dirs[std::clamp(w.x2.ddDir, 0, 3)]);
+            lv_dropdown_set_symbol(o, syms[std::clamp(w.x2.ddDir, 0, 3)]);
+        }
+        break;
+    }
     case WType::Roller:
         o = lv_roller_create(par);
-        lv_roller_set_options(o, w.text2.c_str(), LV_ROLLER_MODE_NORMAL);
+        lv_roller_set_options(o, w.text2.c_str(), w.x2.rollInf ? LV_ROLLER_MODE_INFINITE : LV_ROLLER_MODE_NORMAL);
         lv_roller_set_selected(o, (uint32_t)std::max(0, w.value), LV_ANIM_OFF);
         break;
     case WType::Textarea:
         o = lv_textarea_create(par);
         lv_textarea_set_one_line(o, w.checked);
+        if (w.x2.pwd) lv_textarea_set_password_mode(o, true);
+        if (w.x2.maxLen) lv_textarea_set_max_length(o, (uint32_t)w.x2.maxLen);
+        if (!w.text3.empty()) {   // 받을 글자: LVGL은 주소만 들고 있다
+            auto acc = std::make_shared<std::string>(w.text3);
+            lv_textarea_set_accepted_chars(o, keep(acc)->c_str());
+        }
         lv_textarea_set_placeholder_text(o, w.text2.c_str());
         lv_textarea_set_text(o, w.text.c_str());
         break;
@@ -277,6 +347,9 @@ lv_obj_t* createObj(const Widget& w, lv_obj_t* par) {
     case WType::Image:
         o = lv_image_create(par);
         if (const lv_image_dsc_t* src = g_doc ? hostImage(*g_doc, w) : nullptr) lv_image_set_src(o, src);
+        if (w.x2.pivotX != 50 || w.x2.pivotY != 50) lv_image_set_pivot(o, w.w * w.x2.pivotX / 100, w.h * w.x2.pivotY / 100);
+        if (w.x2.imgRot) lv_image_set_rotation(o, w.x2.imgRot * 10);
+        if (w.x2.imgScale != 100) lv_image_set_scale(o, (uint32_t)(256 * w.x2.imgScale / 100));
         break;
     case WType::Modal: o = lv_obj_create(par); break;
     case WType::Tabview: {
@@ -291,7 +364,10 @@ lv_obj_t* createObj(const Widget& w, lv_obj_t* par) {
     }
     case WType::Keyboard:
         o = lv_keyboard_create(par);
-        lv_keyboard_set_mode(o, w.value == 1 ? LV_KEYBOARD_MODE_NUMBER : LV_KEYBOARD_MODE_TEXT_LOWER);
+        {
+            static const lv_keyboard_mode_t km[] = {LV_KEYBOARD_MODE_TEXT_LOWER, LV_KEYBOARD_MODE_NUMBER, LV_KEYBOARD_MODE_TEXT_UPPER, LV_KEYBOARD_MODE_SPECIAL};
+            lv_keyboard_set_mode(o, km[std::clamp(w.value, 0, 3)]);
+        }
         lv_keyboard_set_textarea(o, nullptr);   // 만들 때 화면의 첫 입력창에 붙지 않게. 연결은 다 만든 뒤에
         break;
     case WType::Qrcode: {
@@ -310,11 +386,16 @@ lv_obj_t* createObj(const Widget& w, lv_obj_t* par) {
     case WType::Chart: {
         o = lv_chart_create(par);
         lv_chart_set_type(o, w.value == 1 ? LV_CHART_TYPE_BAR : LV_CHART_TYPE_LINE);
-        const std::vector<int> pts = chartPoints(w.text2);
-        lv_chart_set_point_count(o, (uint32_t)std::max<size_t>(1, pts.size()));
+        const std::vector<std::vector<int>> series = chartSeries(w);
+        size_t n = 1;
+        for (const auto& v : series) n = std::max(n, v.size());
+        lv_chart_set_point_count(o, (uint32_t)n);
         lv_chart_set_axis_range(o, LV_CHART_AXIS_PRIMARY_Y, w.minv, w.maxv);
-        lv_chart_series_t* ser = lv_chart_add_series(o, lv_color_hex((uint32_t)w.color), LV_CHART_AXIS_PRIMARY_Y);
-        for (int v : pts) lv_chart_set_next_value(o, ser, v);
+        if (w.x2.divH != 3 || w.x2.divV != 5) lv_chart_set_div_line_count(o, (uint32_t)w.x2.divH, (uint32_t)w.x2.divV);
+        for (size_t i = 0; i < series.size(); i++) {
+            lv_chart_series_t* ser = lv_chart_add_series(o, lv_color_hex((uint32_t)chartColor(w, (int)i)), LV_CHART_AXIS_PRIMARY_Y);
+            for (int v : series[i]) lv_chart_set_next_value(o, ser, v);
+        }
         break;
     }
     case WType::TabPage:   // 탭 뷰 안에만 놓인다(canHold). 아니면 빈 상자로
@@ -487,8 +568,12 @@ lv_obj_t* makeScreen(const Document& d, int si, const fontgen::Plan& pl, std::ma
         lv_obj_t* o = objs[w.id];
         if (w.type == WType::Tabview) lv_tabview_set_active(o, (uint32_t)std::max(0, shownPage(s, w, sel)), LV_ANIM_OFF);
         if (w.type == WType::Tileview) {
+            const std::vector<int> pages = pagesOf(s, w.id);
             const int k = std::max(0, shownPage(s, w, sel));
-            if (!pagesOf(s, w.id).empty()) lv_tileview_set_tile_by_index(o, (uint32_t)(w.checked ? 0 : k), (uint32_t)(w.checked ? k : 0), LV_ANIM_OFF);
+            if (k < (int)pages.size()) {
+                const TilePos t = tilePos(s, w, pages[k]);
+                lv_tileview_set_tile_by_index(o, (uint32_t)t.col, (uint32_t)t.row, LV_ANIM_OFF);
+            }
         }
         if (w.type == WType::Menu) {   // 고른 위젯이 든 페이지, 아니면 목록(옆 목록이면 첫 페이지)
             const std::vector<int> pages = pagesOf(s, w.id);

@@ -1,0 +1,177 @@
+# 모든 위젯 공통: % 단위, 최소·최대 크기, 플래그, 시작 상태, 상태 조건, 스크롤
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 6
+add container box_1 - 0 0 200 100
+add button btn_1 - 0 120 100 40
+add button btn_2 box_1 0 0 60 30
+add container c2 - 300 150 100 50
+add slider sl_1 - 20 200 200 10
+add label lbl_1 - 300 10 100 20
+wait 6
+expect widgets 6
+setst box_1 pad_all 0
+setst box_1 border_width 0
+wait 4
+
+# % 단위: 화면(480 × 272) 기준. 폭 50% = 240, X 25% = 120
+setx btn_1 uw 1
+setx btn_1 pcw 50
+setx btn_1 ux 1
+setx btn_1 pcx 25
+wait 6
+expect abs:btn_1 120,120,240,40
+expect wh:btn_1 240,40
+expect xy:btn_1 120,120
+
+# 부모 안의 %: 부모를 키우면 따라 커진다
+setx btn_2 uw 1
+setx btn_2 pcw 50
+wait 6
+expect wh:btn_2 100,30
+set box_1 w 300
+wait 6
+expect wh:btn_2 150,30
+expect x.pcw:btn_2 50
+
+# px를 바꾸면 %를 거기에 맞춘다(끌기·숫자 칸과 같다): 120 / 480 = 25%
+set btn_1 w 120
+wait 6
+expect x.pcw:btn_1 25
+expect abs:btn_1 120,120,120,40
+undo
+wait 6
+expect x.pcw:btn_1 50
+expect wh:btn_1 240,40
+
+# 최소·최대 크기
+setx c2 min_w 150
+setx sl_1 max_w 100
+wait 6
+expect abs:c2 300,150,150,50
+expect abs:sl_1 20,200,100,10
+
+# 플래그: 컨테이너는 기본으로 스크롤된다. 끄면 그것만 바뀐다
+expect objflag.SCROLLABLE:c2 1
+expect objflag.CHECKABLE:btn_1 0
+setx box_1 flags_off 8
+setx btn_1 flags_on 4
+wait 6
+expect objflag.SCROLLABLE:box_1 0
+expect objflag.CHECKABLE:btn_1 1
+expect objflag.CLICKABLE:btn_1 1
+
+# 시작 상태와 스크롤
+setx sl_1 states 2
+setx c2 sb_mode 1
+setx c2 scr_dir 7
+setx c2 snap_y 4
+wait 6
+expect objstate.DISABLED:sl_1 1
+expect objstate.DISABLED:c2 0
+
+# 상태 조건: 변수 mode가 0이면 btn_1 비활성, 1이 아니면 lbl_1 숨김(편집 화면에서는 숨기지 않는다)
+addvar mode 0 0 3
+set btn_1 if.disabled mode eq 0
+set lbl_1 if.hidden mode ne 1
+# 라벨 롱 모드 스크롤(4)도 저장 뒤에 그대로
+setx lbl_1 long 4
+wait 6
+expect if.disabled:btn_1 mode,eq,0
+expect objstate.DISABLED:btn_1 1
+expect objhidden:lbl_1 0
+expect errors 0
+
+# 저장하고 다시 열어도 그대로
+save @tmp_common.hg
+load @tmp_common.hg
+wait 8
+expect x.pcw:btn_1 50
+expect x.ux:btn_1 1
+expect x.min_w:c2 150
+expect x.flags_off:box_1 8
+expect x.states:sl_1 2
+expect if.hidden:lbl_1 mode,ne,1
+expect x.long:lbl_1 4
+expect abs:btn_1 120,120,240,40
+expect wh:btn_2 150,30
+
+# 시뮬레이터: 조건이 걸린다
+keydown f5
+keyup f5
+wait 10
+expect sim 1
+expect objhidden:lbl_1 1
+expect objstate.DISABLED:btn_1 1
+expect objstate.DISABLED:sl_1 1
+keydown f5
+keyup f5
+wait 6
+expect sim 0
+
+# 내보낸 코드
+expect gencode:LV_PCT(50) 1
+expect gencode:LV_PCT(25) 1
+expect gencode:lv_obj_set_style_min_width( 1
+expect gencode:lv_obj_set_style_max_width( 1
+expect gencode:LV_OBJ_FLAG_SCROLLABLE); 1
+expect gencode:LV_OBJ_FLAG_CHECKABLE); 1
+expect gencode:LV_STATE_DISABLED); 1
+expect gencode:LV_SCROLLBAR_MODE_OFF 1
+expect gencode:LV_DIR_VER 1
+expect gencode:LV_SCROLL_SNAP_CENTER 1
+expect gencode:lv_obj_bind_state_if_eq( 1
+expect gencode:lv_obj_bind_flag_if_not_eq( 1
+expect gencode:LV_STATE_USER_1 0
+expect errors 0
+# 속성 패널: X 옆 단위 단추를 누르면 %(300 / 480 = 63%), 다시 누르면 px
+select c2
+wait 6
+move 1332 198
+wait 2
+down 0
+wait 1
+up 0
+wait 6
+expect x.ux:c2 1
+expect x.pcx:c2 63
+expect xy:c2 302,150
+move 1332 198
+wait 2
+down 0
+wait 1
+up 0
+wait 6
+expect x.ux:c2 0
+expect xy:c2 302,150
+
+# 플래그 칸: btn_1의 PRESS_LOCK(기본 켬)을 누르면 끔, 다시 누르면 기본으로 돌아가 덧씌우기가 없다
+select btn_1
+wait 6
+move 1350 600
+wheel -10
+wait 2
+wheel -10
+wait 2
+wheel -10
+wait 4
+move 1260 139
+wait 2
+down 0
+wait 1
+up 0
+wait 6
+expect objflag.PRESS_LOCK:btn_1 0
+expect x.flags_off:btn_1 4096
+expect gencode:LV_OBJ_FLAG_PRESS_LOCK); 1
+down 0
+wait 1
+up 0
+wait 6
+expect objflag.PRESS_LOCK:btn_1 1
+expect x.flags_off:btn_1 0
+expect gencode:LV_OBJ_FLAG_PRESS_LOCK); 0
+quit

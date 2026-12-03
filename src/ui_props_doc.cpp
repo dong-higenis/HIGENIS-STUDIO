@@ -432,6 +432,7 @@ static void drawVarsSection(float W) {
         for (auto& s : d.screens)
             for (auto& w : s.widgets) {
                 used += w.bind == v.name;
+                for (auto& sb : w.sb) used += sb.var == v.name;
                 for (auto& e : w.events) used += actOnVar(e.act) && e.var == v.name;
             }
         static std::string before;

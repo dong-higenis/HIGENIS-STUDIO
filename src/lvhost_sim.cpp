@@ -318,6 +318,18 @@ bool objHidden(int id) {
     lv_obj_t* o = liveObj(id);
     return o && lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
+int objFlags(int id) {
+    lv_obj_t* o = liveObj(id);
+    return o ? flagBits(o) : -1;
+}
+int objStates(int id) {
+    lv_obj_t* o = liveObj(id);
+    return o ? stateBits(o) : -1;
+}
+int baseFlags(int id) {
+    auto it = g_baseFlags.find(id);
+    return it == g_baseFlags.end() ? -1 : it->second;
+}
 int simScreen() { return g_simScr; }
 void simShow(int si) {
     if (!g_simOn || si < 0 || si >= (int)g_simDoc.screens.size()) return;

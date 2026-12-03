@@ -152,6 +152,8 @@ std::string serializeDocument(const Document& d, bool withData) {
                 o += "\n";
             }
             if (!w.bind.empty()) o += "bind\t" + esc(w.bind) + "\n";
+            for (int k = 0; k < SB_COUNT; k++)
+                if (!w.sb[k].var.empty()) o += std::string("if\t") + sbKey(k) + "\t" + esc(w.sb[k].var) + "\t" + sboKey(w.sb[k].op) + "\t" + std::to_string(w.sb[k].val) + "\n";
             if (!w.styleName.empty()) o += "use\t" + esc(w.styleName) + "\n";
             if (!w.compName.empty()) o += "comp\t" + esc(w.compName) + "\t" + std::to_string(w.compId) + "\n";
             for (size_t i = 0; i < w.tr.size(); i++)
@@ -295,6 +297,14 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
             }
         } else if (k == "bind" && cw) {
             cw->bind = S(1);
+        } else if (k == "if" && cw && F.size() >= 5) {   // 상태 조건
+            for (int a = 0; a < SB_COUNT; a++)
+                if (F[1] == sbKey(a)) {
+                    StateBind& b = cw->sb[a];
+                    b.var = S(2);
+                    for (int o = 0; o < SBO_COUNT; o++) if (F[3] == sboKey(o)) b.op = o;
+                    b.val = I(4);
+                }
         } else if (k == "use" && cw) {
             cw->styleName = S(1);
         } else if (k == "comp" && cw) {

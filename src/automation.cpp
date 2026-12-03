@@ -138,6 +138,17 @@ std::string queryState(std::string key) {
     else if (key == "objtext") got = lvhost::objText(w->id);
     else if (key == "objvalue") got = std::to_string(lvhost::objValue(w->id));
     else if (key == "objhidden") got = lvhost::objHidden(w->id) ? "1" : "0";
+    else if (key.compare(0, 8, "objflag.") == 0 || key.compare(0, 9, "objstate.") == 0) {   // 지금 LVGL 객체의 플래그·상태 하나
+        const bool fl = key[3] == 'f';
+        const std::string nm = key.substr(fl ? 8 : 9);
+        const int have = fl ? lvhost::objFlags(w->id) : lvhost::objStates(w->id);
+        for (int i = 0; i < (fl ? kObjFlagCount : kObjStateCount); i++)
+            if (nm == (fl ? kObjFlags[i].name : kObjStates[i].name)) got = have < 0 ? "-" : ((have >> i) & 1) ? "1" : "0";
+    }
+    else if (key.compare(0, 3, "if.") == 0) {   // 상태 조건: "변수 op 값" 또는 -
+        for (int k = 0; k < SB_COUNT; k++)
+            if (key.substr(3) == sbKey(k)) got = w->sb[k].var.empty() ? "-" : w->sb[k].var + "," + sboKey(w->sb[k].op) + "," + std::to_string(w->sb[k].val);
+    }
     else if (key == "bind") got = w->bind.empty() ? "-" : w->bind;
     else if (key == "style") got = w->styleName.empty() ? "-" : w->styleName;
     else if (key == "diffs") got = std::to_string(styleDiffs(g.doc, *w));
@@ -491,6 +502,20 @@ bool runCommand(const std::string& c, const std::string& a) {
             else if (k == "text") *langText(*w, &w->text) = v;
             else if (k == "text2") *langText(*w, &w->text2) = v;
             else if (k == "text3") w->text3 = v;
+            else if (k.compare(0, 3, "if.") == 0) {   // set 위젯 if.hidden 변수 op 값 (op: eq ne gt ge lt le), 비면 풀기
+                int what = -1;
+                for (int a = 0; a < SB_COUNT; a++) if (k.substr(3) == sbKey(a)) what = a;
+                if (what < 0) { g_cmdErr = "unknown field " + k; return; }
+                char vn[64] = "", op[8] = "";
+                int val = 0;
+                StateBind b;
+                if (sscanf(v.c_str(), "%63s %7s %d", vn, op, &val) == 3) {
+                    b.var = vn;
+                    b.val = val;
+                    for (int o = 0; o < SBO_COUNT; o++) if (!strcmp(op, sboKey(o))) b.op = o;
+                }
+                w->sb[what] = b;
+            }
             else if (k == "name") {
                 if (!validIdent(v)) { g_cmdErr = "bad name " + v; return; }
                 w->name = uniqueName(s, v, w->id);

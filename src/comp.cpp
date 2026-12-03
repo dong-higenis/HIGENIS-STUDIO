@@ -86,6 +86,7 @@ void mergeNode(Widget& r, const Widget& o, const Widget& n, const Widget& i, con
     m.field(r.h, o.h, n.h, i.h);
     m.field(r.autoSize, o.autoSize, n.autoSize, i.autoSize);
     m.field(r.bind, o.bind, n.bind, i.bind);
+    for (int k = 0; k < SB_COUNT; k++) m.field(r.sb[k], o.sb[k], n.sb[k], i.sb[k]);
     m.field(r.styleName, o.styleName, n.styleName, i.styleName);
     m.field(r.tr, o.tr, n.tr, i.tr);
     m.field(r.motions, o.motions, n.motions, i.motions);
@@ -113,7 +114,8 @@ int nodeDiffs(const Widget& o, const Widget& i, const std::vector<EventBind>& ie
     int n = 0;
     n += i.text != o.text; n += i.text2 != o.text2; n += i.text3 != o.text3; n += i.value != o.value; n += i.minv != o.minv; n += i.maxv != o.maxv;
     n += i.checked != o.checked; n += i.color != o.color; n += i.w != o.w; n += i.h != o.h; n += i.autoSize != o.autoSize;
-    n += i.bind != o.bind; n += i.styleName != o.styleName; n += i.tr != o.tr; n += !(i.motions == o.motions);
+    n += i.bind != o.bind; for (int k = 0; k < SB_COUNT; k++) n += !(i.sb[k] == o.sb[k]);
+    n += i.styleName != o.styleName; n += i.tr != o.tr; n += !(i.motions == o.motions);
     if (!root) { n += i.x != o.x; n += i.y != o.y; n += i.align != o.align; n += i.hidden != o.hidden; }
     for (int st = 0; st < ST_COUNT; st++)
         for (int p = 0; p < SP_COUNT; p++) n += !sameSV(i.style[st][p], o.style[st][p]);

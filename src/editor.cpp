@@ -13,6 +13,9 @@
 
 App g;
 
+static void pctFromPx(Screen& s);   // % 단위 맞추기(아래)
+static void pxFromPct(Screen& s);
+
 // ───────────────────────── 동작 ─────────────────────────
 Screen& curScreen() { return g.doc.screens[ImClamp(g.screen, 0, (int)g.doc.screens.size() - 1)]; }
 
@@ -113,7 +116,9 @@ void rebuildNow() {
     if (g.sel && !findWidget(curScreen(), g.sel)) g.sel = 0;
     lvhost::setView(wantView());
     lvhost::setMotionTime(g.motionT);
+    pctFromPx(curScreen());
     lvhost::build(viewDoc(), g.screen, g.sel, g.editState);
+    pxFromPct(curScreen());
     g_viewKey = editorViewKey(curScreen(), g.sel);
     g.issues = runLint(g.doc, curScreen(), LintView{lvhost::coords(), lvhost::styleValue});
     if (lvhost::takeFrame()) uploadCanvas();
@@ -136,6 +141,37 @@ std::string identOrWarn(const std::string& in) {
     std::string n = sanitizeIdent(in);
     if (n.empty()) showToast("C 이름이 되므로 영문·숫자·밑줄을 쓰세요");
     return n;
+}
+
+// % 단위: px 칸(x, y, w, h)은 마지막으로 그린 크기다.
+// 사용자가 px를 바꿨으면(끌기·숫자·정렬 …) %를 거기에 맞추고, 아니면 %가 기준이라 부모를 키우면 따라 커진다
+static void pctFromPx(Screen& s) {
+    for (Widget& w : s.widgets) {
+        Extra& x = w.x2;
+        if (!(x.ux | x.uy | x.uw | x.uh)) continue;
+        const Rect c = lvhost::contentRect(w.parent);
+        const double cw = std::max(1, rw(c)), ch = std::max(1, rh(c));
+        auto fix = [](int on, int px, int& seen, int& pct, double size) {
+            if (on && seen != INT_MIN && px != seen) { pct = (int)std::lround(px * 100.0 / size); seen = px; }
+        };
+        fix(x.ux, w.x, x.seenX, x.pcx, cw);
+        fix(x.uy, w.y, x.seenY, x.pcy, ch);
+        fix(x.uw && !w.autoSize, w.w, x.seenW, x.pcw, cw);
+        fix(x.uh && !w.autoSize, w.h, x.seenH, x.pch, ch);
+    }
+}
+// 그린 뒤: %에서 px를 다시 구한다(LVGL처럼 내림)
+static void pxFromPct(Screen& s) {
+    for (Widget& w : s.widgets) {
+        Extra& x = w.x2;
+        if (!(x.ux | x.uy | x.uw | x.uh)) continue;
+        const Rect c = lvhost::contentRect(w.parent);
+        const int cw = std::max(1, rw(c)), ch = std::max(1, rh(c));
+        if (x.ux) x.seenX = w.x = x.pcx * cw / 100;
+        if (x.uy) x.seenY = w.y = x.pcy * ch / 100;
+        if (x.uw && !w.autoSize) x.seenW = w.w = std::max(1, x.pcw * cw / 100);
+        if (x.uh && !w.autoSize) x.seenH = w.h = std::max(1, x.pch * ch / 100);
+    }
 }
 
 // 마지막 개정과 내용이 같으면 개정을 만들지 않는다
@@ -166,6 +202,7 @@ void flushLive() {
     }
     if (!g.live) return;
     g.live = false;
+    pctFromPx(curScreen());
     if (unchanged()) return;
     g.hist.commit(g.doc, g.screen, g.liveSel, g.liveNote);
     g.revAnimT = g.now;
@@ -178,6 +215,7 @@ void commit(const std::string& note) {
     g.live = false;
     g.nameEdit = 0;
     g.sheetEdit = -1;
+    pctFromPx(curScreen());
     if (unchanged()) return;
     g.hist.commit(g.doc, g.screen, g.sel, note);
     g.revAnimT = g.now;
@@ -189,6 +227,7 @@ void commit(const std::string& note) {
 void commitMerge(const std::string& note, const std::string& key) {
     if (key == g.mergeKey && g.now - g.mergeT < 1.2 && g.hist.cur == (int)g.hist.revs.size() - 1 && g.hist.cur > 0) {
         Revision& r = g.hist.revs[g.hist.cur];
+        pctFromPx(curScreen());
         r.doc = g.doc; r.note = note; r.sel = g.sel; r.time = nowStamp();
         if (g.hist.saved == g.hist.cur) g.hist.saved = -1;
         g.dirty = true;

@@ -109,6 +109,7 @@ void renameVarRefs(Document& d, const std::string& from, const std::string& to) 
     for (auto& s : d.screens)
         for (auto& w : s.widgets) {
             if (w.bind == from) w.bind = to;
+            for (auto& b : w.sb) if (b.var == from) b.var = to;
             for (auto& e : w.events) if (e.var == from) e.var = to;
         }
 }

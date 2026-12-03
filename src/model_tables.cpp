@@ -124,7 +124,7 @@ bool styleShown(int p, WType t) {
 #define XF(key, field, a, b) {key, [](Extra& x) -> int& { return x.field; }, a, b}
 
 const ExtraField kExtraFields[] = {
-    XF("long", longMode, 0, 3), XF("fx", fx, 0, 3), XF("fx_size", fxSize, 1, 12), XF("fx_dx", fxDx, -20, 20), XF("fx_dy", fxDy, -20, 20), XF("fx_color", fxColor, 0, 0xFFFFFF), XF("fx_opa", fxOpa, 0, 255),
+    XF("long", longMode, 0, 4), XF("fx", fx, 0, 3), XF("fx_size", fxSize, 1, 12), XF("fx_dx", fxDx, -20, 20), XF("fx_dy", fxDy, -20, 20), XF("fx_color", fxColor, 0, 0xFFFFFF), XF("fx_opa", fxOpa, 0, 255),
     XF("focus_x", img.focusX, 0, 100), XF("focus_y", img.focusY, 0, 100), XF("blur", img.blur, 0, 40), XF("bright", img.bright, -100, 100), XF("sat", img.sat, -100, 100),
     XF("shade", img.shade, 0, 100), XF("shade_dir", img.shadeDir, 0, 2), XF("crisp", img.crisp, 0, 1), XF("cut", img.cut, 0, 100),
     XF("flex", flex, 0, 4), XF("flex_main", flexMain, 0, 5), XF("flex_cross", flexCross, 0, 2), XF("flex_gap", flexGap, 0, 400), XF("grow", grow, 0, 20),
@@ -136,11 +136,73 @@ const ExtraField kExtraFields[] = {
     XF("pivot_x", pivotX, 0, 100), XF("pivot_y", pivotY, 0, 100), XF("scl_mode", sclMode, 0, 5), XF("ticks", ticks, 2, 201), XF("major", major, 1, 100),
     XF("scl_angle", sclAngle, 10, 360), XF("scl_rot", sclRot, 0, 359), XF("scl_labels", sclLabels, 0, 1), XF("div_h", divH, 0, 20), XF("div_v", divV, 0, 20),
     XF("recolor", recolor, 0, 1), XF("span_overflow", spanOverflow, 0, 1), XF("span_lines", spanLines, 0, 50), XF("span_indent", spanIndent, 0, 400),
-    XF("tile_cols", tileCols, 0, 20), XF("step", step, 1, 1000000)};
+    XF("tile_cols", tileCols, 0, 20), XF("step", step, 1, 1000000),
+    XF("ux", ux, 0, 1), XF("uy", uy, 0, 1), XF("uw", uw, 0, 1), XF("uh", uh, 0, 1),
+    XF("pcx", pcx, -1000, 1000), XF("pcy", pcy, -1000, 1000), XF("pcw", pcw, 0, 1000), XF("pch", pch, 0, 1000),
+    XF("min_w", minW, 0, 4096), XF("max_w", maxW, 0, 4096), XF("min_h", minH, 0, 4096), XF("max_h", maxH, 0, 4096),
+    XF("flags_on", flagsOn, 0, 0x7FFFFF), XF("flags_off", flagsOff, 0, 0x7FFFFF), XF("states", states, 0, 0xFFF),
+    XF("sb_mode", sbMode, 0, 4), XF("scr_dir", scrDir, 0, 8), XF("snap_x", snapX, 0, 4), XF("snap_y", snapY, 0, 4)};
 
 #undef XF
 
 const int kExtraFieldCount = (int)(sizeof kExtraFields / sizeof kExtraFields[0]);
+
+// ───────────────────────── 플래그·상태 ─────────────────────────
+// 순서가 저장 비트다. 뒤에만 더한다
+const LvName kObjFlags[] = {
+    {"CLICKABLE", "입력 장치로 누를 수 있음"},
+    {"CLICK_FOCUSABLE", "누르면 FOCUSED 상태가 됨"},
+    {"CHECKABLE", "누를 때마다 CHECKED 상태가 바뀜"},
+    {"SCROLLABLE", "내용이 넘치면 스크롤할 수 있음"},
+    {"SCROLL_ELASTIC", "끝을 넘겨 끌면 늘어났다가 돌아옴"},
+    {"SCROLL_MOMENTUM", "튕기듯 밀면 관성으로 더 스크롤됨"},
+    {"SCROLL_ONE", "스냅되는 자식을 한 번에 하나씩만 넘김"},
+    {"SCROLL_CHAIN_HOR", "가로 스크롤이 끝나면 부모가 이어서 스크롤함"},
+    {"SCROLL_CHAIN_VER", "세로 스크롤이 끝나면 부모가 이어서 스크롤함"},
+    {"SCROLL_ON_FOCUS", "포커스를 받으면 보이도록 부모를 스크롤함"},
+    {"SCROLL_WITH_ARROW", "포커스를 받은 채 화살표 키로 스크롤함"},
+    {"SNAPPABLE", "부모에 스냅이 있으면 이 위젯에 맞춰 멈춤"},
+    {"PRESS_LOCK", "누른 채 밖으로 나가도 눌린 상태를 유지함"},
+    {"EVENT_BUBBLE", "이벤트를 부모에게도 보냄"},
+    {"GESTURE_BUBBLE", "제스처를 부모에게 보냄"},
+    {"ADV_HITTEST", "둥근 모서리 등 실제 모양으로 누름을 판정함"},
+    {"IGNORE_LAYOUT", "Flex 배치가 이 위젯의 자리를 정하지 않음"},
+    {"FLOATING", "부모가 스크롤해도 움직이지 않고 배치에서도 빠짐"},
+    {"OVERFLOW_VISIBLE", "자식이 밖으로 나가도 자르지 않음"},
+    {"USER_1", "사용자 플래그(코드에서 lv_obj_has_flag로 확인)"},
+    {"USER_2", "사용자 플래그(코드에서 lv_obj_has_flag로 확인)"},
+    {"USER_3", "사용자 플래그(코드에서 lv_obj_has_flag로 확인)"},
+    {"USER_4", "사용자 플래그(코드에서 lv_obj_has_flag로 확인)"},
+};
+const int kObjFlagCount = (int)(sizeof kObjFlags / sizeof kObjFlags[0]);
+
+const LvName kObjStates[] = {
+    {"CHECKED", "체크된 채로 시작"},
+    {"DISABLED", "비활성: 누를 수 없고 DISABLED 스타일로 보임"},
+    {"FOCUSED", "포커스를 받은 채로 시작"},
+    {"FOCUS_KEY", "키보드·엔코더로 포커스를 받은 상태"},
+    {"EDITED", "엔코더로 편집 중인 상태"},
+    {"HOVERED", "포인터가 올라간 상태"},
+    {"PRESSED", "눌린 상태"},
+    {"SCROLLED", "스크롤된 상태"},
+    {"USER_1", "사용자 상태(코드에서 lv_obj_has_state로 확인)"},
+    {"USER_2", "사용자 상태(코드에서 lv_obj_has_state로 확인)"},
+    {"USER_3", "사용자 상태(코드에서 lv_obj_has_state로 확인)"},
+    {"USER_4", "사용자 상태(코드에서 lv_obj_has_state로 확인)"},
+};
+const int kObjStateCount = (int)(sizeof kObjStates / sizeof kObjStates[0]);
+
+bool checkedIsField(WType t) { return t == WType::Switch || t == WType::Checkbox; }
+
+static const char* kSbKey[SB_COUNT] = {"hidden", "clickable", "checked", "disabled"};
+static const char* kSbLv[SB_COUNT] = {"LV_OBJ_FLAG_HIDDEN", "LV_OBJ_FLAG_CLICKABLE", "LV_STATE_CHECKED", "LV_STATE_DISABLED"};
+static const char* kSboKey[SBO_COUNT] = {"eq", "ne", "gt", "ge", "lt", "le"};
+static const char* kSboSym[SBO_COUNT] = {"==", "!=", ">", ">=", "<", "<="};
+const char* sbKey(int what) { return kSbKey[std::clamp(what, 0, SB_COUNT - 1)]; }
+const char* sbLv(int what) { return kSbLv[std::clamp(what, 0, SB_COUNT - 1)]; }
+bool sbIsState(int what) { return what == SB_CHECKED || what == SB_DISABLED; }
+const char* sboKey(int op) { return kSboKey[std::clamp(op, 0, SBO_COUNT - 1)]; }
+const char* sboSym(int op) { return kSboSym[std::clamp(op, 0, SBO_COUNT - 1)]; }
 
 // ───────────────────────── 움직임 ─────────────────────────
 static const MotionInfo kMotions[MO_COUNT] = {

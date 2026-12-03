@@ -205,25 +205,60 @@ static void propsSize(Widget& w, float W) {
         const Rect* r = nullptr;
         auto it = lvhost::coords().find(w.id);
         if (it != lvhost::coords().end()) r = &it->second;
-        float half = (W - px(16)) * 0.5f;
+        const float ub = px(24), half = (W - px(16)) * 0.5f, field = half - ub - px(4);
+        const Rect pc = lvhost::contentRect(w.parent);
+        // 칸 오른쪽의 단위 단추: px ↔ %(부모 콘텐츠 영역 기준, lv_pct)
+        auto unitBtn = [&](const char* id, int& unit, int& pct, int& seen, int pxv, int size, const char* what) {
+            ImGui::SameLine(0, px(4));
+            ImVec2 p = ImGui::GetCursorScreenPos();
+            const bool hit = ImGui::InvisibleButton(id, ImVec2(ub, px(26)));
+            const bool hv = ImGui::IsItemHovered();
+            const char* t = unit ? "%" : "px";
+            ImDrawList* d = ImGui::GetWindowDrawList();
+            if (hv) d->AddRectFilled(p, p + ImVec2(ub, px(26)), col::hover);
+            textAt(d, F.mono, 12, p + ImVec2((ub - textW(F.mono, 12, t)) * 0.5f, px(6)), unit ? col::red : col::ink3, t);
+            tooltip(unit ? "부모 콘텐츠 영역의 % (lv_pct). 누르면 px" : "px. 누르면 부모 콘텐츠 영역의 % (lv_pct)");
+            if (!hit) return;
+            unit = !unit;
+            if (unit) { pct = (int)std::lround(pxv * 100.0 / std::max(1, size)); seen = pxv; }
+            commit(w.name + " " + what + (unit ? " %" : " px"));
+        };
+        // %면 % 값을 고치고, 그린 크기(px)도 함께 맞춘다
+        auto pctField = [&](const char* id, const char* label, int& pct, int& pxv, int& seen, int lo, int size, bool dim) {
+            const int res = scrubInt(id, label, &pct, lo, 1000, field, dim);
+            if (res) { pxv = pct * std::max(1, size) / 100; seen = pxv; }
+            return res;
+        };
         int res;
-        res = scrubInt("##x", "X", &w.x, -4096, 4096, half);
-        snprintf(b, sizeof b, "%s X %d", w.name.c_str(), w.x);
+        if (w.x2.ux) res = pctField("##x", "X", w.x2.pcx, w.x, w.x2.seenX, -1000, rw(pc), false);
+        else res = scrubInt("##x", "X", &w.x, -4096, 4096, field);
+        snprintf(b, sizeof b, w.x2.ux ? "%s X %d%%" : "%s X %d", w.name.c_str(), w.x2.ux ? w.x2.pcx : w.x);
         handleField(res, b);
+        unitBtn("##ux", w.x2.ux, w.x2.pcx, w.x2.seenX, w.x, rw(pc), "X");
         ImGui::SameLine(0, px(16));
-        res = scrubInt("##y", "Y", &w.y, -4096, 4096, half);
-        snprintf(b, sizeof b, "%s Y %d", w.name.c_str(), w.y);
+        if (w.x2.uy) res = pctField("##y", "Y", w.x2.pcy, w.y, w.x2.seenY, -1000, rh(pc), false);
+        else res = scrubInt("##y", "Y", &w.y, -4096, 4096, field);
+        snprintf(b, sizeof b, w.x2.uy ? "%s Y %d%%" : "%s Y %d", w.name.c_str(), w.x2.uy ? w.x2.pcy : w.y);
         handleField(res, b);
+        unitBtn("##uy", w.x2.uy, w.x2.pcy, w.x2.seenY, w.y, rh(pc), "Y");
         int ww = (w.autoSize && r) ? rw(*r) : w.w, hh = (w.autoSize && r) ? rh(*r) : w.h;
-        res = scrubInt("##w", "W", &ww, 1, 4096, half, w.autoSize);
-        if (res) { w.h = hh; w.w = ww; w.autoSize = false; }
-        snprintf(b, sizeof b, "%s 폭 %d", w.name.c_str(), ww);
+        if (w.x2.uw && !w.autoSize) res = pctField("##w", "W", w.x2.pcw, w.w, w.x2.seenW, 1, rw(pc), false);
+        else {
+            res = scrubInt("##w", "W", &ww, 1, 4096, field, w.autoSize);
+            if (res) { w.h = hh; w.w = ww; w.autoSize = false; }
+        }
+        snprintf(b, sizeof b, w.x2.uw ? "%s 폭 %d%%" : "%s 폭 %d", w.name.c_str(), w.x2.uw ? w.x2.pcw : ww);
         handleField(res, b);
+        unitBtn("##uw", w.x2.uw, w.x2.pcw, w.x2.seenW, ww, rw(pc), "폭");
         ImGui::SameLine(0, px(16));
-        res = scrubInt("##h", "H", &hh, 1, 4096, half, w.autoSize);
-        if (res) { w.w = ww; w.h = hh; w.autoSize = false; }
-        snprintf(b, sizeof b, "%s 높이 %d", w.name.c_str(), hh);
+        if (w.x2.uh && !w.autoSize) res = pctField("##h", "H", w.x2.pch, w.h, w.x2.seenH, 1, rh(pc), false);
+        else {
+            res = scrubInt("##h", "H", &hh, 1, 4096, field, w.autoSize);
+            if (res) { w.w = ww; w.h = hh; w.autoSize = false; }
+        }
+        snprintf(b, sizeof b, w.x2.uh ? "%s 높이 %d%%" : "%s 높이 %d", w.name.c_str(), w.x2.uh ? w.x2.pch : hh);
         handleField(res, b);
+        unitBtn("##uh", w.x2.uh, w.x2.pch, w.x2.seenH, hh, rh(pc), "높이");
         gap(8);
         int a = w.align;
         if (alignPicker("##align", &a) && a != w.align) {
@@ -270,6 +305,8 @@ static void drawWidgetProps(Widget& w) {
     propsEvents(w, W);
     gap(14);
     propsMotion(w, W);
+    gap(14);
+    propsFlags(w, W);
     gap(24);
 }
 

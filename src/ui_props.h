@@ -9,3 +9,4 @@ bool propsSettings(Widget& w, float W);    // 02 설정 (ui_props_settings.cpp).
 void propsStyle(Widget& w, float W);       // 03 스타일 (ui_props_style.cpp)
 void propsEvents(Widget& w, float W);      // 04 이벤트 (ui_props_events.cpp)
 void propsMotion(Widget& w, float W);      // 05 움직임 (ui_props_events.cpp)
+void propsFlags(Widget& w, float W);       // 06 플래그·상태 (ui_props_flags.cpp)

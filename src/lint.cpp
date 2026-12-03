@@ -31,6 +31,8 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
                     for (size_t i = 1; i < d.langs.size(); i++)
                         if (i - 1 >= w.tr.size() || w.tr[i - 1].empty()) { out.push_back({w.id, false, "번역 없음: " + d.langs[i]}); break; }
         if (!w.bind.empty() && !findVar(d, w.bind)) out.push_back({w.id, true, "없는 변수 " + w.bind + "에 묶임"});
+        for (int k = 0; k < SB_COUNT; k++)
+            if (!w.sb[k].var.empty() && !findVar(d, w.sb[k].var)) out.push_back({w.id, true, std::string(sbLv(k)) + " 조건: 없는 변수 " + w.sb[k].var});
         for (auto& e : w.events) {
             if (e.act == ACT_NONE) continue;
             if (actOnVar(e.act) ? !findVar(d, e.var) : !findWidget(s, e.target))

@@ -1,5 +1,6 @@
 // Higenis Studio for LVGL — 데이터 모델: 위젯 형식 표, 도면 구조, 트리 조작
 #pragma once
+#include <climits>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -97,6 +98,30 @@ struct EventBind {
     int val = 0;
 };
 
+// 상태 조건: 변수 값에 따라 플래그·상태를 켜고 끈다(lv_obj_bind_flag_if_*, lv_obj_bind_state_if_*)
+enum { SB_HIDDEN, SB_CLICKABLE, SB_CHECKED, SB_DISABLED, SB_COUNT };
+enum { SBO_EQ, SBO_NE, SBO_GT, SBO_GE, SBO_LT, SBO_LE, SBO_COUNT };
+struct StateBind {
+    std::string var;                  // 비면 없음
+    int op = SBO_EQ, val = 0;
+    bool operator==(const StateBind& o) const { return var == o.var && op == o.op && val == o.val; }
+};
+const char* sbKey(int what);          // hidden clickable checked disabled
+const char* sbLv(int what);           // LV_OBJ_FLAG_HIDDEN … LV_STATE_DISABLED
+bool sbIsState(int what);
+const char* sboKey(int op);           // eq ne gt ge lt le
+const char* sboSym(int op);           // == != > >= < <=
+
+// LVGL 객체 플래그·상태. 비트 순서는 저장 형식이라 바꾸지 않는다
+struct LvName { const char* name; const char* ko; };   // LV_OBJ_FLAG_·LV_STATE_ 뒤의 이름, 설명
+extern const LvName kObjFlags[];
+extern const int kObjFlagCount;
+extern const LvName kObjStates[];
+extern const int kObjStateCount;
+enum { OF_CLICKABLE = 0, OF_CHECKABLE = 2, OF_SCROLLABLE = 3 };
+enum { OS_CHECKED = 0, OS_DISABLED = 1 };
+bool checkedIsField(WType t);         // 체크됨을 설정(checked)으로 정하는 형식(스위치·체크박스)
+
 // 그림을 장치에 넣기 전에 미리 손보는 것(실행 중 부담 없음)
 struct ImageFx {
     int focusX = 50, focusY = 50;     // 채움일 때 보이는 자리(%)
@@ -136,6 +161,16 @@ struct Extra {
     int spanOverflow = 0, spanLines = 0, spanIndent = 0;   // 스팬: 오버플로 0 자르기·1 말줄임, 최대 줄 수(0 제한 없음), 첫 줄 들여쓰기
     int tileCols = 0;                 // 타일 뷰: 한 줄에 놓을 타일 수(0이면 한 줄로 길게)
     int step = 1;                     // 스핀박스: 한 번에 바뀌는 크기(1, 10, 100 …)
+    // 모든 위젯 공통
+    int ux = 0, uy = 0, uw = 0, uh = 0;       // X·Y·W·H 단위: 0 px, 1 %(부모 콘텐츠 영역 기준, lv_pct)
+    int pcx = 0, pcy = 0, pcw = 100, pch = 100;   // % 단위일 때의 값. px 칸(x, y, w, h)은 마지막으로 그린 크기
+    int minW = 0, maxW = 0, minH = 0, maxH = 0;   // 최소·최대 크기 px(0 없음)
+    int flagsOn = 0, flagsOff = 0;    // 플래그(kObjFlags 순서의 비트): 켬·끔. 둘 다 아니면 LVGL 기본
+    int states = 0;                   // 시작 상태(kObjStates 순서의 비트)
+    int sbMode = 0;                   // 스크롤바 모드: 0 기본, 1 OFF, 2 ON, 3 ACTIVE, 4 AUTO
+    int scrDir = 0;                   // 스크롤 방향: 0 기본, 1 NONE, 2 LEFT, 3 RIGHT, 4 TOP, 5 BOTTOM, 6 HOR, 7 VER, 8 ALL
+    int snapX = 0, snapY = 0;         // 스크롤 스냅: 0 기본, 1 NONE, 2 START, 3 END, 4 CENTER
+    int seenX = INT_MIN, seenY = INT_MIN, seenW = INT_MIN, seenH = INT_MIN;   // 저장 안 함: % 단위를 맞춘 뒤의 px(다르면 사용자가 px를 바꾼 것)
     ImageFx img;
 };
 struct ExtraField { const char* key; int& (*get)(Extra&); int minv, maxv; };
@@ -188,6 +223,7 @@ struct Widget {
     std::vector<EventBind> events;
     std::vector<Motion> motions;
     std::string bind;                 // 값을 묶은 변수 이름(비면 없음)
+    StateBind sb[SB_COUNT];           // 상태 조건
     std::string styleName;            // 연결한 공유 스타일(비면 없음). 값은 style에 그대로 들어 있다
     std::vector<std::string> tr;      // 번역: langs[1..]의 글자(비면 첫 언어 글자를 쓴다)
     std::string compName;             // 컴포넌트 인스턴스의 위젯이면 그 컴포넌트

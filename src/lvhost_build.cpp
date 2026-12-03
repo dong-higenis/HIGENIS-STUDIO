@@ -11,6 +11,30 @@ namespace lvhost {
 
 // 변수: 도면의 변수마다 LVGL subject 하나. 위젯을 묶으면 값이 함께 바뀐다
 std::map<std::string, lv_subject_t> g_subj;
+std::map<int, int> g_baseFlags;   // 위젯 id → 덧씌우기 전의 플래그(kObjFlags 비트)
+
+// kObjFlags·kObjStates와 같은 순서
+const lv_obj_flag_t kLvFlags[] = {
+    LV_OBJ_FLAG_CLICKABLE, LV_OBJ_FLAG_CLICK_FOCUSABLE, LV_OBJ_FLAG_CHECKABLE, LV_OBJ_FLAG_SCROLLABLE, LV_OBJ_FLAG_SCROLL_ELASTIC,
+    LV_OBJ_FLAG_SCROLL_MOMENTUM, LV_OBJ_FLAG_SCROLL_ONE, LV_OBJ_FLAG_SCROLL_CHAIN_HOR, LV_OBJ_FLAG_SCROLL_CHAIN_VER, LV_OBJ_FLAG_SCROLL_ON_FOCUS,
+    LV_OBJ_FLAG_SCROLL_WITH_ARROW, LV_OBJ_FLAG_SNAPPABLE, LV_OBJ_FLAG_PRESS_LOCK, LV_OBJ_FLAG_EVENT_BUBBLE, LV_OBJ_FLAG_GESTURE_BUBBLE,
+    LV_OBJ_FLAG_ADV_HITTEST, LV_OBJ_FLAG_IGNORE_LAYOUT, LV_OBJ_FLAG_FLOATING, LV_OBJ_FLAG_OVERFLOW_VISIBLE,
+    LV_OBJ_FLAG_USER_1, LV_OBJ_FLAG_USER_2, LV_OBJ_FLAG_USER_3, LV_OBJ_FLAG_USER_4};
+const lv_state_t kLvStates[] = {LV_STATE_CHECKED, LV_STATE_DISABLED, LV_STATE_FOCUSED, LV_STATE_FOCUS_KEY, LV_STATE_EDITED, LV_STATE_HOVERED,
+                                LV_STATE_PRESSED, LV_STATE_SCROLLED, LV_STATE_USER_1, LV_STATE_USER_2, LV_STATE_USER_3, LV_STATE_USER_4};
+static_assert(sizeof kLvFlags / sizeof kLvFlags[0] == 23, "kObjFlags");
+static_assert(sizeof kLvStates / sizeof kLvStates[0] == 12, "kObjStates");
+
+int flagBits(lv_obj_t* o) {
+    int b = 0;
+    for (int i = 0; i < kObjFlagCount; i++) if (lv_obj_has_flag(o, kLvFlags[i])) b |= 1 << i;
+    return b;
+}
+int stateBits(lv_obj_t* o) {
+    int b = 0;
+    for (int i = 0; i < kObjStateCount; i++) if (lv_obj_has_state(o, kLvStates[i])) b |= 1 << i;
+    return b;
+}
 
 lv_obj_t* childParent(const Widget* parent, lv_obj_t* o) {
     return parent && parent->type == WType::Win ? higenis_win_content(o) : o;
@@ -435,9 +459,13 @@ void applyCommon(const Screen& scr, const Widget& w, lv_obj_t* o) {
         lv_obj_set_pos(o, 0, 0);
     } else if (!isPage(w.type)) {   // 페이지는 담는 위젯이 크기와 자리를 정한다
         if (w.autoSize) lv_obj_set_size(o, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-        else lv_obj_set_size(o, w.w, w.h);
-        lv_obj_align(o, kAlign[w.align], w.x, w.y);   // 배치 안에서는 LVGL이 자리를 정한다
+        else lv_obj_set_size(o, w.x2.uw ? lv_pct(w.x2.pcw) : w.w, w.x2.uh ? lv_pct(w.x2.pch) : w.h);
+        lv_obj_align(o, kAlign[w.align], w.x2.ux ? lv_pct(w.x2.pcx) : w.x, w.x2.uy ? lv_pct(w.x2.pcy) : w.y);   // 배치 안에서는 LVGL이 자리를 정한다
     }
+    if (w.x2.minW) lv_obj_set_style_min_width(o, w.x2.minW, 0);
+    if (w.x2.maxW) lv_obj_set_style_max_width(o, w.x2.maxW, 0);
+    if (w.x2.minH) lv_obj_set_style_min_height(o, w.x2.minH, 0);
+    if (w.x2.maxH) lv_obj_set_style_max_height(o, w.x2.maxH, 0);
     if (w.type == WType::Container && w.x2.flex) {
         static const lv_flex_flow_t flow[] = {LV_FLEX_FLOW_ROW, LV_FLEX_FLOW_ROW, LV_FLEX_FLOW_COLUMN, LV_FLEX_FLOW_ROW_WRAP, LV_FLEX_FLOW_COLUMN_WRAP};
         static const lv_flex_align_t mainA[] = {LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_SPACE_AROUND};
@@ -452,6 +480,21 @@ void applyCommon(const Screen& scr, const Widget& w, lv_obj_t* o) {
     if (w.hidden) lv_obj_set_hidden(o, true);
     if (wantsClick(w)) lv_obj_set_clickable(o, true);
     if (w.type == WType::Image) lv_obj_set_style_border_post(o, true, 0);   // 액자: 테두리를 그림 위에
+    // 플래그: LVGL 기본 위에 켬·끔을 덧씌운다. 덧씌우기 전을 기억해 속성 패널이 기본값을 보인다
+    g_baseFlags[w.id] = flagBits(o);
+    for (int i = 0; i < kObjFlagCount; i++) {
+        if (w.x2.flagsOn & (1 << i)) lv_obj_add_flag(o, kLvFlags[i]);
+        else if (w.x2.flagsOff & (1 << i)) lv_obj_remove_flag(o, kLvFlags[i]);
+    }
+    for (int i = 0; i < kObjStateCount; i++)
+        if ((w.x2.states & (1 << i)) && !(i == OS_CHECKED && checkedIsField(w.type))) lv_obj_add_state(o, kLvStates[i]);
+    if (w.x2.sbMode) lv_obj_set_scrollbar_mode(o, (lv_scrollbar_mode_t)(w.x2.sbMode - 1));
+    if (w.x2.scrDir) {
+        static const lv_dir_t dirs[] = {LV_DIR_NONE, LV_DIR_LEFT, LV_DIR_RIGHT, LV_DIR_TOP, LV_DIR_BOTTOM, LV_DIR_HOR, LV_DIR_VER, LV_DIR_ALL};
+        lv_obj_set_scroll_dir(o, dirs[std::clamp(w.x2.scrDir - 1, 0, 7)]);
+    }
+    if (w.x2.snapX) lv_obj_set_scroll_snap_x(o, (lv_scroll_snap_t)(w.x2.snapX - 1));
+    if (w.x2.snapY) lv_obj_set_scroll_snap_y(o, (lv_scroll_snap_t)(w.x2.snapY - 1));
     for (int st = 0; st < ST_COUNT; st++) {
         const lv_style_selector_t sel = LV_PART_MAIN | lvState(st);
         if (w.style[st][SP_TEXT_FONT].set || w.style[st][SP_FACE].set) {
@@ -497,6 +540,38 @@ void applyCommon(const Screen& scr, const Widget& w, lv_obj_t* o) {
                     lv_obj_set_style_arc_width(o, v.v, (lv_style_selector_t)LV_PART_INDICATOR | (lv_style_selector_t)lvState(st));
                 }
                 break;
+            }
+        }
+    }
+}
+
+// 상태 조건. 편집 화면에서는 HIDDEN 조건을 걸지 않는다(위젯을 고를 수 있게)
+void bindStates(const Widget& w, lv_obj_t* o, bool editing) {
+    for (int k = 0; k < SB_COUNT; k++) {
+        const StateBind& b = w.sb[k];
+        auto it = b.var.empty() ? g_subj.end() : g_subj.find(b.var);
+        if (it == g_subj.end() || (editing && k == SB_HIDDEN)) continue;
+        lv_subject_t* s = &it->second;
+        const int32_t v = b.val;
+        if (sbIsState(k)) {
+            const lv_state_t st = k == SB_CHECKED ? LV_STATE_CHECKED : LV_STATE_DISABLED;
+            switch (b.op) {
+            case SBO_NE: lv_obj_bind_state_if_not_eq(o, s, st, v); break;
+            case SBO_GT: lv_obj_bind_state_if_gt(o, s, st, v); break;
+            case SBO_GE: lv_obj_bind_state_if_ge(o, s, st, v); break;
+            case SBO_LT: lv_obj_bind_state_if_lt(o, s, st, v); break;
+            case SBO_LE: lv_obj_bind_state_if_le(o, s, st, v); break;
+            default: lv_obj_bind_state_if_eq(o, s, st, v); break;
+            }
+        } else {
+            const lv_obj_flag_t f = k == SB_HIDDEN ? LV_OBJ_FLAG_HIDDEN : LV_OBJ_FLAG_CLICKABLE;
+            switch (b.op) {
+            case SBO_NE: lv_obj_bind_flag_if_not_eq(o, s, f, v); break;
+            case SBO_GT: lv_obj_bind_flag_if_gt(o, s, f, v); break;
+            case SBO_GE: lv_obj_bind_flag_if_ge(o, s, f, v); break;
+            case SBO_LT: lv_obj_bind_flag_if_lt(o, s, f, v); break;
+            case SBO_LE: lv_obj_bind_flag_if_le(o, s, f, v); break;
+            default: lv_obj_bind_flag_if_eq(o, s, f, v); break;
             }
         }
     }
@@ -563,7 +638,10 @@ lv_obj_t* makeScreen(const Document& d, int si, const fontgen::Plan& pl, std::ma
         objs[w.id] = o;
         applyCommon(s, w, o);
     }
-    for (const Widget& w : s.widgets) bindWidget(w, objs[w.id]);
+    for (const Widget& w : s.widgets) {
+        bindWidget(w, objs[w.id]);
+        bindStates(w, objs[w.id], sel >= 0);
+    }
     for (const Widget& w : s.widgets) {
         lv_obj_t* o = objs[w.id];
         if (w.type == WType::Tabview) lv_tabview_set_active(o, (uint32_t)std::max(0, shownPage(s, w, sel)), LV_ANIM_OFF);

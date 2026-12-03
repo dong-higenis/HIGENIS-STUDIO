@@ -10,6 +10,9 @@ namespace codegen {
 
 namespace {
 
+// 자리·크기 하나: px 또는 부모 콘텐츠 영역의 %
+std::string coord(int pct, int pv, int px) { return pct ? "LV_PCT(" + std::to_string(pv) + ")" : std::to_string(px); }
+
 // 시트 하나를 쓰는 동안 아는 것. 도면 전체의 것은 DocGen과 같은 이름으로 들고 있다
 struct SheetWriter {
     const Document& d;
@@ -154,6 +157,7 @@ void SheetWriter::prologue() {
     bool sheetVars = false;
     for (auto& w : s.widgets) {
         if (!w.bind.empty() && findVar(d, w.bind)) sheetVars = true;
+        for (auto& b : w.sb) if (!b.var.empty() && findVar(d, b.var)) sheetVars = true;
         for (auto& e : w.events) if (actOnVar(e.act) && findVar(d, e.var)) sheetVars = true;
     }
     if (sheetVars) c += "#include \"ui_vars.h\"\n";
@@ -685,13 +689,17 @@ void SheetWriter::place(const Widget& w, const std::string& v) {
     if (w.type == WType::Modal) c += "    lv_obj_set_size(" + v + ", LV_PCT(100), LV_PCT(100)); /* 화면 전체 */\n";
     else if (isPage(w.type)) {}   // 탭 뷰·메뉴·타일 뷰가 크기와 자리를 정한다
     else if (w.autoSize) c += "    lv_obj_set_size(" + v + ", LV_SIZE_CONTENT, LV_SIZE_CONTENT);\n";
-    else c += "    lv_obj_set_size(" + v + ", " + std::to_string(w.w) + ", " + std::to_string(w.h) + ");\n";
+    else c += "    lv_obj_set_size(" + v + ", " + coord(w.x2.uw, w.x2.pcw, w.w) + ", " + coord(w.x2.uh, w.x2.pch, w.h) + ");\n";
     if (w.type == WType::Modal || isPage(w.type)) {
     } else if (flexParentOf(s, w)) {   // 배치가 자리를 정한다
         if (w.x2.grow) c += "    lv_obj_set_flex_grow(" + v + ", " + std::to_string(w.x2.grow) + ");\n";
-    } else if (w.align == 0 && w.type != WType::Keyboard) c += "    lv_obj_set_pos(" + v + ", " + std::to_string(w.x) + ", " + std::to_string(w.y) + ");\n";
+    } else if (w.align == 0 && w.type != WType::Keyboard) c += "    lv_obj_set_pos(" + v + ", " + coord(w.x2.ux, w.x2.pcx, w.x) + ", " + coord(w.x2.uy, w.x2.pcy, w.y) + ");\n";
     // 키보드는 만들 때 LVGL이 아래 가운데로 정렬해 둔다. set_pos는 그 기준을 그대로 두어 화면 밖으로 밀리므로 기준을 함께 준다
-    else c += "    lv_obj_align(" + v + ", " + alignLv(w.align) + ", " + std::to_string(w.x) + ", " + std::to_string(w.y) + ");\n";
+    else c += "    lv_obj_align(" + v + ", " + alignLv(w.align) + ", " + coord(w.x2.ux, w.x2.pcx, w.x) + ", " + coord(w.x2.uy, w.x2.pcy, w.y) + ");\n";
+    if (w.x2.minW) c += "    lv_obj_set_style_min_width(" + v + ", " + std::to_string(w.x2.minW) + ", 0);\n";
+    if (w.x2.maxW) c += "    lv_obj_set_style_max_width(" + v + ", " + std::to_string(w.x2.maxW) + ", 0);\n";
+    if (w.x2.minH) c += "    lv_obj_set_style_min_height(" + v + ", " + std::to_string(w.x2.minH) + ", 0);\n";
+    if (w.x2.maxH) c += "    lv_obj_set_style_max_height(" + v + ", " + std::to_string(w.x2.maxH) + ", 0);\n";
     if (w.type == WType::Container && w.x2.flex) {
         static const char* flow[] = {"ROW", "ROW", "COLUMN", "ROW_WRAP", "COLUMN_WRAP"};
         static const char* mainA[] = {"START", "CENTER", "END", "SPACE_BETWEEN", "SPACE_EVENLY", "SPACE_AROUND"};
@@ -705,6 +713,19 @@ void SheetWriter::place(const Widget& w, const std::string& v) {
     if (w.hidden) c += "    lv_obj_add_flag(" + v + ", LV_OBJ_FLAG_HIDDEN);\n";
     if (wantsClick(w)) c += "    lv_obj_add_flag(" + v + ", LV_OBJ_FLAG_CLICKABLE);\n";
     if (w.type == WType::Image) c += "    lv_obj_set_style_border_post(" + v + ", true, 0); /* 테두리를 그림 위에 */\n";
+    for (int i = 0; i < kObjFlagCount; i++) {
+        if (w.x2.flagsOn & (1 << i)) c += "    lv_obj_add_flag(" + v + ", LV_OBJ_FLAG_" + kObjFlags[i].name + ");\n";
+        else if (w.x2.flagsOff & (1 << i)) c += "    lv_obj_remove_flag(" + v + ", LV_OBJ_FLAG_" + kObjFlags[i].name + ");\n";
+    }
+    for (int i = 0; i < kObjStateCount; i++)
+        if ((w.x2.states & (1 << i)) && !(i == OS_CHECKED && checkedIsField(w.type))) c += "    lv_obj_add_state(" + v + ", LV_STATE_" + kObjStates[i].name + ");\n";
+    static const char* sbm[] = {"OFF", "ON", "ACTIVE", "AUTO"};
+    static const char* dirs[] = {"NONE", "LEFT", "RIGHT", "TOP", "BOTTOM", "HOR", "VER", "ALL"};
+    static const char* snap[] = {"NONE", "START", "END", "CENTER"};
+    if (w.x2.sbMode) c += std::string("    lv_obj_set_scrollbar_mode(") + v + ", LV_SCROLLBAR_MODE_" + sbm[std::clamp(w.x2.sbMode - 1, 0, 3)] + ");\n";
+    if (w.x2.scrDir) c += std::string("    lv_obj_set_scroll_dir(") + v + ", LV_DIR_" + dirs[std::clamp(w.x2.scrDir - 1, 0, 7)] + ");\n";
+    if (w.x2.snapX) c += std::string("    lv_obj_set_scroll_snap_x(") + v + ", LV_SCROLL_SNAP_" + snap[std::clamp(w.x2.snapX - 1, 0, 3)] + ");\n";
+    if (w.x2.snapY) c += std::string("    lv_obj_set_scroll_snap_y(") + v + ", LV_SCROLL_SNAP_" + snap[std::clamp(w.x2.snapY - 1, 0, 3)] + ");\n";
 }
 
 // 상태별 스타일
@@ -801,6 +822,13 @@ void SheetWriter::events(const Widget& w, const std::string& v) {
 void SheetWriter::bindings() {
     std::string bc;
     for (auto& w : s.widgets) {
+        for (int k = 0; k < SB_COUNT; k++) {   // 상태 조건: 변수 값이 맞으면 켜고 아니면 끈다
+            const StateBind& b = w.sb[k];
+            if (b.var.empty() || !findVar(d, b.var)) continue;
+            static const char* ops[] = {"eq", "not_eq", "gt", "ge", "lt", "le"};
+            bc += std::string("    lv_obj_bind_") + (sbIsState(k) ? "state" : "flag") + "_if_" + ops[std::clamp(b.op, 0, SBO_COUNT - 1)] + "(" + var(w.id) + ", &" +
+                  varIdent(b.var) + ", " + sbLv(k) + ", " + std::to_string(b.val) + ");\n";
+        }
         if (w.bind.empty() || !findVar(d, w.bind)) continue;
         const std::string v = var(w.id), sv = "&" + varIdent(w.bind);
         switch (w.type) {

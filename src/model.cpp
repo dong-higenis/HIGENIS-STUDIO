@@ -80,6 +80,80 @@ const Widget* flexParentOf(const Screen& s, const Widget& w) {
 
 bool flexRow(int flex) { return flex == 1 || flex == 3; }
 
+const Widget* gridParentOf(const Screen& s, const Widget& w) {
+    const Widget* p = w.parent ? findWidget(s, w.parent) : nullptr;
+    return p && isGridBox(*p) ? p : nullptr;
+}
+
+std::vector<GridTrack> parseTracks(const std::string& s) {
+    std::vector<GridTrack> o;
+    size_t i = 0;
+    while (i < s.size()) {
+        while (i < s.size() && (s[i] == ' ' || s[i] == ',' || s[i] == '\t')) i++;
+        size_t j = i;
+        while (j < s.size() && s[j] != ' ' && s[j] != ',' && s[j] != '\t') j++;
+        if (j > i) {
+            std::string t = s.substr(i, j - i);
+            for (char& c : t) c = (char)tolower((unsigned char)c);
+            GridTrack k;
+            if (t == "content" || t == "auto") k = {2, 0};
+            else if (t.size() > 2 && t.compare(t.size() - 2, 2, "fr") == 0) k = {1, std::clamp(atoi(t.c_str()), 1, 100)};
+            else k = {0, std::clamp(atoi(t.c_str()), 0, 4096)};
+            if (o.size() < 64) o.push_back(k);
+        }
+        i = j;
+    }
+    if (o.empty()) o.push_back({1, 1});
+    return o;
+}
+
+// 한 방향의 트랙: 크기와 시작 자리
+static void lineUp(const std::vector<GridTrack>& tr, const std::vector<int>& content, int start, int total, int gap, int align, std::vector<int>& pos, std::vector<int>& size) {
+    const int n = (int)tr.size();
+    size.assign(n, 0);
+    int used = gap * std::max(0, n - 1), frs = 0;
+    for (int k = 0; k < n; k++) {
+        if (tr[k].kind == 0) size[k] = tr[k].v;
+        else if (tr[k].kind == 2) size[k] = content[k];
+        else frs += tr[k].v;
+        if (tr[k].kind != 1) used += size[k];
+    }
+    const int free = std::max(0, total - used);
+    if (frs) {   // 남는 자리를 fr 비율로
+        for (int k = 0; k < n; k++) if (tr[k].kind == 1) size[k] = free * tr[k].v / frs;
+    }
+    int off = 0, g = gap;
+    const int left = frs ? 0 : free;
+    switch (align) {
+    case 1: off = left / 2; break;                                                   // CENTER
+    case 2: off = left; break;                                                       // END
+    case 3: off = left / (n + 1); g += left / (n + 1); break;                       // SPACE_EVENLY
+    case 4: off = left / n / 2; g += left / n; break;                               // SPACE_AROUND
+    case 5: if (n > 1) g += left / (n - 1); else off = left / 2; break;             // SPACE_BETWEEN
+    default: break;
+    }
+    pos.assign(n, 0);
+    int at = start + off;
+    for (int k = 0; k < n; k++) { pos[k] = at; at += size[k] + g; }
+}
+
+GridLines gridLines(const Screen& s, const Widget& grid, const Rect& content, const std::map<int, Rect>& coords) {
+    const std::vector<GridTrack> cols = parseTracks(grid.text2), rows = parseTracks(grid.text3);
+    std::vector<int> cw(cols.size(), 0), rh2(rows.size(), 0);   // content 트랙: 스팬 1인 위젯의 그린 크기 중 큰 것
+    for (const Widget& c : s.widgets) {
+        if (c.parent != grid.id || c.hidden) continue;
+        auto it = coords.find(c.id);
+        if (it == coords.end()) continue;
+        const int col = std::clamp(c.x2.cellCol, 0, (int)cols.size() - 1), row = std::clamp(c.x2.cellRow, 0, (int)rows.size() - 1);
+        if (c.x2.cellColSpan <= 1) cw[col] = std::max(cw[col], rw(it->second));
+        if (c.x2.cellRowSpan <= 1) rh2[row] = std::max(rh2[row], rh(it->second));
+    }
+    GridLines g;
+    lineUp(cols, cw, content.x1, rw(content), grid.x2.flexGap, grid.x2.gridColAlign, g.x, g.w);
+    lineUp(rows, rh2, content.y1, rh(content), grid.x2.flexGap, grid.x2.gridRowAlign, g.y, g.h);
+    return g;
+}
+
 std::string* trSource(Widget& w) {
     switch (w.type) {
     case WType::Label: case WType::Button: case WType::Checkbox: case WType::TabPage: case WType::MenuPage: case WType::Menu: case WType::Win: return &w.text;

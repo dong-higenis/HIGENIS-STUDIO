@@ -81,6 +81,7 @@ struct Frame {
     void dragGuide();
     void dragMarquee();
     void dragFlex();
+    void dragGrid();
     void dragMove();
     void dragResize();
     void dragCreate();
@@ -90,6 +91,7 @@ struct Frame {
     void drawSheet();
     void drawEmptyHint();
     void drawGuides();
+    void drawGridTracks();         // 고른 Grid(또는 그 안의 위젯)의 트랙을 점선으로
     void drawMarks();
     void drawSelection();
     void drawMeasure();

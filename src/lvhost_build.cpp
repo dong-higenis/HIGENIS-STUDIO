@@ -619,17 +619,41 @@ void applyCommon(const Screen& scr, const Widget& w, lv_obj_t* o) {
     if (w.x2.maxW) lv_obj_set_style_max_width(o, w.x2.maxW, 0);
     if (w.x2.minH) lv_obj_set_style_min_height(o, w.x2.minH, 0);
     if (w.x2.maxH) lv_obj_set_style_max_height(o, w.x2.maxH, 0);
-    if (w.type == WType::Container && w.x2.flex) {
-        static const lv_flex_flow_t flow[] = {LV_FLEX_FLOW_ROW, LV_FLEX_FLOW_ROW, LV_FLEX_FLOW_COLUMN, LV_FLEX_FLOW_ROW_WRAP, LV_FLEX_FLOW_COLUMN_WRAP};
+    if (isFlexBox(w)) {
+        static const lv_flex_flow_t flow[2][5] = {{LV_FLEX_FLOW_ROW, LV_FLEX_FLOW_ROW, LV_FLEX_FLOW_COLUMN, LV_FLEX_FLOW_ROW_WRAP, LV_FLEX_FLOW_COLUMN_WRAP},
+                                                  {LV_FLEX_FLOW_ROW_REVERSE, LV_FLEX_FLOW_ROW_REVERSE, LV_FLEX_FLOW_COLUMN_REVERSE, LV_FLEX_FLOW_ROW_WRAP_REVERSE, LV_FLEX_FLOW_COLUMN_WRAP_REVERSE}};
         static const lv_flex_align_t mainA[] = {LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_SPACE_AROUND};
         static const lv_flex_align_t crossA[] = {LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END};
-        lv_obj_set_flex_flow(o, flow[std::clamp(w.x2.flex, 0, 4)]);
+        lv_obj_set_flex_flow(o, flow[w.x2.flexRev ? 1 : 0][std::clamp(w.x2.flex, 0, 4)]);
         const lv_flex_align_t cr = crossA[std::clamp(w.x2.flexCross, 0, 2)];
-        lv_obj_set_flex_align(o, mainA[std::clamp(w.x2.flexMain, 0, 5)], cr, cr);
+        lv_obj_set_flex_align(o, mainA[std::clamp(w.x2.flexMain, 0, 5)], cr, w.x2.flexTrack ? mainA[std::clamp(w.x2.flexTrack - 1, 0, 5)] : cr);
+        lv_obj_set_style_pad_row(o, w.x2.flexGap, 0);
+        lv_obj_set_style_pad_column(o, w.x2.flexGap, 0);
+    } else if (isGridBox(w)) {   // 트랙 설명은 LVGL이 주소만 들고 있으므로 남겨 둔다
+        auto dsc = [](const std::string& t) {
+            auto v = std::make_shared<std::vector<int32_t>>();
+            for (const GridTrack& k : parseTracks(t)) v->push_back(k.kind == 0 ? k.v : k.kind == 1 ? LV_GRID_FR(k.v) : LV_GRID_CONTENT);
+            v->push_back(LV_GRID_TEMPLATE_LAST);
+            return keep(v);
+        };
+        static const lv_grid_align_t al[] = {LV_GRID_ALIGN_START, LV_GRID_ALIGN_CENTER, LV_GRID_ALIGN_END, LV_GRID_ALIGN_SPACE_EVENLY, LV_GRID_ALIGN_SPACE_AROUND, LV_GRID_ALIGN_SPACE_BETWEEN};
+        lv_obj_set_grid_dsc_array(o, dsc(w.text2)->data(), dsc(w.text3)->data());
+        lv_obj_set_grid_align(o, al[std::clamp(w.x2.gridColAlign, 0, 5)], al[std::clamp(w.x2.gridRowAlign, 0, 5)]);
         lv_obj_set_style_pad_row(o, w.x2.flexGap, 0);
         lv_obj_set_style_pad_column(o, w.x2.flexGap, 0);
     }
-    if (w.x2.grow && flexParentOf(scr, w)) lv_obj_set_flex_grow(o, (uint8_t)w.x2.grow);
+    if (const Widget* fp = flexParentOf(scr, w)) {
+        if (isFlexBox(*fp)) {
+            if (w.x2.grow) lv_obj_set_flex_grow(o, (uint8_t)w.x2.grow);
+            if (w.x2.newTrack) lv_obj_add_flag(o, LV_OBJ_FLAG_FLEX_IN_NEW_TRACK);
+        } else {   // Grid 셀: 트랙 수 안으로
+            static const lv_grid_align_t cal[] = {LV_GRID_ALIGN_START, LV_GRID_ALIGN_CENTER, LV_GRID_ALIGN_END, LV_GRID_ALIGN_STRETCH};
+            const int nc = (int)parseTracks(fp->text2).size(), nr = (int)parseTracks(fp->text3).size();
+            const int col = std::clamp(w.x2.cellCol, 0, nc - 1), row = std::clamp(w.x2.cellRow, 0, nr - 1);
+            lv_obj_set_grid_cell(o, cal[std::clamp(w.x2.cellX, 0, 3)], col, std::clamp(w.x2.cellColSpan, 1, nc - col),
+                                 cal[std::clamp(w.x2.cellY, 0, 3)], row, std::clamp(w.x2.cellRowSpan, 1, nr - row));
+        }
+    }
     if (w.hidden) lv_obj_set_hidden(o, true);
     if (wantsClick(w)) lv_obj_set_clickable(o, true);
     if (w.type == WType::Image) lv_obj_set_style_border_post(o, true, 0);   // 액자: 테두리를 그림 위에

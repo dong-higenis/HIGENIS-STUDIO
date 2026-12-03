@@ -706,8 +706,18 @@ void SheetWriter::place(const Widget& w, const std::string& v) {
     else if (w.autoSize) c += "    lv_obj_set_size(" + v + ", LV_SIZE_CONTENT, LV_SIZE_CONTENT);\n";
     else c += "    lv_obj_set_size(" + v + ", " + coord(w.x2.uw, w.x2.pcw, w.w) + ", " + coord(w.x2.uh, w.x2.pch, w.h) + ");\n";
     if (w.type == WType::Modal || isPage(w.type)) {
-    } else if (flexParentOf(s, w)) {   // 배치가 자리를 정한다
-        if (w.x2.grow) c += "    lv_obj_set_flex_grow(" + v + ", " + std::to_string(w.x2.grow) + ");\n";
+    } else if (const Widget* fp = flexParentOf(s, w)) {   // 레이아웃이 자리를 정한다
+        if (isFlexBox(*fp)) {
+            if (w.x2.grow) c += "    lv_obj_set_flex_grow(" + v + ", " + std::to_string(w.x2.grow) + ");\n";
+            if (w.x2.newTrack) c += "    lv_obj_add_flag(" + v + ", LV_OBJ_FLAG_FLEX_IN_NEW_TRACK); /* 여기서 새 줄 */\n";
+        } else {
+            static const char* cal[] = {"START", "CENTER", "END", "STRETCH"};
+            const int nc = (int)parseTracks(fp->text2).size(), nr = (int)parseTracks(fp->text3).size();
+            const int col = std::clamp(w.x2.cellCol, 0, nc - 1), row = std::clamp(w.x2.cellRow, 0, nr - 1);
+            c += std::string("    lv_obj_set_grid_cell(") + v + ", LV_GRID_ALIGN_" + cal[std::clamp(w.x2.cellX, 0, 3)] + ", " + std::to_string(col) + ", " +
+                 std::to_string(std::clamp(w.x2.cellColSpan, 1, nc - col)) + ", LV_GRID_ALIGN_" + cal[std::clamp(w.x2.cellY, 0, 3)] + ", " + std::to_string(row) + ", " +
+                 std::to_string(std::clamp(w.x2.cellRowSpan, 1, nr - row)) + ");\n";
+        }
     } else if (w.align == 0 && w.type != WType::Keyboard) c += "    lv_obj_set_pos(" + v + ", " + coord(w.x2.ux, w.x2.pcx, w.x) + ", " + coord(w.x2.uy, w.x2.pcy, w.y) + ");\n";
     // 키보드는 만들 때 LVGL이 아래 가운데로 정렬해 둔다. set_pos는 그 기준을 그대로 두어 화면 밖으로 밀리므로 기준을 함께 준다
     else c += "    lv_obj_align(" + v + ", " + alignLv(w.align) + ", " + coord(w.x2.ux, w.x2.pcx, w.x) + ", " + coord(w.x2.uy, w.x2.pcy, w.y) + ");\n";
@@ -715,13 +725,26 @@ void SheetWriter::place(const Widget& w, const std::string& v) {
     if (w.x2.maxW) c += "    lv_obj_set_style_max_width(" + v + ", " + std::to_string(w.x2.maxW) + ", 0);\n";
     if (w.x2.minH) c += "    lv_obj_set_style_min_height(" + v + ", " + std::to_string(w.x2.minH) + ", 0);\n";
     if (w.x2.maxH) c += "    lv_obj_set_style_max_height(" + v + ", " + std::to_string(w.x2.maxH) + ", 0);\n";
-    if (w.type == WType::Container && w.x2.flex) {
+    if (isFlexBox(w)) {
         static const char* flow[] = {"ROW", "ROW", "COLUMN", "ROW_WRAP", "COLUMN_WRAP"};
         static const char* mainA[] = {"START", "CENTER", "END", "SPACE_BETWEEN", "SPACE_EVENLY", "SPACE_AROUND"};
         static const char* crossA[] = {"START", "CENTER", "END"};
         const std::string cr = std::string("LV_FLEX_ALIGN_") + crossA[std::clamp(w.x2.flexCross, 0, 2)];
-        c += std::string("    lv_obj_set_flex_flow(") + v + ", LV_FLEX_FLOW_" + flow[std::clamp(w.x2.flex, 0, 4)] + ");\n";
-        c += "    lv_obj_set_flex_align(" + v + ", LV_FLEX_ALIGN_" + mainA[std::clamp(w.x2.flexMain, 0, 5)] + ", " + cr + ", " + cr + ");\n";
+        const std::string tr = w.x2.flexTrack ? std::string("LV_FLEX_ALIGN_") + mainA[std::clamp(w.x2.flexTrack - 1, 0, 5)] : cr;
+        c += std::string("    lv_obj_set_flex_flow(") + v + ", LV_FLEX_FLOW_" + flow[std::clamp(w.x2.flex, 0, 4)] + (w.x2.flexRev ? "_REVERSE" : "") + ");\n";
+        c += "    lv_obj_set_flex_align(" + v + ", LV_FLEX_ALIGN_" + mainA[std::clamp(w.x2.flexMain, 0, 5)] + ", " + cr + ", " + tr + ");\n";
+        c += "    lv_obj_set_style_pad_row(" + v + ", " + std::to_string(w.x2.flexGap) + ", 0);\n";
+        c += "    lv_obj_set_style_pad_column(" + v + ", " + std::to_string(w.x2.flexGap) + ", 0);\n";
+    } else if (isGridBox(w)) {   // 트랙 설명: LVGL이 주소만 들고 있으므로 static
+        auto dsc = [](const std::string& t) {
+            std::string o;
+            for (const GridTrack& k : parseTracks(t)) o += (k.kind == 0 ? std::to_string(k.v) : k.kind == 1 ? "LV_GRID_FR(" + std::to_string(k.v) + ")" : std::string("LV_GRID_CONTENT")) + ", ";
+            return o + "LV_GRID_TEMPLATE_LAST";
+        };
+        static const char* al[] = {"START", "CENTER", "END", "SPACE_EVENLY", "SPACE_AROUND", "SPACE_BETWEEN"};
+        c += "    {\n        static const int32_t cols[] = {" + dsc(w.text2) + "};\n        static const int32_t rows[] = {" + dsc(w.text3) + "};\n";
+        c += "        lv_obj_set_grid_dsc_array(" + v + ", cols, rows);\n    }\n";
+        c += std::string("    lv_obj_set_grid_align(") + v + ", LV_GRID_ALIGN_" + al[std::clamp(w.x2.gridColAlign, 0, 5)] + ", LV_GRID_ALIGN_" + al[std::clamp(w.x2.gridRowAlign, 0, 5)] + ");\n";
         c += "    lv_obj_set_style_pad_row(" + v + ", " + std::to_string(w.x2.flexGap) + ", 0);\n";
         c += "    lv_obj_set_style_pad_column(" + v + ", " + std::to_string(w.x2.flexGap) + ", 0);\n";
     }

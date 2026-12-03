@@ -70,6 +70,7 @@ struct App {
     ImVec2 create0{0, 0};    // 장치 좌표
     std::vector<Widget> multi0;  // 함께 옮기는 위젯의 처음 모습
     int flexTarget = 0, flexMode = 0;   // 배치 안에서 끌 때 끼울 자리(그 위젯의 앞 0 / 뒤 1)
+    int gridCol = -1, gridRow = -1;     // Grid 안에서 끌 때 놓을 셀
     int marqClick = 0;       // 영역 선택을 시작한 곳의 위젯(움직이지 않고 떼면 그것을 고른다)
     bool marqAdd = false;    // Shift: 지금 선택에 더하기
     bool guideV = false;     // 끄는 안내선이 세로선인가

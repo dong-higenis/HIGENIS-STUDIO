@@ -399,7 +399,31 @@ void Frame::drawMeasure() {
     }
 }
 
+void Frame::drawGridTracks() {
+    const Widget* gp = nullptr;
+    if (selW) gp = isGridBox(*selW) ? selW : gridParentOf(s, *selW);
+    if (!gp) return;
+    const Rect c = lvhost::contentRect(gp->id);
+    const GridLines gl = gridLines(s, *gp, c, lvhost::coords());
+    const ImU32 lc = alpha(col::blue, 0.55f);
+    auto box = [&](int x1, int y1, int x2, int y2, ImU32 cc) {
+        const ImVec2 a(O.x + x1 * Z, O.y + y1 * Z), b(O.x + x2 * Z, O.y + y2 * Z);
+        dashRect(dl, a, b, cc, px(4), px(3));
+    };
+    for (size_t r = 0; r < gl.y.size(); r++)
+        for (size_t k = 0; k < gl.x.size(); k++) box(gl.x[k], gl.y[r], gl.x[k] + gl.w[k], gl.y[r] + gl.h[r], lc);
+    // 끌어 놓을 셀(스팬만큼)
+    if (g.drag == Drag::Move && g.gridCol >= 0 && selW && gridParentOf(s, *selW)) {
+        const int c2 = std::min((int)gl.x.size() - 1, g.gridCol + std::max(1, selW->x2.cellColSpan) - 1);
+        const int r2 = std::min((int)gl.y.size() - 1, g.gridRow + std::max(1, selW->x2.cellRowSpan) - 1);
+        const ImVec2 a(O.x + gl.x[g.gridCol] * Z, O.y + gl.y[g.gridRow] * Z), b(O.x + (gl.x[c2] + gl.w[c2]) * Z, O.y + (gl.y[r2] + gl.h[r2]) * Z);
+        dl->AddRectFilled(a, b, alpha(col::red, 0.12f));
+        dl->AddRect(a, b, col::red, 0.f, 2.f);
+    }
+}
+
 void Frame::drawDropHints() {
+    drawGridTracks();
     // 배치 안에서 끌 때: 끼울 자리를 빨간 선으로
     if (g.drag == Drag::Move && g.flexTarget && selW) {
         const Widget* fp = flexParentOf(s, *selW);

@@ -321,13 +321,16 @@ struct PropRows {
     }
 };
 
-// 컨테이너: 자식 배치(flex)
+// 컨테이너: 자식 레이아웃(Flex·Grid)
 static void containerFields(Widget& w, float W) {
-    static const char* flows[] = {"없음 · 자유 배치", "가로로", "세로로", "가로로 · 줄바꿈", "세로로 · 줄바꿈"};
-    static const char* mains[] = {"처음", "가운데", "끝", "사이 같게", "고르게", "둘레 같게"};
-    static const char* crosses[] = {"처음", "가운데", "끝"};
-    auto pick = [&](const char* label, const char* id, const char* const* items, int n, int* v) {
-        fieldLabel(label, *v != 0);
+    static const char* layouts[] = {"없음 · 자유 배치", "Flex", "Grid"};
+    static const char* flows[] = {"ROW", "COLUMN", "ROW_WRAP", "COLUMN_WRAP"};
+    static const char* mains[] = {"START", "CENTER", "END", "SPACE_BETWEEN", "SPACE_EVENLY", "SPACE_AROUND"};
+    static const char* crosses[] = {"START", "CENTER", "END"};
+    static const char* tracks[] = {"교차 축 정렬과 같게", "START", "CENTER", "END", "SPACE_BETWEEN", "SPACE_EVENLY", "SPACE_AROUND"};
+    static const char* galign[] = {"START", "CENTER", "END", "SPACE_EVENLY", "SPACE_AROUND", "SPACE_BETWEEN"};
+    auto pick = [&](const char* label, const char* id, const char* const* items, int n, int* v, int def = 0) {
+        fieldLabel(label, *v != def);
         pushFont(F.ui, 15);
         if (comboField(id, items[std::clamp(*v, 0, n - 1)], ImGui::GetContentRegionAvail().x)) {
             for (int i = 0; i < n; i++)
@@ -336,11 +339,44 @@ static void containerFields(Widget& w, float W) {
         }
         ImGui::PopFont();
     };
-    pick("배치", "##flex", flows, 5, &w.x2.flex);
-    if (w.x2.flex) {
-        pick(flexRow(w.x2.flex) ? "가로 정렬" : "세로 정렬", "##fmain", mains, 6, &w.x2.flexMain);
-        pick(flexRow(w.x2.flex) ? "세로 정렬" : "가로 정렬", "##fcross", crosses, 3, &w.x2.flexCross);
-        handleField(scrubInt("##fgap", "간격", &w.x2.flexGap, 0, 400, W), w.name + " 배치 간격");
+    int lay = isGridBox(w) ? 2 : w.x2.flex ? 1 : 0;
+    const int was = lay;
+    pick("레이아웃", "##layout", layouts, 3, &lay);
+    if (lay != was) {   // pick은 지역 값만 바꿨으므로(기록 없음) 여기서 실제 값을 바꾸고 남긴다
+        w.x2.flex = lay == 0 ? 0 : lay == 1 ? 1 : LAYOUT_GRID;
+        if (lay == 2) {
+            if (w.text2.empty()) w.text2 = "1fr 1fr";
+            if (w.text3.empty()) w.text3 = "1fr 1fr";
+        }
+        commit(w.name + " 레이아웃 " + layouts[lay]);
+    }
+    if (isFlexBox(w)) {
+        int fl = std::clamp(w.x2.flex - 1, 0, 3);
+        const int fw = fl;
+        pick("플로우", "##flow", flows, 4, &fl);
+        if (fl != fw) { w.x2.flex = fl + 1; commit(w.name + " 플로우 " + flows[fl]); }
+        bool rev = w.x2.flexRev != 0;
+        fieldLabel("반대 방향", rev);
+        if (toggleField("##frev", &rev)) { w.x2.flexRev = rev; commit(w.name + (rev ? " REVERSE 켬" : " REVERSE 끔")); }
+        tooltip("_REVERSE: 끝에서부터 놓습니다");
+        pick("메인 축 정렬", "##fmain", mains, 6, &w.x2.flexMain);
+        pick("교차 축 정렬", "##fcross", crosses, 3, &w.x2.flexCross);
+        if (w.x2.flex >= 3) pick("트랙 정렬", "##ftrack", tracks, 7, &w.x2.flexTrack);
+        handleField(scrubInt("##fgap", "간격", &w.x2.flexGap, 0, 400, W), w.name + " 레이아웃 간격");
+    } else if (isGridBox(w)) {
+        auto tracksRow = [&](const char* label, std::string* t) {
+            fieldLabel(label, true);
+            pushFont(F.mono, 14);
+            const int r = fieldText((std::string("##") + label).c_str(), t, ImGui::GetContentRegionAvail().x, "1fr 100 content");
+            ImGui::PopFont();
+            handleField(r, w.name + " " + label + " " + *t);
+            tooltip("띄어 써서 트랙마다: 숫자(px), 1fr·2fr(남는 자리 비율), content(내용 크기)");
+        };
+        tracksRow("열", &w.text2);
+        tracksRow("행", &w.text3);
+        pick("열 정렬", "##gcol", galign, 6, &w.x2.gridColAlign);
+        pick("행 정렬", "##grow2", galign, 6, &w.x2.gridRowAlign);
+        handleField(scrubInt("##fgap", "간격", &w.x2.flexGap, 0, 400, W), w.name + " 레이아웃 간격");
     }
 }
 
@@ -983,9 +1019,30 @@ bool propsSettings(Widget& w, float W) {
         noteText(b);
     }
     row.flag("숨김", &w.hidden);
-    if (flexParentOf(s, w)) {   // 배치 안: 남는 자리를 나눠 갖기
-        handleField(scrubInt("##grow", "늘리기", &w.x2.grow, 0, 20, W), w.name + " 늘리기");
-        tooltip("남는 자리를 이 비율로 나눠 갖습니다 (0: 안 늘림)");
+    if (const Widget* fp = flexParentOf(s, w)) {
+        if (isFlexBox(*fp)) {   // Flex 안: 남는 자리를 나눠 갖기, 새 줄
+            handleField(scrubInt("##grow", "그로우", &w.x2.grow, 0, 20, W), w.name + " 그로우");
+            tooltip("flex_grow: 남는 자리를 이 비율로 나눠 갖습니다 (0: 안 늘림)");
+            if (fp->x2.flex >= 3) row.flag("새 줄에서 시작", &w.x2.newTrack);
+        } else {   // Grid 안: 셀
+            const int nc = (int)parseTracks(fp->text2).size(), nr = (int)parseTracks(fp->text3).size();
+            const float half = (W - px(16)) * 0.5f;
+            char nb[96];
+            auto cell = [&](const char* id, const char* label, int* v, int lo, int hi, const char* note) {
+                const int r = scrubInt(id, label, v, lo, hi, half);
+                snprintf(nb, sizeof nb, "%s %s %d", w.name.c_str(), note, *v);
+                handleField(r, nb);
+            };
+            cell("##ccol", "열", &w.x2.cellCol, 0, nc - 1, "열");
+            ImGui::SameLine(0, px(16));
+            cell("##ccs", "열 스팬", &w.x2.cellColSpan, 1, std::max(1, nc - w.x2.cellCol), "열 스팬");
+            cell("##crow", "행", &w.x2.cellRow, 0, nr - 1, "행");
+            ImGui::SameLine(0, px(16));
+            cell("##crs", "행 스팬", &w.x2.cellRowSpan, 1, std::max(1, nr - w.x2.cellRow), "행 스팬");
+            static const char* cal[] = {"START", "CENTER", "END", "STRETCH"};
+            row.seg("가로 정렬", cal, 4, &w.x2.cellX);
+            row.seg("세로 정렬", cal, 4, &w.x2.cellY);
+        }
     }
     if (bindable(w.type)) {
         fieldLabel("변수", !w.bind.empty());

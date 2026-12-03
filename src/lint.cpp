@@ -79,6 +79,11 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
             const int kb = std::max(1, w.w) * std::max(1, w.h) * (d.depth == 16 ? 2 : 4) / 1024;
             if (kb > 64) out.push_back({w.id, false, "캔버스가 RAM " + std::to_string(kb) + " KB를 차지함"});
         }
+        if (const Widget* gp = gridParentOf(s, w)) {   // 트랙 수보다 뒤의 셀
+            const int nc = (int)parseTracks(gp->text2).size(), nr = (int)parseTracks(gp->text3).size();
+            if (w.x2.cellCol + w.x2.cellColSpan > nc || w.x2.cellRow + w.x2.cellRowSpan > nr)
+                out.push_back({w.id, false, "셀이 Grid(열 " + std::to_string(nc) + ", 행 " + std::to_string(nr) + ") 밖 — 마지막 트랙 안으로 놓임"});
+        }
         if (w.type == WType::Spinbox) {
             long long lim = 1;
             for (int k = 0; k < std::clamp(w.x2.digits, 1, 10); k++) lim *= 10;

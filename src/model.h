@@ -193,7 +193,13 @@ struct ImageFx {
 struct Extra {
     int longMode = 0;                 // 라벨 롱 모드: 0 줄바꿈(WRAP), 1 말줄임(DOTS), 2 순환 스크롤(SCROLL_CIRCULAR), 3 자르기(CLIP), 4 스크롤(SCROLL)
     int fx = 0, fxSize = 2, fxDx = 1, fxDy = 2, fxColor = 0x000000, fxOpa = 220;   // 글자 꾸밈
-    int flex = 0;                     // 컨테이너 배치: 0 없음, 1 가로, 2 세로, 3 가로 줄바꿈, 4 세로 줄바꿈
+    int flex = 0;                     // 컨테이너 레이아웃: 0 없음, Flex 1 ROW, 2 COLUMN, 3 ROW_WRAP, 4 COLUMN_WRAP, 5 Grid(열은 text2, 행은 text3)
+    int flexRev = 0;                  // Flex: 반대 방향(_REVERSE)
+    int flexTrack = 0;                // Flex 줄바꿈: 트랙 정렬(0 교차 축 정렬과 같게, 1부터 START CENTER END SPACE_BETWEEN SPACE_EVENLY SPACE_AROUND)
+    int newTrack = 0;                 // Flex 안의 위젯: 여기서 새 줄(FLEX_IN_NEW_TRACK)
+    int gridColAlign = 0, gridRowAlign = 0;   // Grid: 트랙 정렬 0 START 1 CENTER 2 END 3 SPACE_EVENLY 4 SPACE_AROUND 5 SPACE_BETWEEN
+    int cellCol = 0, cellRow = 0, cellColSpan = 1, cellRowSpan = 1;   // Grid 안의 위젯: 셀 자리와 스팬
+    int cellX = 0, cellY = 0;         // Grid 안의 위젯: 셀 안 정렬 0 START 1 CENTER 2 END 3 STRETCH
     int flexMain = 0, flexCross = 0;  // 주축: 처음 가운데 끝 사이 고르게 둘레 / 교차축: 처음 가운데 끝
     int flexGap = 8;                  // 위젯 사이 간격
     int grow = 0;                     // 배치 안에서 남는 자리를 나눠 갖는 몫
@@ -409,7 +415,14 @@ std::vector<int> pagesOf(const Screen& s, int pagerId);     // 담는 위젯의 
 int  shownPage(const Screen& s, const Widget& pager, int sel);
 bool editorShown(const Screen& s, int id, int sel);         // 닫힌 모달이나 안 보이는 탭에 들지 않았는가
 std::string editorViewKey(const Screen& s, int sel);        // 위 펼침 상태가 바뀌면 달라진다(다시 그릴 때)
-const Widget* flexParentOf(const Screen& s, const Widget& w);   // 배치가 자리를 정하는 위젯이면 그 부모
+const Widget* flexParentOf(const Screen& s, const Widget& w);   // 레이아웃(Flex·Grid)이 자리를 정하는 위젯이면 그 부모
+const Widget* gridParentOf(const Screen& s, const Widget& w);   // Grid 안이면 그 부모(아니면 Flex거나 없음)
+enum { LAYOUT_GRID = 5 };
+inline bool isFlexBox(const Widget& w) { return w.type == WType::Container && w.x2.flex >= 1 && w.x2.flex <= 4; }
+inline bool isGridBox(const Widget& w) { return w.type == WType::Container && w.x2.flex == LAYOUT_GRID; }
+// Grid 트랙: "1fr 100 content"처럼 띄어 쓴다. kind 0 px, 1 fr, 2 content
+struct GridTrack { int kind = 1, v = 1; };
+std::vector<GridTrack> parseTracks(const std::string& s);   // 비면 1fr 하나
 std::string* trSource(Widget& w);                   // 번역할 글자(라벨·버튼·체크박스 글자, 드롭다운·롤러 옵션, 텍스트 영역 플레이스홀더). 없으면 nullptr
 const std::string* trSource(const Widget& w);
 Document translatedDoc(const Document& d, int lang); // 그 언어로 글자를 바꾼 사본(미리보기·시뮬레이터용)
@@ -479,5 +492,8 @@ int  alignAnchor(int a, bool vertical, int parentSize, int size);
 struct Rect { int x1 = 0, y1 = 0, x2 = -1, y2 = -1; };   // 포함 좌표(장치 px)
 inline int rw(const Rect& r) { return r.x2 - r.x1 + 1; }
 inline int rh(const Rect& r) { return r.y2 - r.y1 + 1; }
+// 편집기용: 그린 결과로 트랙 자리(콘텐츠 영역 기준 절대 좌표)를 셈한다. LVGL과 같은 규칙(px, fr, content, 간격, 트랙 정렬)
+struct GridLines { std::vector<int> x, w, y, h; };
+GridLines gridLines(const Screen& s, const Widget& grid, const Rect& content, const std::map<int, Rect>& coords);
 
 bool wantsClick(const Widget& w);      // 눌러도 반응이 없는 형식인데 이벤트를 걸었다

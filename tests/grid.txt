@@ -1,0 +1,122 @@
+# 레이아웃: Grid(트랙·셀·스팬·정렬, 끌어서 셀 옮기기)와 Flex(반대 방향, 트랙 정렬, 새 줄)
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 6
+add container grid_1 - 10 10 300 200
+add button b1 grid_1 0 0 60 30
+add button b2 grid_1 0 0 60 30
+add button b3 grid_1 0 0 60 30
+add container fx_1 - 320 10 150 100
+add button f1 fx_1 0 0 40 30
+add button f2 fx_1 0 0 40 30
+add button f3 fx_1 0 0 40 30
+wait 6
+setst grid_1 pad_all 0
+setst grid_1 border_width 0
+setst fx_1 pad_all 0
+setst fx_1 border_width 0
+
+# Grid: 열 100px · 나머지, 행 50px · 나머지, 간격 10
+setx grid_1 flex 5
+set grid_1 text2 100 1fr
+set grid_1 text3 50 1fr
+setx grid_1 flex_gap 10
+setx b2 cell_col 1
+setx b2 cell_row 1
+setx b2 cell_x 1
+setx b2 cell_y 1
+setx b3 cell_row 1
+setx b3 cell_x 3
+setx b3 cell_y 3
+wait 6
+expect abs:b1 10,10,60,30
+# 둘째 열은 120부터 190px, 둘째 행은 70부터 140px. 가운데 정렬
+expect abs:b2 185,125,60,30
+# STRETCH: 셀을 다 채운다
+expect abs:b3 10,70,100,140
+expect errors 0
+
+# 스팬: 두 열에 걸쳐 늘린다
+setx b1 cell_col_span 2
+setx b1 cell_x 3
+wait 6
+expect abs:b1 10,10,300,30
+
+# content 트랙과 트랙 정렬
+set grid_1 text2 content content
+setx grid_1 grid_col_align 2
+setx b1 cell_col_span 1
+setx b1 cell_x 0
+wait 6
+expect abs:b2 250,125,60,30
+
+# 끌면 셀이 바뀐다: b1을 둘째 행으로
+set grid_1 text2 100 1fr
+setx grid_1 grid_col_align 0
+wait 6
+select b1
+wait 3
+dev 40 25
+wait 2
+down 0
+wait 1
+dev 60 60
+wait 1
+dev 60 120
+wait 2
+expect drag 1
+up 0
+wait 6
+expect note b1 셀 0,1
+expect x.cell_row:b1 1
+expect x.cell_col:b1 0
+
+# 트랙 밖의 셀은 검사가 알려 준다
+setx b2 cell_col 5
+wait 4
+expect hasissue:Grid(열 1
+setx b2 cell_col 1
+wait 4
+
+# Flex: 반대 방향이면 순서가 거꾸로(LVGL ROW_REVERSE)
+setx fx_1 flex 1
+setx fx_1 flex_gap 0
+setx fx_1 flex_rev 1
+wait 6
+expect abs:f1 400,10,40,30
+expect abs:f2 360,10,40,30
+expect abs:f3 320,10,40,30
+setx fx_1 flex_rev 0
+
+# 줄바꿈 안에서 새 줄
+setx fx_1 flex 3
+setx f2 new_track 1
+wait 6
+expect abs:f1 320,10,40,30
+expect abs:f2 320,40,40,30
+expect abs:f3 360,40,40,30
+# 트랙 정렬 CENTER: 두 줄(60px)이 높이 100의 가운데로
+setx fx_1 flex_track 2
+wait 6
+expect abs:f1 320,30,40,30
+expect abs:f2 320,60,40,30
+
+# 내보낸 코드
+expect gencode:lv_obj_set_grid_dsc_array( 1
+expect gencode:LV_GRID_TEMPLATE_LAST 1
+expect gencode:lv_obj_set_grid_cell( 1
+expect gencode:LV_GRID_ALIGN_STRETCH 1
+expect gencode:LV_OBJ_FLAG_FLEX_IN_NEW_TRACK 1
+expect gencode:LV_FLEX_ALIGN_CENTER); 1
+
+save @tmp_grid.hg
+load @tmp_grid.hg
+wait 8
+expect x.flex:grid_1 5
+expect text2:grid_1 100 1fr
+expect abs:b2 185,125,60,30
+expect abs:f2 320,60,40,30
+quit

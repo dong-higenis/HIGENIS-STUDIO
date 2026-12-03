@@ -205,7 +205,42 @@ void Frame::dragMarquee() {
     }
 }
 
+// Grid 안의 위젯: 마우스 아래의 셀로 옮긴다(스팬은 그대로, 트랙 밖으로 나가지 않게)
+void Frame::dragGrid() {
+    const Widget* gp = gridParentOf(s, *selW);
+    if (!g.moved && ImLengthSqr(m - g.mouse0) > px(3) * px(3)) g.moved = true;
+    g.gridCol = g.gridRow = -1;
+    if (g.moved && gp) {
+        const GridLines gl = gridLines(s, *gp, lvhost::contentRect(gp->id), lvhost::coords());
+        auto pickTrack = [](const std::vector<int>& at, const std::vector<int>& size, float v) {
+            int best = 0;
+            float bd = 1e9f;
+            for (int k = 0; k < (int)at.size(); k++) {
+                const float c = at[k] + size[k] * 0.5f, d = fabsf(v - c);
+                if (v >= at[k] && v < at[k] + size[k]) return k;
+                if (d < bd) { bd = d; best = k; }
+            }
+            return best;
+        };
+        g.gridCol = std::min(pickTrack(gl.x, gl.w, md.x), std::max(0, (int)gl.x.size() - std::max(1, selW->x2.cellColSpan)));
+        g.gridRow = std::min(pickTrack(gl.y, gl.h, md.y), std::max(0, (int)gl.y.size() - std::max(1, selW->x2.cellRowSpan)));
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+    }
+    if (!ImGui::IsMouseDown(0)) {
+        if (g.moved && g.gridCol >= 0 && (g.gridCol != selW->x2.cellCol || g.gridRow != selW->x2.cellRow)) {
+            selW->x2.cellCol = g.gridCol;
+            selW->x2.cellRow = g.gridRow;
+            char nb[96];
+            snprintf(nb, sizeof nb, "%s 셀 %d,%d", selW->name.c_str(), g.gridCol, g.gridRow);
+            commit(nb);
+        }
+        g.gridCol = g.gridRow = -1;
+        g.drag = Drag::None;
+    }
+}
+
 void Frame::dragFlex() {
+    if (gridParentOf(s, *selW)) { dragGrid(); return; }
     // 배치 안의 위젯: 자리는 LVGL이 정하므로 끌면 순서를 바꾼다
     const Widget* fp = flexParentOf(s, *selW);
     const bool row = flexRow(fp->x2.flex);

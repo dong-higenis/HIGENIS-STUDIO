@@ -119,6 +119,10 @@ std::string queryState(std::string key) {
     }
     else if (key == "images") got = std::to_string(g.doc.images.size());
     else if (key == "gen") got = std::to_string(g.gen.size());
+    else if (key == "hasissue") {   // hasissue:글자 1 — 검사 결과(오류·권고)에 그 글자가 있는가
+        got = "0";
+        for (auto& i : g.issues) if (i.msg.find(name) != std::string::npos) got = "1";
+    }
     else if (key == "gencode") {   // gencode:코드조각 1 — 내보낸 C 코드에 그 조각이 있는가
         got = "0";
         for (auto& f : generateCode(g.doc, "A")) if (f.text.find(name) != std::string::npos) got = "1";

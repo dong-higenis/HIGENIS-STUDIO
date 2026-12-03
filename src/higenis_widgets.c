@@ -1,4 +1,4 @@
-/* 목록·창·메뉴(기본 위젯으로), 메시지 상자·스팬·달력(버전 차이 맞추기). higenis_widgets.h 참고 */
+/* 리스트·윈도우·메뉴(기본 위젯으로), 메시지 박스·스팬·캘린더(버전 차이 맞추기). higenis_widgets.h 참고 */
 #include "higenis_widgets.h"
 
 #define HG_LEGACY (LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR < 2)   /* 9.1: 몇몇 함수의 옛 이름 */
@@ -248,7 +248,7 @@ void higenis_menu_show(lv_obj_t * menu, lv_obj_t * page)
     else lv_obj_add_flag(back, LV_OBJ_FLAG_HIDDEN);
 }
 
-/* ───────────── 메시지 상자 ───────────── */
+/* ───────────── 메시지 박스 ───────────── */
 void higenis_msgbox_setup(lv_obj_t * mbox, bool close_btn, bool btn_hides)
 {
     if (close_btn) {
@@ -289,7 +289,7 @@ void higenis_span_done(lv_obj_t * group)
 #endif
 }
 
-/* ───────────── 게이지 구간 ───────────── */
+/* ───────────── 스케일 섹션 ───────────── */
 static void section_free_cb(lv_event_t * e)
 {
     lv_style_t * st = (lv_style_t *)lv_event_get_user_data(e);

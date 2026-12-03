@@ -52,7 +52,7 @@ void simFrame() {
     ImGuiIO& io = ImGui::GetIO();
     if (GImGui->OpenPopupStack.Size > 0) return;
     const bool typing = lvhost::simWantsText();
-    if (typing) {   // 한글 입력기를 켜고, 들어온 글자를 입력창에 넣는다
+    if (typing) {   // 한글 입력기를 켜고, 들어온 글자를 텍스트 영역에 넣는다
         GImGui->WantTextInputNextFrame = 1;
         std::string u;
         for (ImWchar c : io.InputQueueCharacters) {
@@ -201,7 +201,7 @@ void drawSimLeft(ImVec2 p, ImVec2 sz) {
     gap(18);
 
     if (sectionHeader("03", "단축키")) {
-        const char* keys[][2] = {{"누르기", "버튼·스위치·목록"}, {"끌기", "슬라이더·스크롤"}, {"키보드", "입력창을 누른 뒤"}, {"휠", "확대·축소"},
+        const char* keys[][2] = {{"누르기", "버튼·스위치·목록"}, {"끌기", "슬라이더·스크롤"}, {"키보드", "텍스트 영역을 누른 뒤"}, {"휠", "확대·축소"},
                                  {"Space+끌기", "시트 옮기기"}, {"Ctrl+Tab", "다음 시트"}, {"Esc", "도면으로"}};
         for (auto& k : keys) {
             const ImVec2 rp = ImGui::GetCursorScreenPos();

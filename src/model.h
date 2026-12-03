@@ -10,23 +10,23 @@ enum class WType : int {
     Container, Label, Button, Switch, Checkbox, Slider, Bar, Arc,
     Dropdown, Roller, Textarea, Led, Spinner, Image,
     Modal, Tabview, TabPage,          // 모달 창: 화면 전체를 덮는 어두운 막(안에 위젯). 탭 뷰: 탭 페이지(TabPage)만 담는다
-    Keyboard, Qrcode, Scale, Chart,   // 키보드: value 0 글자·1 숫자, text 연결 입력창(비면 누른 입력창), checked 누를 때만 보이기
-                                      // QR 코드: text 내용, color 점 색. 게이지(lv_scale): min~max, value 바늘, checked 바늘, color 바늘 색
-                                      // 차트: value 0 선·1 막대, text2 값("20,45,30"), min~max, color 선 색
-    AnimImg,       // 애니 이미지(lv_animimg): text2 그림 이름(한 줄에 하나), minv 맞추기, x2.animMs 한 바퀴 ms, checked 계속 되풀이
-    ButtonMatrix,  // 버튼 매트릭스: text2 버튼(줄은 행, '|'로 나눔), checked 하나만 켜기
-    Calendar,      // 달력: text 오늘("2026-12-02"), text2 표시할 날짜들, x2.calHeader 0 없음·1 화살표·2 드롭다운, checked 요일 한글
+    Keyboard, Qrcode, Scale, Chart,   // 키보드: value 0 글자·1 숫자, text 연결 텍스트 영역(비면 누른 텍스트 영역), checked 누를 때만 보이기
+                                      // QR 코드: text 내용, color 점 색. 스케일(lv_scale): min~max, value 바늘, checked 바늘, color 바늘 색
+                                      // 차트: value 0 라인·1 바, text2 값("20,45,30"), min~max, color 선 색
+    AnimImg,       // 애니메이션 이미지(lv_animimg): text2 이미지 이름(한 줄에 하나), minv 맞추기, x2.animMs 재생 시간, checked 무한 반복
+    ButtonMatrix,  // 버튼 매트릭스: text2 버튼(줄은 행, '|'로 나눔), checked 단일 체크
+    Calendar,      // 캘린더: text 오늘 날짜("2026-12-02"), text2 강조 날짜들, x2.calHeader 0 없음·1 화살표·2 드롭다운, checked 한글 요일
     Canvas,        // 캔버스: color 바탕색(그리기는 사용자 코드)
     ImageButton,   // 이미지 버튼: text 평소 그림, text2 눌린 그림(비면 평소 그림), minv 맞추기
     Line,          // 선: text2 점("0,50 40,10"), color 선 색, value 두께, checked 둥근 끝
     List,          // 목록: text2 항목(한 줄에 하나, "# "로 시작하면 소제목, 맨 앞 기호는 아이콘)
-    Menu, MenuPage,// 메뉴: text 첫 화면 제목, checked 옆 목록(사이드바), x2.tabSize 머리 높이. 메뉴 페이지: text 제목(메뉴에만 놓인다)
-    Msgbox,        // 메시지 상자: text 제목, text2 내용, text3 버튼(한 줄에 하나), checked 닫기(X), x2.btnClose 버튼 누르면 숨기기
-    Span,          // 스팬: text 조각 글자(한 줄에 하나), text2 조각 모양(줄마다 "RRGGBB 크기 꾸밈", 색 "-"는 물려받기)
+    Menu, MenuPage,// 메뉴: text 첫 화면 제목, checked 사이드바, x2.tabSize 헤더 높이. 메뉴 페이지: text 제목(메뉴에만 놓인다)
+    Msgbox,        // 메시지 박스: text 제목, text2 텍스트, text3 푸터 버튼(한 줄에 하나), checked 닫기(X), x2.btnClose 버튼 클릭 시 숨김
+    Span,          // 스팬: text 스팬 글자(한 줄에 하나), text2 스팬 스타일(줄마다 "RRGGBB 크기 꾸밈", 색 "-"는 물려받기)
     Spinbox,       // 스핀박스: value·min·max, x2.digits 자리 수, x2.decimals 소수 자리, checked 끝에서 돌아가기
     Table,         // 표: text2 칸(줄은 행, '|'로 나눔)
     Tileview, Tile,// 타일 뷰: checked 세로로 넘기기, value 처음 타일. 타일: text 이름(타일 뷰에만 놓인다)
-    Win,           // 창: text 제목, checked 닫기 버튼, x2.tabSize 머리 높이. 안의 위젯은 내용 칸에 놓인다
+    Win,           // 윈도우: text 제목, checked 닫기 버튼, x2.tabSize 헤더 높이. 안의 위젯은 콘텐츠 영역에 놓인다
     Count
 };
 
@@ -107,33 +107,33 @@ struct ImageFx {
 };
 // 형식에 따라 쓰는 덧붙임
 struct Extra {
-    int longMode = 0;                 // 라벨: 0 줄바꿈, 1 점줄임, 2 흐르기, 3 자르기
+    int longMode = 0;                 // 라벨 롱 모드: 0 줄바꿈(WRAP), 1 말줄임(DOTS), 2 순환 스크롤(SCROLL_CIRCULAR), 3 자르기(CLIP), 4 스크롤(SCROLL)
     int fx = 0, fxSize = 2, fxDx = 1, fxDy = 2, fxColor = 0x000000, fxOpa = 220;   // 글자 꾸밈
     int flex = 0;                     // 컨테이너 배치: 0 없음, 1 가로, 2 세로, 3 가로 줄바꿈, 4 세로 줄바꿈
     int flexMain = 0, flexCross = 0;  // 주축: 처음 가운데 끝 사이 고르게 둘레 / 교차축: 처음 가운데 끝
     int flexGap = 8;                  // 위젯 사이 간격
     int grow = 0;                     // 배치 안에서 남는 자리를 나눠 갖는 몫
     int tabPos = 0;                   // 탭 뷰: 탭 바 위치 0 위, 1 아래, 2 왼쪽, 3 오른쪽, 4 없음(밀어서 넘기기)
-    int tabSize = 40;                 // 탭 뷰: 탭 바 두께(위·아래면 높이, 왼쪽·오른쪽이면 너비). 메뉴·창: 머리 높이
-    int animMs = 1000;                // 애니 이미지: 한 바퀴 시간
+    int tabSize = 40;                 // 탭 뷰: 탭 바 두께(위·아래면 높이, 왼쪽·오른쪽이면 너비). 메뉴·윈도우: 헤더 높이
+    int animMs = 1000;                // 애니메이션 이미지: 재생 시간
     int calHeader = 1;                // 달력 머리: 0 없음, 1 화살표, 2 드롭다운
     int digits = 4, decimals = 0;     // 스핀박스: 자리 수, 그 가운데 소수 자리
-    int btnClose = 1;                 // 메시지 상자: 아래 버튼을 누르면 숨기기
+    int btnClose = 1;                 // 메시지 박스: 버튼 클릭 시 숨김
     int arcMode = 0;                  // 아크: 0 보통, 1 가운데에서 양쪽, 2 거꾸로
     int arcBgStart = 135, arcBgEnd = 45, arcRot = 0;   // 아크: 바탕 호의 시작·끝 각도, 전체 회전
-    int barMode = 0, startValue = 0;  // 막대·슬라이더: 0 보통, 1 가운데에서 양쪽, 2 범위(startValue~value)
-    int pwd = 0, maxLen = 0;          // 입력창: 비밀번호처럼 가리기, 최대 글자 수(0 제한 없음). 받을 글자는 text3
-    int ddDir = 0;                    // 드롭다운: 펼치는 쪽 0 아래, 1 위, 2 왼쪽, 3 오른쪽
-    int rollInf = 0;                  // 롤러: 끝없이 돌기
+    int barMode = 0, startValue = 0;  // 바·슬라이더: 0 일반, 1 대칭(0에서 양쪽), 2 범위(startValue~value)
+    int pwd = 0, maxLen = 0;          // 텍스트 영역: 비밀번호 모드, 최대 길이(0 제한 없음). 허용 문자는 text3
+    int ddDir = 0;                    // 드롭다운 방향: 0 아래, 1 위, 2 왼쪽, 3 오른쪽
+    int rollInf = 0;                  // 롤러 모드: 0 일반, 1 무한
     int imgRot = 0, imgScale = 100;   // 이미지: 실행 중 회전(도), 확대(%)
     int pivotX = 50, pivotY = 50;     // 이미지: 회전·확대 중심(위젯 안 %)
-    int sclMode = 0;                  // 게이지: 0 둥근 안쪽, 1 둥근 바깥, 2 가로(숫자 아래), 3 가로(숫자 위), 4 세로(숫자 왼쪽), 5 세로(숫자 오른쪽)
-    int ticks = 21, major = 5;        // 게이지: 눈금 수, 굵은 눈금 간격
-    int sclAngle = 270, sclRot = 135; // 게이지: 둥근 눈금의 각도 범위와 시작 각도
-    int sclLabels = 1;                // 게이지: 숫자 보이기. 글자는 text2(한 줄에 하나), 색 구간은 text3("최소 최대 RRGGBB")
+    int sclMode = 0;                  // 스케일: 0 둥근 안쪽, 1 둥근 바깥, 2 가로(숫자 아래), 3 가로(숫자 위), 4 세로(숫자 왼쪽), 5 세로(숫자 오른쪽)
+    int ticks = 21, major = 5;        // 스케일: 눈금 수, 굵은 눈금 간격
+    int sclAngle = 270, sclRot = 135; // 스케일: 둥근 눈금의 각도 범위와 시작 각도
+    int sclLabels = 1;                // 스케일: 숫자 보이기. 글자는 text2(한 줄에 하나), 색 구간은 text3("최소 최대 RRGGBB")
     int divH = 3, divV = 5;           // 차트: 가로·세로 구분선 수
     int recolor = 0;                  // 라벨: 글자 안의 #RRGGBB 글자# 색 바꾸기
-    int spanOverflow = 0, spanLines = 0, spanIndent = 0;   // 스팬: 넘치면 0 자르기·1 점줄임, 최대 줄 수(0 제한 없음), 첫 줄 들여쓰기
+    int spanOverflow = 0, spanLines = 0, spanIndent = 0;   // 스팬: 오버플로 0 자르기·1 말줄임, 최대 줄 수(0 제한 없음), 첫 줄 들여쓰기
     int tileCols = 0;                 // 타일 뷰: 한 줄에 놓을 타일 수(0이면 한 줄로 길게)
     int step = 1;                     // 스핀박스: 한 번에 바뀌는 크기(1, 10, 100 …)
     ImageFx img;
@@ -178,9 +178,9 @@ struct Widget {
     bool hidden = false;
     bool locked = false;              // 도면에서 끌어 옮기지 않게(내보내기와는 상관없음)
     std::string text, text2;          // 글자 / 자리표시·선택지
-    std::string text3;                // 셋째 글자(메시지 상자의 버튼)
+    std::string text3;                // 셋째 글자(메시지 박스 버튼, 텍스트 영역 허용 문자, 스케일 섹션, 차트 시리즈 색, 테이블 열 너비, 이미지 버튼 체크 이미지)
     int value = 0, minv = 0, maxv = 100;
-    bool checked = false;             // 스위치·체크박스: 체크, LED: 켜짐, 입력창: 한 줄, 아크: 게이지(손잡이 없음), 모달: 바깥을 누르면 닫기
+    bool checked = false;             // 스위치·체크박스: 체크, LED: 켜짐, 텍스트 영역: 한 줄 모드, 아크: 게이지(손잡이 없음), 모달: 바깥을 누르면 닫기
                                       // value: 탭 뷰는 처음 보이는 탭
     int color = 0x2196F3;             // LED 색
     Extra x2;
@@ -309,7 +309,7 @@ int  shownPage(const Screen& s, const Widget& pager, int sel);
 bool editorShown(const Screen& s, int id, int sel);         // 닫힌 모달이나 안 보이는 탭에 들지 않았는가
 std::string editorViewKey(const Screen& s, int sel);        // 위 펼침 상태가 바뀌면 달라진다(다시 그릴 때)
 const Widget* flexParentOf(const Screen& s, const Widget& w);   // 배치가 자리를 정하는 위젯이면 그 부모
-std::string* trSource(Widget& w);                   // 번역할 글자(라벨·버튼·체크박스 글자, 목록 선택지, 입력창 자리표시). 없으면 nullptr
+std::string* trSource(Widget& w);                   // 번역할 글자(라벨·버튼·체크박스 글자, 드롭다운·롤러 옵션, 텍스트 영역 플레이스홀더). 없으면 nullptr
 const std::string* trSource(const Widget& w);
 Document translatedDoc(const Document& d, int lang); // 그 언어로 글자를 바꾼 사본(미리보기·시뮬레이터용)
 void removeLang(Document& d, int lang);
@@ -332,7 +332,7 @@ int  screenByName(const Document& d, const std::string& name);
 void moveZ(Screen& s, int id, int dir);                    // -2 맨 뒤, -1 뒤로, +1 앞으로, +2 맨 앞
 bool moveSiblingTo(Screen& s, int id, int pos);            // 형제 사이에서 pos번째로 옮긴다(하위 트리째). 바뀌면 true
 std::vector<int> chartPoints(const std::string& text);      // 차트 값 "20, 45 30" → 20 45 30 (최대 100개)
-inline bool labelScrolls(const Widget& w) { return w.x2.longMode == 2 || w.x2.longMode == 4; }   // 흐르기(한 방향·왕복)
+inline bool labelScrolls(const Widget& w) { return w.x2.longMode == 2 || w.x2.longMode == 4; }   // 스크롤(왕복)·순환 스크롤
 // 버튼 매트릭스 칸: "OK*2"(너비 2), "~OK"(누를 수 없음), "^OK"(켜고 끄기), "!OK"(켜진 채 시작), 빈칸은 숨은 자리
 struct BmCell { std::string text; int width = 1; bool disabled = false, checkable = false, checked = false, hidden = false; };
 BmCell bmCell(const std::string& raw);

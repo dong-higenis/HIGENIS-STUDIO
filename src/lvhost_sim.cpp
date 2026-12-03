@@ -298,7 +298,7 @@ static lv_obj_t* liveObj(int id) {
 }
 std::string objText(int id) {
     lv_obj_t* o = liveObj(id);
-    if (o && lv_obj_has_class(o, &lv_textarea_class)) return lv_textarea_get_text(o);   // 스핀박스도 입력창
+    if (o && lv_obj_has_class(o, &lv_textarea_class)) return lv_textarea_get_text(o);   // 스핀박스도 텍스트 영역
     return o && lv_obj_check_type(o, &lv_label_class) ? lv_label_get_text(o) : "";
 }
 int objValue(int id) {

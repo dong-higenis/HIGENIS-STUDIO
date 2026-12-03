@@ -218,7 +218,7 @@ const lv_align_t kAlign[9] = {LV_ALIGN_TOP_LEFT, LV_ALIGN_TOP_MID, LV_ALIGN_TOP_
                               LV_ALIGN_LEFT_MID, LV_ALIGN_CENTER, LV_ALIGN_RIGHT_MID,
                               LV_ALIGN_BOTTOM_LEFT, LV_ALIGN_BOTTOM_MID, LV_ALIGN_BOTTOM_RIGHT};
 
-// 게이지: 270° 눈금 21개(굵은 눈금 5마다, 숫자), 바늘
+// 스케일: 270° 눈금 21개(주 눈금 5마다, 라벨), 바늘
 static void buildScale(lv_obj_t* o, const Widget& w) {
     static const lv_scale_mode_t modes[] = {LV_SCALE_MODE_ROUND_INNER, LV_SCALE_MODE_ROUND_OUTER, LV_SCALE_MODE_HORIZONTAL_BOTTOM,
                                             LV_SCALE_MODE_HORIZONTAL_TOP, LV_SCALE_MODE_VERTICAL_LEFT, LV_SCALE_MODE_VERTICAL_RIGHT};
@@ -355,7 +355,7 @@ lv_obj_t* createObj(const Widget& w, lv_obj_t* par) {
     case WType::Tabview: {
         o = lv_tabview_create(par);
         static const lv_dir_t pos[] = {LV_DIR_TOP, LV_DIR_BOTTOM, LV_DIR_LEFT, LV_DIR_RIGHT};
-        if (w.x2.tabPos >= 4) lv_obj_add_flag(lv_tabview_get_tab_bar(o), LV_OBJ_FLAG_HIDDEN);   // 막대 없이 밀어서 넘기기
+        if (w.x2.tabPos >= 4) lv_obj_add_flag(lv_tabview_get_tab_bar(o), LV_OBJ_FLAG_HIDDEN);   // 탭 바 없이 밀어서 넘기기
         else {
             lv_tabview_set_tab_bar_position(o, pos[std::clamp(w.x2.tabPos, 0, 3)]);
             lv_tabview_set_tab_bar_size(o, w.x2.tabSize);
@@ -368,7 +368,7 @@ lv_obj_t* createObj(const Widget& w, lv_obj_t* par) {
             static const lv_keyboard_mode_t km[] = {LV_KEYBOARD_MODE_TEXT_LOWER, LV_KEYBOARD_MODE_NUMBER, LV_KEYBOARD_MODE_TEXT_UPPER, LV_KEYBOARD_MODE_SPECIAL};
             lv_keyboard_set_mode(o, km[std::clamp(w.value, 0, 3)]);
         }
-        lv_keyboard_set_textarea(o, nullptr);   // 만들 때 화면의 첫 입력창에 붙지 않게. 연결은 다 만든 뒤에
+        lv_keyboard_set_textarea(o, nullptr);   // 만들 때 화면의 첫 텍스트 영역에 붙지 않게. 연결은 다 만든 뒤에
         break;
     case WType::Qrcode: {
         o = lv_qrcode_create(par);
@@ -406,7 +406,7 @@ lv_obj_t* createObj(const Widget& w, lv_obj_t* par) {
     return o;
 }
 
-// 키보드: 입력창을 누르면 그 입력창에 붙는다(auto면 보였다가 끝나면 숨는다)
+// 키보드: 텍스트 영역을 누르면 그 텍스트 영역에 붙는다(auto면 보였다가 끝나면 숨는다)
 static void kbLinkCb(lv_event_t* e) {
     lv_obj_t* kb = (lv_obj_t*)lv_event_get_user_data(e);
     if (lv_event_get_code(e) == LV_EVENT_FOCUSED) lv_keyboard_set_textarea(kb, (lv_obj_t*)lv_event_get_target(e));
@@ -581,7 +581,7 @@ lv_obj_t* makeScreen(const Document& d, int si, const fontgen::Plan& pl, std::ma
             auto pit = k >= 0 && k < (int)pages.size() ? objs.find(pages[k]) : objs.end();
             higenis_menu_show(o, pit != objs.end() ? pit->second : nullptr);
         }
-        if (w.type == WType::Keyboard) {   // 연결: 이름을 고른 입력창, 비면 누른 입력창
+        if (w.type == WType::Keyboard) {   // 연결: 이름을 고른 텍스트 영역, 비면 누른 텍스트 영역
             for (const Widget& t : s.widgets) {
                 if (t.type != WType::Textarea || (!w.text.empty() && t.name != w.text)) continue;
                 if (!w.text.empty()) lv_keyboard_set_textarea(o, objs[t.id]);

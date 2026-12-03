@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 // ───────────────────────── 왼쪽: 템플릿 자 ─────────────────────────
 static void drawCutout(ImDrawList* dl, WType t, ImVec2 c, ImU32 line, ImU32 hole) {
@@ -310,11 +311,21 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
             if (hv) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             ImU32 line = armed ? col::red : hv ? col::ink : col::ink2;
             ImU32 hole = armed ? IM_COL32(0xF8, 0xEC, 0xE6, 255) : col::sheet;
-            drawCutout(dl, t, a + ImVec2(cw * 0.5f, px(23)), line, hole);
-            const int fs = textW(F.ui, 14, ti.ko) <= cw - px(6) ? 14 : 12;   // 긴 이름은 작게, 그래도 길면 줄여서
-            const std::string lab = ellipsize(F.ui, fs, ti.ko, cw - px(4));
-            float lw = textW(F.ui, fs, lab.c_str());
-            textAt(dl, F.ui, fs, a + ImVec2((cw - lw) * 0.5f, px(fs == 14 ? 40 : 41)), armed ? col::red : hv ? col::ink : col::ink2, lab.c_str());
+            const bool twoLines = textW(F.ui, 12, ti.ko) > cw - px(4) && strchr(ti.ko, ' ');   // 긴 이름은 그림을 조금 올리고 두 줄로
+            drawCutout(dl, t, a + ImVec2(cw * 0.5f, px(twoLines ? 19 : 23)), line, hole);
+            const ImU32 lc = armed ? col::red : hv ? col::ink : col::ink2;
+            const std::string ko = ti.ko;
+            const size_t sp = ko.rfind(' ');
+            if (textW(F.ui, 14, ti.ko) <= cw - px(6)) {
+                textAt(dl, F.ui, 14, a + ImVec2((cw - textW(F.ui, 14, ti.ko)) * 0.5f, px(40)), lc, ti.ko);
+            } else if (textW(F.ui, 12, ti.ko) <= cw - px(4) || sp == std::string::npos) {   // 긴 이름은 작게, 그래도 길면 줄여서
+                const std::string lab = ellipsize(F.ui, 12, ko, cw - px(4));
+                textAt(dl, F.ui, 12, a + ImVec2((cw - textW(F.ui, 12, lab.c_str())) * 0.5f, px(41)), lc, lab.c_str());
+            } else {   // 그래도 길면 띄어쓰기에서 두 줄로
+                const std::string l1 = ko.substr(0, sp), l2 = ko.substr(sp + 1);
+                textAt(dl, F.ui, 12, a + ImVec2((cw - textW(F.ui, 12, l1.c_str())) * 0.5f, px(34)), lc, l1.c_str());
+                textAt(dl, F.ui, 12, a + ImVec2((cw - textW(F.ui, 12, l2.c_str())) * 0.5f, px(46)), lc, l2.c_str());
+            }
             if (hv && g.drag == Drag::None) {
                 char tip[128];
                 snprintf(tip, sizeof tip, "%s · 끌어서 놓거나, 누른 뒤 시트에 그리기", ti.creator);

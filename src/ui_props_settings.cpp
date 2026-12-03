@@ -66,11 +66,14 @@ static double luma(int c) { return 0.2126 * (c >> 16 & 255) + 0.7152 * (c >> 8 &
 // 라벨의 긴 글 처리와 글자 꾸밈
 static void drawTextFx(Widget& w, float W) {
     char b[120];
-    if (!w.autoSize) {
-        fieldLabel("긴 글");
-        const char* modes[5] = {"줄바꿈", "점줄임", "흐르기", "자르기", "왕복"};
-        int m = w.x2.longMode;
-        if (segTabs("##long", modes, 5, &m) && m != w.x2.longMode) { w.x2.longMode = m; commit(w.name + " 긴 글 " + modes[m]); }
+    if (!w.autoSize) {   // LVGL long mode: WRAP, DOTS, SCROLL, SCROLL_CIRCULAR, CLIP 순서로 보인다(저장 값은 예전 그대로)
+        fieldLabel("롱 모드", w.x2.longMode != 0);
+        const char* modes[5] = {"줄바꿈", "말줄임", "스크롤", "순환 스크롤", "자르기"};
+        static const int val[5] = {0, 1, 4, 2, 3};
+        int m = 0;
+        for (int i = 0; i < 5; i++) if (val[i] == w.x2.longMode) m = i;
+        if (segTabs("##long", modes, 5, &m) && val[m] != w.x2.longMode) { w.x2.longMode = val[m]; commit(w.name + " 롱 모드 " + modes[m]); }
+        tooltip("긴 글을 처리하는 방식(lv_label_set_long_mode). 스크롤은 왕복, 순환 스크롤은 한 방향으로 돌아 나옵니다");
     }
     fieldLabel("글자 꾸밈");
     const char* fxs[4] = {"없음", "그림자", "외곽선", "번짐"};
@@ -107,7 +110,7 @@ static void drawTextFx(Widget& w, float W) {
         }
         if (pct != before) w.x2.fxOpa = ImClamp((int)lround(pct * 2.55), 0, 255);
         if (w.x2.fx == 3) noteText("번짐은 글자를 49번 그립니다. 느린 장치에서는 외곽선이 가볍습니다.");
-        if (labelScrolls(w)) noteText("흐르는 글자에는 꾸밈이 적용되지 않습니다.");
+        if (labelScrolls(w)) noteText("스크롤하는 글자에는 글자 꾸밈이 적용되지 않습니다.");
     }
     // 글자 밑판: 스타일의 배경을 한 번에
     fieldLabel("밑판");
@@ -251,14 +254,14 @@ static void drawImageProps(Widget& w, float W) {
         const float hw = (W - px(16)) * 0.5f;
         const int r1 = scrubInt("##rot", "회전 °", &w.x2.imgRot, -360, 360, hw);
         ImGui::SameLine(0, px(16));
-        const int r2 = scrubInt("##scl", "확대 %", &w.x2.imgScale, 10, 800, hw);
-        handleField(std::max(r1, r2), w.name + " 회전·확대");
+        const int r2 = scrubInt("##scl", "스케일 %", &w.x2.imgScale, 10, 800, hw);
+        handleField(std::max(r1, r2), w.name + " 회전·스케일");
         if (w.x2.imgRot || w.x2.imgScale != 100) {
-            const int r3 = scrubInt("##pvx", "중심 가로%", &w.x2.pivotX, 0, 100, hw);
+            const int r3 = scrubInt("##pvx", "피벗 X %", &w.x2.pivotX, 0, 100, hw);
             ImGui::SameLine(0, px(16));
-            const int r4 = scrubInt("##pvy", "중심 세로%", &w.x2.pivotY, 0, 100, hw);
-            handleField(std::max(r3, r4), w.name + " 회전 중심");
-            noteText("회전·확대는 장치가 그릴 때마다 계산합니다. 크기만 바꿀 거라면 위젯 크기를 바꾸는 쪽이 가볍습니다.");
+            const int r4 = scrubInt("##pvy", "피벗 Y %", &w.x2.pivotY, 0, 100, hw);
+            handleField(std::max(r3, r4), w.name + " 피벗");
+            noteText("회전·스케일은 장치가 그릴 때마다 계산합니다. 크기만 바꿀 거라면 위젯 크기를 바꾸는 쪽이 가볍습니다.");
         }
     }
 }
@@ -340,10 +343,10 @@ static void containerFields(Widget& w, float W) {
     }
 }
 
-// 키보드: 모드와 연결할 입력창
+// 키보드: 모드와 연결할 텍스트 영역
 static void keyboardFields(Widget& w, PropRows& row) {
     Screen& s = curScreen();
-    static const char* modes[] = {"글자(소문자)", "숫자", "글자(대문자)", "기호"};
+    static const char* modes[] = {"소문자", "숫자", "대문자", "특수 문자"};
     fieldLabel("모드", w.value != 0);
     pushFont(F.ui, 15);
     if (comboField("##kbmode", modes[std::clamp(w.value, 0, 3)], ImGui::GetContentRegionAvail().x)) {
@@ -351,19 +354,19 @@ static void keyboardFields(Widget& w, PropRows& row) {
             if (ImGui::Selectable(modes[i], i == w.value) && i != w.value) { w.value = i; commit(w.name + " 모드 " + modes[i]); }
         endComboField();
     }
-    fieldLabel("입력창", !w.text.empty());
-    if (comboField("##kbta", w.text.empty() ? "누른 입력창" : w.text.c_str(), ImGui::GetContentRegionAvail().x)) {
-        if (ImGui::Selectable("누른 입력창", w.text.empty()) && !w.text.empty()) { w.text.clear(); commit(w.name + " 입력창 누른 것"); }
+    fieldLabel("텍스트 영역", !w.text.empty());
+    if (comboField("##kbta", w.text.empty() ? "누른 텍스트 영역" : w.text.c_str(), ImGui::GetContentRegionAvail().x)) {
+        if (ImGui::Selectable("누른 텍스트 영역", w.text.empty()) && !w.text.empty()) { w.text.clear(); commit(w.name + " 텍스트 영역 누른 것"); }
         for (const Widget& t : s.widgets)
-            if (t.type == WType::Textarea && ImGui::Selectable(t.name.c_str(), t.name == w.text)) { w.text = t.name; commit(w.name + " 입력창 " + t.name); }
+            if (t.type == WType::Textarea && ImGui::Selectable(t.name.c_str(), t.name == w.text)) { w.text = t.name; commit(w.name + " 텍스트 영역 " + t.name); }
         endComboField();
     }
     ImGui::PopFont();
     row.flag("누를 때만 보이기", &w.checked);
-    tooltip("입력창을 누르면 나타나고, 확인·취소하면 숨습니다 (편집 화면에서는 늘 보임)");
+    tooltip("텍스트 영역을 누르면 나타나고, 확인·취소하면 숨습니다 (편집 화면에서는 늘 보임)");
     bool any = false;
     for (const Widget& t : s.widgets) any = any || t.type == WType::Textarea;
-    if (!any) noteText("이 시트에 입력창이 없습니다. 입력창을 놓으면 키보드가 거기에 글자를 넣습니다.");
+    if (!any) noteText("이 시트에 텍스트 영역이 없습니다. 텍스트 영역을 놓으면 키보드가 거기에 글자를 넣습니다.");
 }
 
 // 탭 뷰·메뉴·타일 뷰: 페이지 목록이 바뀌었거나 다른 위젯을 골랐으면 true(w를 더 쓰지 않는다)
@@ -386,20 +389,20 @@ static bool tabviewFields(Widget& w, float W, PropRows& row) {
         if (w.x2.tabPos < 4) row.num(w.x2.tabPos < 2 ? "탭 바 높이" : "탭 바 너비", &w.x2.tabSize, 16, 200);
     } else if (w.type == WType::Menu) {
         row.text("제목", langText(w, &w.text), "제목", true);
-        row.flag("옆 목록", &w.checked);
-        tooltip("켜면 목록이 왼쪽에 늘 있고 오른쪽에 페이지가 뜹니다. 끄면 목록 → 페이지 → 뒤로");
-        row.num("머리 높이", &w.x2.tabSize, 16, 200);
+        row.flag("사이드바", &w.checked);
+        tooltip("켜면 목록이 왼쪽 사이드바에 늘 있고 오른쪽에 페이지가 뜹니다. 끄면 목록 → 페이지 → 뒤로 버튼");
+        row.num("헤더 높이", &w.x2.tabSize, 16, 200);
     } else {
-        row.num("한 줄 타일 수", &w.x2.tileCols, 0, 20);
-        tooltip("0이면 한 줄로 길게. 2 이상이면 바둑판처럼 놓여 위아래·좌우로 넘깁니다");
+        row.num("열 수", &w.x2.tileCols, 0, 20);
+        tooltip("0이면 한 줄로 길게. 2 이상이면 그 열 수의 격자로 놓여 상하좌우로 넘깁니다");
         if (w.x2.tileCols == 0) {
-            row.flag("세로로 넘기기", &w.checked);
+            row.flag("세로 방향", &w.checked);
             tooltip("켜면 타일이 위아래로, 끄면 좌우로 이어집니다");
         }
     }
     const std::vector<int> pages = pagesOf(s, w.id);
     if (!pages.empty() && w.type != WType::Menu) {
-        const std::string lab = "처음 보일 " + pk;
+        const std::string lab = "시작 " + pk;
         fieldLabel(lab.c_str(), w.value != 0);
         pushFont(F.ui, 15);
         const Widget* cur = findWidget(s, pages[std::clamp(w.value, 0, (int)pages.size() - 1)]);
@@ -587,10 +590,10 @@ static void spanFields(Widget& w, float W) {
         SpanPart& p = parts[i];
         ImGui::PushID(i);
         char b[48];
-        snprintf(b, sizeof b, "조각 %d", i + 1);
+        snprintf(b, sizeof b, "스팬 %d", i + 1);
         fieldLabel(b, p.color >= 0 || p.size > 0 || p.decor > 0);
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - textW(F.med, 14, "빼기"));
-        if (parts.size() > 1 && textLink("빼기", col::ink2)) remove = i;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - textW(F.med, 14, "삭제"));
+        if (parts.size() > 1 && textLink("삭제", col::ink2)) remove = i;
         mark(fieldText("##st", &p.text, W, "글자"), "스팬 글자");
         // 색: 켜면 고른 색, 끄면 위젯의 글자색을 물려받는다
         bool own = p.color >= 0;
@@ -602,7 +605,7 @@ static void spanFields(Widget& w, float W) {
         };
         tag("색");
         if (toggleField("##own", &own)) { p.color = own ? 0xE53935 : -1; mark(2, "스팬 색"); }
-        tooltip("조각만의 색 (끄면 위젯 글자색)");
+        tooltip("스팬 색 (끄면 위젯 글자색을 상속)");
         ImGui::SameLine(0, px(10));
         if (own) {
             const int cr = colorField("##sc", &p.color, true, p.color, W * 0.36f);
@@ -610,9 +613,9 @@ static void spanFields(Widget& w, float W) {
             mark(cr == 3 ? 2 : cr, "스팬 색");
             ImGui::SameLine(0, px(8));
         }
-        std::string sz = p.size ? std::to_string(p.size) + " px" : "크기 그대로";
+        std::string sz = p.size ? std::to_string(p.size) + " px" : "크기 상속";
         if (comboField("##ssz", sz.c_str(), ImGui::GetContentRegionAvail().x - px(44) - textW(F.ui, 13, "밑줄"))) {
-            if (ImGui::Selectable("크기 그대로", p.size == 0) && p.size) { p.size = 0; mark(2, "스팬 크기"); }
+            if (ImGui::Selectable("크기 상속", p.size == 0) && p.size) { p.size = 0; mark(2, "스팬 크기"); }
             for (int k = 0; k < kFontSizeCount; k++)
                 if (ImGui::Selectable((std::to_string(kFontSizes[k]) + " px").c_str(), p.size == kFontSizes[k]) && p.size != kFontSizes[k]) { p.size = kFontSizes[k]; mark(2, "스팬 크기"); }
             endComboField();
@@ -625,13 +628,13 @@ static void spanFields(Widget& w, float W) {
         ImGui::PopID();
         gap(4);
     }
-    if (textLink("+ 조각 추가")) { parts.push_back({"Text", -1, 0, 0}); mark(2, "스팬 조각 추가"); }
-    if (remove >= 0) { parts.erase(parts.begin() + remove); mark(2, "스팬 조각 빼기"); }
+    if (textLink("+ 스팬 추가")) { parts.push_back({"Text", -1, 0, 0}); mark(2, "스팬 추가"); }
+    if (remove >= 0) { parts.erase(parts.begin() + remove); mark(2, "스팬 삭제"); }
     if (live) {
         setSpanParts(w, parts);
         handleField(live, w.name + " " + note);
     }
-    noteText("조각마다 색과 크기를 달리 한 글자입니다. 글꼴은 위젯 스타일을 따릅니다.");
+    noteText("스팬마다 색·크기·밑줄을 따로 정합니다. 글꼴은 위젯 스타일을 따릅니다.");
 }
 
 // 01~05 밖의 새 위젯들. 위젯 목록이 바뀌었으면 true
@@ -641,7 +644,7 @@ static bool moreFields(Widget& w, float W, PropRows& row) {
         Screen& s = curScreen();
         (void)s;
         std::vector<std::string> names = imageNames(w);
-        fieldLabel("그림", !names.empty());
+        fieldLabel("이미지", !names.empty());
         int remove = -1;
         for (int k = 0; k < (int)names.size(); k++) {
             const auto* a = image::find(g.doc, names[k]);
@@ -650,41 +653,41 @@ static bool moreFields(Widget& w, float W, PropRows& row) {
             ImGui::PushID(k);
             const ImVec2 rp = ImGui::GetCursorScreenPos();
             textAt(ImGui::GetWindowDrawList(), F.ui, 14, rp + ImVec2(0, px(4)), a ? col::ink : col::red, ellipsize(F.ui, 14, b, W - px(40)).c_str());
-            ImGui::SetCursorScreenPos(rp + ImVec2(W - textW(F.med, 14, "빼기"), px(2)));
-            if (textLink("빼기", col::ink2)) remove = k;
+            ImGui::SetCursorScreenPos(rp + ImVec2(W - textW(F.med, 14, "삭제"), px(2)));
+            if (textLink("삭제", col::ink2)) remove = k;
             ImGui::SetCursorScreenPos(rp + ImVec2(0, px(24)));
             ImGui::PopID();
         }
         std::string add;
-        if (imagePick("##aimgadd", &add, nullptr, "+ 그림 더하기") && !add.empty()) {
+        if (imagePick("##aimgadd", &add, nullptr, "+ 이미지 추가") && !add.empty()) {
             names.push_back(add);
             std::string t;
             for (auto& n : names) t += (t.empty() ? "" : "\n") + n;
             w.text2 = t;
-            commit(w.name + " 그림 더하기");
+            commit(w.name + " 이미지 추가");
         }
         if (remove >= 0) {
             names.erase(names.begin() + remove);
             std::string t;
             for (auto& n : names) t += (t.empty() ? "" : "\n") + n;
             w.text2 = t;
-            commit(w.name + " 그림 빼기");
+            commit(w.name + " 이미지 삭제");
         }
         fitField(w);
-        row.num("한 바퀴 ms", &w.x2.animMs, 50, 60000);
-        row.flag("계속 되풀이", &w.checked);
-        noteText("편집 화면에서는 첫 장에 멈춰 있고, 시뮬레이터와 장치에서 차례로 바뀝니다. 그림은 모두 위젯 크기로 줄여 플래시에 넣습니다.");
+        row.num("재생 시간 ms", &w.x2.animMs, 50, 60000);
+        row.flag("무한 반복", &w.checked);
+        noteText("편집 화면에서는 첫 프레임에 멈춰 있고, 시뮬레이터와 장치에서 재생됩니다. 이미지는 모두 위젯 크기로 줄여 플래시에 넣습니다.");
         break;
     }
     case WType::ImageButton:
-        fieldLabel("평소 그림", !w.text.empty());
-        if (imagePick("##ibrel", &w.text, nullptr)) commit(w.name + " 평소 그림");
-        fieldLabel("눌린 그림", !w.text2.empty());
-        if (imagePick("##ibpr", &w.text2, "평소 그림 그대로")) commit(w.name + " 눌린 그림");
-        row.flag("켜고 끄기", &w.checked);
-        tooltip("누를 때마다 켜짐과 꺼짐이 바뀝니다");
+        fieldLabel("기본 이미지", !w.text.empty());
+        if (imagePick("##ibrel", &w.text, nullptr)) commit(w.name + " 기본 이미지");
+        fieldLabel("눌림 이미지", !w.text2.empty());
+        if (imagePick("##ibpr", &w.text2, "기본 이미지와 같게")) commit(w.name + " 눌림 이미지");
+        row.flag("체크 가능", &w.checked);
+        tooltip("누를 때마다 체크 상태가 바뀝니다");
         {
-            static const char* more[] = {"켜짐 그림", "켜짐 눌린 그림", "비활성 그림"};
+            static const char* more[] = {"체크 이미지", "체크 눌림 이미지", "비활성 이미지"};
             for (int k = 0; k < 3; k++) {
                 if (k < 2 && !w.checked) continue;
                 std::string nm = lineAt(w.text3, k);
@@ -693,44 +696,44 @@ static bool moreFields(Widget& w, float W, PropRows& row) {
             }
         }
         fitField(w);
-        noteText("그림은 위젯 크기로 줄여 플래시에 넣습니다.");
+        noteText("이미지는 위젯 크기로 줄여 플래시에 넣습니다.");
         break;
     case WType::ButtonMatrix:
-        multiRow(w, "버튼", "한 줄이 한 줄, 버튼 사이는 |", &w.text2, W, 96, "버튼");
-        noteText("OK*2 두 칸 너비 · ~OK 누를 수 없음 · ^OK 켜고 끄기 · !OK 켜진 채 시작 · 빈칸은 숨은 자리");
-        row.flag("하나만 켜기", &w.checked);
-        tooltip("누른 버튼 하나만 켜진 채로 남습니다(라디오 버튼처럼)");
+        multiRow(w, "버튼", "한 줄이 한 행, 버튼 사이는 |", &w.text2, W, 96, "버튼");
+        noteText("OK*2 너비 2배 · ~OK 비활성 · ^OK 체크 가능 · !OK 체크됨 · 빈칸은 숨김");
+        row.flag("단일 체크", &w.checked);
+        tooltip("체크된 버튼을 하나만 둡니다(라디오 버튼처럼)");
         break;
     case WType::Calendar: {
-        row.text("오늘", &w.text, "오늘", true);
+        row.text("오늘 날짜", &w.text, "오늘 날짜", true);
         Ymd t;
         if (!parseDate(w.text, t)) noteText("날짜는 2026-12-02처럼 적습니다.");
-        multiRow(w, "표시할 날", "띄어쓰기나 줄로 나눈 날짜", &w.text2, W, 54, "표시할 날");
-        fieldLabel("머리", w.x2.calHeader != 1);
+        multiRow(w, "강조 날짜", "띄어쓰기나 줄로 나눈 날짜", &w.text2, W, 54, "강조 날짜");
+        fieldLabel("헤더", w.x2.calHeader != 1);
         const char* heads[3] = {"없음", "화살표", "드롭다운"};
         int h = std::clamp(w.x2.calHeader, 0, 2);
-        if (segTabs("##calh", heads, 3, &h) && h != w.x2.calHeader) { w.x2.calHeader = h; commit(w.name + " 머리 " + heads[h]); }
-        row.flag("요일 한글", &w.checked);
+        if (segTabs("##calh", heads, 3, &h) && h != w.x2.calHeader) { w.x2.calHeader = h; commit(w.name + " 헤더 " + heads[h]); }
+        row.flag("한글 요일", &w.checked);
         break;
     }
     case WType::Canvas:
-        colorRow(w, "바탕색", "##cvbg", &w.color, 0xFFFFFF);
+        colorRow(w, "배경색", "##cvbg", &w.color, 0xFFFFFF);
         noteText("그리기는 사용자 코드에서: lv_canvas_init_layer → lv_draw_… → lv_canvas_finish_layer. 버퍼는 RAM에 둡니다.");
         break;
     case WType::Line: {
-        row.text("점", &w.text2, "점", true);
+        row.text("포인트", &w.text2, "포인트", true);
         tooltip("x,y를 띄어쓰기로 나눠 적습니다: 0,50 40,10 80,40 (위젯 왼쪽 위가 0,0)");
         row.num("두께", &w.value, 1, 40);
         colorRow(w, "색", "##lncol", &w.color, 0x2196F3);
         row.flag("둥근 끝", &w.checked);
         const std::vector<LinePt> pts = linePoints(w.text2);
-        if (!pts.empty() && textLink("점에 맞춰 크기")) {
+        if (!pts.empty() && textLink("포인트에 맞게 크기 조정")) {
             int mx = 1, my = 1;
             for (const LinePt& p : pts) { mx = std::max(mx, p.x); my = std::max(my, p.y); }
             w.w = mx + std::max(1, w.value);
             w.h = my + std::max(1, w.value);
             w.autoSize = false;
-            commit(w.name + " 점에 맞춰 크기");
+            commit(w.name + " 포인트에 맞게 크기 조정");
         }
         break;
     }
@@ -741,30 +744,30 @@ static bool moreFields(Widget& w, float W, PropRows& row) {
         if (symbolPick("##lsym", &sym)) {
             if (!w.text2.empty() && w.text2.back() != '\n') w.text2 += '\n';
             w.text2 += sym + " ";
-            commit(w.name + " 기호 항목");
+            commit(w.name + " 아이콘 항목");
         }
-        tooltip("기호로 시작하는 새 항목 (맨 앞 기호는 아이콘이 됩니다)");
-        textAt(ImGui::GetWindowDrawList(), F.ui, 14, ImGui::GetCursorScreenPos() + ImVec2(0, px(5)), col::ink3, "한 줄에 하나씩 · '# '로 시작하면 소제목");
+        tooltip("LVGL 기호로 시작하는 새 항목(맨 앞 기호는 아이콘이 됩니다)");
+        textAt(ImGui::GetWindowDrawList(), F.ui, 14, ImGui::GetCursorScreenPos() + ImVec2(0, px(5)), col::ink3, "한 줄에 하나씩 · '# '로 시작하면 구분 텍스트");
         ImGui::NewLine();
         handleField(fieldMultiline("##items", &w.text2, W, px(110)), w.name + " 항목");
-        noteText("항목을 누르면 목록의 클릭 이벤트가 불립니다. 콜백에서 lv_event_get_target(e)이 누른 항목입니다.");
+        noteText("항목을 누르면 리스트의 클릭 이벤트가 불립니다. 콜백에서 lv_event_get_target(e)이 누른 항목입니다.");
         break;
     }
     case WType::Msgbox: {
         row.text("제목", &w.text, "제목", true);
-        multiRow(w, "내용", nullptr, &w.text2, W, 54, "내용");
+        multiRow(w, "텍스트", nullptr, &w.text2, W, 54, "텍스트");
         multiRow(w, "버튼", "한 줄에 하나씩", &w.text3, W, 54, "버튼");
         row.flag("닫기 버튼", &w.checked);
         bool bc = w.x2.btnClose != 0;
-        fieldLabel("버튼 누르면 숨기기");
-        if (toggleField("##mbclose", &bc)) { w.x2.btnClose = bc ? 1 : 0; commit(w.name + " 버튼 누르면 숨기기 " + (bc ? "켬" : "끔")); }
-        noteText("아래 버튼을 누르면 메시지 상자의 클릭 이벤트가 불립니다. 닫으면 지우지 않고 숨기므로 '보이기' 동작으로 다시 엽니다.");
+        fieldLabel("버튼 클릭 시 숨김");
+        if (toggleField("##mbclose", &bc)) { w.x2.btnClose = bc ? 1 : 0; commit(w.name + " 버튼 클릭 시 숨김 " + (bc ? "켬" : "끔")); }
+        noteText("푸터 버튼을 누르면 메시지 박스의 클릭 이벤트가 불립니다. 닫으면 지우지 않고 숨기므로 '보이기' 동작으로 다시 엽니다.");
         break;
     }
     case WType::Span: {
         spanFields(w, W);
-        static const char* ov[] = {"자르기", "점줄임"};
-        row.seg("넘치면", ov, 2, &w.x2.spanOverflow);
+        static const char* ov[] = {"자르기", "말줄임"};
+        row.seg("오버플로", ov, 2, &w.x2.spanOverflow);
         row.num("최대 줄 수", &w.x2.spanLines, 0, 50);
         tooltip("0이면 제한 없음");
         row.num("들여쓰기", &w.x2.spanIndent, 0, 400);
@@ -774,34 +777,34 @@ static bool moreFields(Widget& w, float W, PropRows& row) {
         row.num("값", &w.value, w.minv, w.maxv);
         row.num("최소", &w.minv, -999999999, w.maxv - 1);
         row.num("최대", &w.maxv, w.minv + 1, 999999999);
-        row.num("자리 수", &w.x2.digits, 1, 10);
-        row.num("소수 자리", &w.x2.decimals, 0, std::max(0, std::clamp(w.x2.digits, 1, 10) - 1));
-        row.flag("끝에서 돌아가기", &w.checked);
+        row.num("자릿수", &w.x2.digits, 1, 10);
+        row.num("소수점 자리", &w.x2.decimals, 0, std::max(0, std::clamp(w.x2.digits, 1, 10) - 1));
+        row.flag("롤오버", &w.checked);
         {
             static const char* steps[] = {"1", "10", "100", "1000", "10000"};
             int k = 0;
             for (int v = w.x2.step; v >= 10 && k < 4; v /= 10) k++;
-            fieldLabel("한 번에", k != 0);
+            fieldLabel("스텝", k != 0);
             if (segTabs("##step", steps, std::min(5, std::clamp(w.x2.digits, 1, 10)), &k)) {
                 w.x2.step = 1;
                 for (int i = 0; i < k; i++) w.x2.step *= 10;
-                commit(w.name + " 한 번에 " + steps[k]);
+                commit(w.name + " 스텝 " + steps[k]);
             }
-            tooltip("버튼 이벤트의 '값 더하기'와 별개로, 키·엔코더로 바꿀 때의 크기");
+            tooltip("키·엔코더로 바꿀 때의 단위(버튼 이벤트의 '값 더하기'와는 별개)");
         }
-        noteText("값은 정수로 다룹니다. 소수 2자리면 1234가 12.34로 보입니다. 버튼 이벤트의 '값 더하기'로 올리고 내립니다.");
+        noteText("값은 정수로 다룹니다. 소수점 2자리면 1234가 12.34로 보입니다. 버튼 이벤트의 '값 더하기'로 올리고 내립니다.");
         break;
     case WType::Table:
-        multiRow(w, "칸", "한 줄이 한 행, 칸 사이는 |", &w.text2, W, 110, "칸");
+        multiRow(w, "셀", "한 줄이 한 행, 셀 사이는 |", &w.text2, W, 110, "셀");
         row.text("열 너비", &w.text3, "열 너비", false);
         tooltip("px를 띄어쓰기로: 60 120 … (적지 않은 열은 남은 너비를 똑같이)");
-        noteText("칸에 < 만 적으면 왼쪽 칸과 합칩니다.");
+        noteText("셀에 < 만 적으면 왼쪽 셀과 병합합니다.");
         break;
     case WType::Win:
         row.text("제목", langText(w, &w.text), "제목", true);
         row.flag("닫기 버튼", &w.checked);
-        row.num("머리 높이", &w.x2.tabSize, 16, 200);
-        noteText("안에 놓은 위젯은 머리 아래 내용 칸에 들어갑니다. 닫기는 창을 숨깁니다.");
+        row.num("헤더 높이", &w.x2.tabSize, 16, 200);
+        noteText("안에 놓은 위젯은 헤더 아래 콘텐츠 영역에 들어갑니다. 닫기 버튼은 윈도우를 숨깁니다.");
         break;
     default: noteText("이 형식은 고유 속성이 없습니다."); break;
     }
@@ -824,8 +827,8 @@ bool propsSettings(Widget& w, float W) {
         if (g.focusName == w.id) { ImGui::SetKeyboardFocusHere(); g.focusName = 0; }
         handleField(fieldMultiline("##text", langText(w, &w.text), W, px(54)), w.name + " 글자");
         drawTextFx(w, W);
-        row.flag("글자 안 색", &w.x2.recolor);
-        tooltip("글자에 #E53935 빨간 글자# 처럼 쓰면 그 부분만 그 색으로");
+        row.flag("리컬러", &w.x2.recolor);
+        tooltip("글자에 #E53935 빨간 글자# 처럼 색 코드를 넣으면 그 부분만 그 색으로");
         break;
     }
     case WType::Button: row.text("글자", langText(w, &w.text), "글자", true, true); break;
@@ -836,18 +839,18 @@ bool propsSettings(Widget& w, float W) {
         row.num("최소", &w.minv, -100000, w.maxv - 1);
         row.num("최대", &w.maxv, w.minv + 1, 100000);
         if (w.type != WType::Arc) {
-            static const char* bm[] = {"보통", "가운데부터", "범위"};
-            row.seg("채우기", bm, 3, &w.x2.barMode);
-            if (w.x2.barMode == 1) noteText("가운데부터: 0에서 값 쪽으로 채웁니다. 범위가 -50~50처럼 0을 품을 때 씁니다.");
+            static const char* bm[] = {"일반", "대칭", "범위"};
+            row.seg("모드", bm, 3, &w.x2.barMode);
+            if (w.x2.barMode == 1) noteText("대칭: 0에서 값 쪽으로 채웁니다. 범위가 -50~50처럼 0을 포함할 때 씁니다.");
             if (w.x2.barMode == 2) row.num("시작 값", &w.x2.startValue, w.minv, w.value);
         }
         if (w.type == WType::Arc) {
             row.flag("게이지", &w.checked);
-            static const char* am[] = {"보통", "가운데부터", "거꾸로"};
-            row.seg("채우기", am, 3, &w.x2.arcMode);
-            if (w.x2.arcMode == 1) noteText("가운데부터: 호의 가운데에서 값 쪽으로 채웁니다.");
-            row.num("바탕 시작 °", &w.x2.arcBgStart, 0, 360);
-            row.num("바탕 끝 °", &w.x2.arcBgEnd, 0, 360);
+            static const char* am[] = {"일반", "대칭", "반대"};
+            row.seg("모드", am, 3, &w.x2.arcMode);
+            if (w.x2.arcMode == 1) noteText("대칭: 범위의 가운데에서 값 쪽으로 채웁니다.");
+            row.num("배경 시작 각도", &w.x2.arcBgStart, 0, 360);
+            row.num("배경 끝 각도", &w.x2.arcBgEnd, 0, 360);
             row.num("회전 °", &w.x2.arcRot, 0, 359);
             tooltip("각도는 오른쪽(3시)이 0°, 시계 방향으로 늘어납니다. 기본은 135°~45°");
         }
@@ -857,23 +860,26 @@ bool propsSettings(Widget& w, float W) {
         textAt(dl, F.ui, 14, ImGui::GetCursorScreenPos() + ImVec2(0, px(5)), col::ink3, "한 줄에 하나씩");
         ImGui::NewLine();
         handleField(fieldMultiline("##opts", langText(w, &w.text2), W, px(78)), w.name + " 선택지");
-        row.num("선택", &w.value, 0, 99);
-        if (w.type == WType::Roller) row.flag("끝없이 돌기", &w.x2.rollInf);
+        row.num("선택 항목", &w.value, 0, 99);
+        if (w.type == WType::Roller) {
+            static const char* rm[] = {"일반", "무한"};
+            row.seg("모드", rm, 2, &w.x2.rollInf);
+        }
         else {
             static const char* dirs[] = {"아래", "위", "왼쪽", "오른쪽"};
-            row.seg("펼치는 쪽", dirs, 4, &w.x2.ddDir);
+            row.seg("방향", dirs, 4, &w.x2.ddDir);
         }
         break;
     }
     case WType::Textarea:
-        row.text("자리표시", langText(w, &w.text2), "자리표시", false);
+        row.text("플레이스홀더", langText(w, &w.text2), "플레이스홀더", false);
         row.text("글자", &w.text, "글자", true);
-        row.flag("한 줄", &w.checked);
-        row.flag("비밀번호", &w.x2.pwd);
+        row.flag("한 줄 모드", &w.checked);
+        row.flag("비밀번호 모드", &w.x2.pwd);
         tooltip("적은 글자를 점으로 가립니다");
-        row.num("최대 글자 수", &w.x2.maxLen, 0, 10000);
+        row.num("최대 길이", &w.x2.maxLen, 0, 10000);
         tooltip("0이면 제한 없음");
-        row.text("받을 글자", &w.text3, "받을 글자", false);
+        row.text("허용 문자", &w.text3, "허용 문자", false);
         tooltip("적으면 이 글자들만 입력됩니다. 예: 0123456789.");
         break;
     case WType::Led: {
@@ -905,17 +911,17 @@ bool propsSettings(Widget& w, float W) {
         break;
     }
     case WType::Scale: {
-        static const char* modes[] = {"둥글게 · 숫자 안쪽", "둥글게 · 숫자 바깥", "가로 · 숫자 아래", "가로 · 숫자 위", "세로 · 숫자 왼쪽", "세로 · 숫자 오른쪽"};
-        row.pick("모양", modes, 6, &w.x2.sclMode);
+        static const char* modes[] = {"원형 · 라벨 안쪽", "원형 · 라벨 바깥쪽", "가로 · 라벨 아래", "가로 · 라벨 위", "세로 · 라벨 왼쪽", "세로 · 라벨 오른쪽"};
+        row.pick("모드", modes, 6, &w.x2.sclMode);
         row.num("최소", &w.minv, -100000, w.maxv - 1);
         row.num("최대", &w.maxv, w.minv + 1, 100000);
-        row.num("눈금 수", &w.x2.ticks, 2, 201);
-        row.num("굵은 눈금 간격", &w.x2.major, 1, 100);
-        tooltip("눈금 몇 개마다 굵은 눈금과 숫자를 둘지");
-        row.flag("숫자", &w.x2.sclLabels);
+        row.num("전체 눈금 수", &w.x2.ticks, 2, 201);
+        row.num("주 눈금 간격", &w.x2.major, 1, 100);
+        tooltip("몇 눈금마다 주 눈금과 라벨을 둘지");
+        row.flag("라벨 표시", &w.x2.sclLabels);
         if (w.x2.sclMode < 2) {
-            row.num("각도 범위 °", &w.x2.sclAngle, 10, 360);
-            row.num("시작 각도 °", &w.x2.sclRot, 0, 359);
+            row.num("각도 범위", &w.x2.sclAngle, 10, 360);
+            row.num("회전", &w.x2.sclRot, 0, 359);
             tooltip("오른쪽(3시)이 0°, 시계 방향. 기본 270° 범위가 135°에서 시작");
             row.flag("바늘", &w.checked);
             if (w.checked) {
@@ -926,23 +932,23 @@ bool propsSettings(Widget& w, float W) {
                 handleField(cr == 3 ? 2 : cr, w.name + " 바늘 색");
             }
         }
-        row.lines("숫자 대신 글자", "굵은 눈금마다 한 줄씩", &w.text2, W, 54);
-        row.lines("색 구간", "한 줄에 하나: 최소 최대 RRGGBB", &w.text3, W, 54);
-        tooltip("예: 70 100 E53935 → 70~100의 눈금·숫자·바탕선을 빨갛게");
+        row.lines("라벨 텍스트", "주 눈금마다 한 줄씩", &w.text2, W, 54);
+        row.lines("섹션", "한 줄에 하나: 최소 최대 RRGGBB", &w.text3, W, 54);
+        tooltip("예: 70 100 E53935 → 70~100의 눈금·라벨·메인 선을 빨갛게");
         break;
     }
     case WType::Chart: {
-        static const char* kinds[] = {"선", "막대"};
-        fieldLabel("종류", w.value != 0);
+        static const char* kinds[] = {"라인", "바"};
+        fieldLabel("타입", w.value != 0);
         pushFont(F.ui, 15);
         if (comboField("##chk", kinds[std::clamp(w.value, 0, 1)], ImGui::GetContentRegionAvail().x)) {
             for (int i = 0; i < 2; i++)
-                if (ImGui::Selectable(kinds[i], i == w.value) && i != w.value) { w.value = i; commit(w.name + " 종류 " + kinds[i]); }
+                if (ImGui::Selectable(kinds[i], i == w.value) && i != w.value) { w.value = i; commit(w.name + " 타입 " + kinds[i]); }
             endComboField();
         }
         ImGui::PopFont();
-        row.lines("값", "한 줄이 시리즈 하나, 숫자는 쉼표로", &w.text2, W, 66);
-        tooltip("줄마다 선(막대) 하나. 한 줄에 숫자 100개까지, 시리즈 8개까지");
+        row.lines("시리즈", "한 줄이 시리즈 하나, 값은 쉼표로", &w.text2, W, 66);
+        tooltip("한 줄에 숫자 100개까지, 시리즈 8개까지");
         row.num("최소", &w.minv, -100000, w.maxv - 1);
         row.num("최대", &w.maxv, w.minv + 1, 100000);
         fieldLabel("색");
@@ -950,11 +956,11 @@ bool propsSettings(Widget& w, float W) {
         if (cr == 3) w.color = 0x2196F3;
         handleField(cr == 3 ? 2 : cr, w.name + " 색");
         if (chartSeries(w).size() > 1) {
-            row.text("다음 시리즈 색", &w.text3, "시리즈 색", false);
+            row.text("시리즈 색", &w.text3, "시리즈 색", false);
             tooltip("둘째 줄부터의 색: E53935 43A047 … (비면 정해 둔 색)");
         }
-        row.num("가로 구분선", &w.x2.divH, 0, 20);
-        row.num("세로 구분선", &w.x2.divV, 0, 20);
+        row.num("가로 구분선 수", &w.x2.divH, 0, 20);
+        row.num("세로 구분선 수", &w.x2.divV, 0, 20);
         break;
     }
     case WType::Modal:

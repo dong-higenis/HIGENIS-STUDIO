@@ -75,7 +75,7 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
         if (w.type == WType::Spinbox) {
             long long lim = 1;
             for (int k = 0; k < std::clamp(w.x2.digits, 1, 10); k++) lim *= 10;
-            if (w.maxv >= lim || -(long long)w.minv >= lim) out.push_back({w.id, false, "범위가 자리 수(" + std::to_string(w.x2.digits) + ")보다 큼 — 넘는 값은 잘림"});
+            if (w.maxv >= lim || -(long long)w.minv >= lim) out.push_back({w.id, false, "범위가 자릿수(" + std::to_string(w.x2.digits) + ")보다 큼 — 넘는 값은 잘림"});
         }
         if (w.type == WType::Image && !w.hidden) {
             const bool have = image::find(d, w.text) != nullptr;

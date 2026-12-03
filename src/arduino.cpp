@@ -422,11 +422,11 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
              "    static lv_fs_drv_t drv;\n    lv_fs_drv_init(&drv);\n    drv.letter = 'S';\n    drv.open_cb = fs_open;\n    drv.close_cb = fs_close;\n    drv.read_cb = fs_read;\n    drv.seek_cb = fs_seek;\n    drv.tell_cb = fs_tell;\n    lv_fs_drv_register(&drv);\n}\n";
     }
 
-    // 터치 확인: 누른 곳과 그 아래 위젯. 입력창이 포커스를 받았는지도 알려 준다(키보드는 그때 나타난다)
+    // 터치 확인: 누른 곳과 그 아래 위젯. 텍스트 영역이 포커스를 받았는지도 알려 준다(키보드는 그때 나타난다)
     if (touch)
         c += "\n/* 터치 확인용(higenis_port.h 참고) */\nbool higenis_touch_log = false;\n"
              "static const char * obj_kind(lv_obj_t * o)\n{\n    if (!o) return \"빈 곳\";\n"
-             "#if LV_USE_TEXTAREA\n    if (lv_obj_check_type(o, &lv_textarea_class)) return \"입력창\";\n#endif\n"
+             "#if LV_USE_TEXTAREA\n    if (lv_obj_check_type(o, &lv_textarea_class)) return \"텍스트 영역\";\n#endif\n"
              "#if LV_USE_KEYBOARD\n    if (lv_obj_check_type(o, &lv_keyboard_class)) return \"키보드\";\n#endif\n"
              "#if LV_USE_BUTTON\n    if (lv_obj_check_type(o, &lv_button_class)) return \"버튼\";\n#endif\n"
              "    return \"다른 위젯\";\n}\n"

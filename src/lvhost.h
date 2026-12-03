@@ -47,7 +47,7 @@ void simType(const std::string& utf8);
 enum SimKey { SK_BACK, SK_DEL, SK_ENTER, SK_LEFT, SK_RIGHT, SK_HOME, SK_END };
 void simKey(int k);
 bool simHas(uint32_t cp);            // 장치 글꼴에 담긴 글자인가
-bool simWantsText();                 // 글자를 받을 입력창이 있는가
+bool simWantsText();                 // 글자를 받을 텍스트 영역이 있는가
 void simSpeed(float k);
 double simTime();
 bool simMoving();                    // 애니메이션이나 스크롤이 남았는가

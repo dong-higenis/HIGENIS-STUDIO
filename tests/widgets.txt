@@ -1,4 +1,4 @@
-# 키보드, QR 코드, 게이지, 차트: 편집 화면, 내보낸 코드, 시뮬레이터에서 키보드로 입력
+# 키보드, QR 코드, 스케일, 차트: 편집 화면, 내보낸 코드, 시뮬레이터에서 키보드로 입력
 wait 5
 keydown ctrl
 keydown n
@@ -22,7 +22,7 @@ expect gencode:main_scl_1_needle 1
 expect gencode:lv_chart_set_axis_range 1
 expect gencode:lv_chart_set_next_value 1
 expect gencode:LV_USE_QRCODE 1
-# 시뮬레이터: 입력창을 누르고 키보드의 q
+# 시뮬레이터: 텍스트 영역을 누르고 키보드의 q
 keydown f5
 keyup f5
 wait 10

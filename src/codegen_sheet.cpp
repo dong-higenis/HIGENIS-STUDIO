@@ -181,12 +181,12 @@ void SheetWriter::callbacks() {
     for (auto& w : s.widgets)
         if (w.type == WType::Keyboard) (w.checked ? kbAuto : kbLink) = true;
     if (kbLink)
-        c += "\n/* 키보드: 입력창을 누르면 그 입력창에 붙는다 */\n"
+        c += "\n/* 키보드: 텍스트 영역을 누르면 그 텍스트 영역에 붙는다 */\n"
              "static void kb_link_cb(lv_event_t * e)\n{\n"
              "    lv_obj_t * kb = lv_event_get_user_data(e);\n"
              "    if (lv_event_get_code(e) == LV_EVENT_FOCUSED) lv_keyboard_set_textarea(kb, lv_event_get_target(e));\n}\n";
     if (kbAuto)
-        c += "\n/* 키보드: 입력창을 누를 때만 나타나고, 끝나면(확인·취소·다른 곳) 숨는다 */\n"
+        c += "\n/* 키보드: 텍스트 영역을 누를 때만 나타나고, 끝나면(확인·취소·다른 곳) 숨는다 */\n"
              "static void kb_auto_cb(lv_event_t * e)\n{\n"
              "    lv_obj_t * kb = lv_event_get_user_data(e);\n"
              "    lv_event_code_t code = lv_event_get_code(e);\n"
@@ -343,7 +343,7 @@ void SheetWriter::settings(const Widget& w, const std::string& v) {
         c += "    lv_label_set_text(" + v + ", " + trRef(w, cstr(w.text)) + ");\n";
         static const char* lm[] = {"WRAP", "DOT", "SCROLL_CIRCULAR", "CLIP", "SCROLL"};
         if (w.x2.longMode) c += "    lv_label_set_long_mode(" + v + ", LV_LABEL_LONG_" + lm[std::clamp(w.x2.longMode, 0, 4)] + ");\n";
-        if (w.x2.recolor) c += "    lv_label_set_recolor(" + v + ", true); /* 글자 안의 #RRGGBB 글자# */\n";
+        if (w.x2.recolor) c += "    lv_label_set_recolor(" + v + ", true); /* 리컬러: 글자 안의 #RRGGBB 글자# */\n";
         if (w.x2.fx && !labelScrolls(w)) {
             static const char* kind[] = {"", "그림자", "외곽선", "번짐"};
             c += "    higenis_fx(" + v + ", " + std::to_string(w.x2.fx) + ", " + std::to_string(w.x2.fxSize) + ", " + std::to_string(w.x2.fxDx) + ", " + std::to_string(w.x2.fxDy) + ", " + col(w.x2.fxColor) + ", " +
@@ -401,7 +401,7 @@ void SheetWriter::settings(const Widget& w, const std::string& v) {
         if (w.x2.ddDir) {
             const int k = std::clamp(w.x2.ddDir, 0, 3);
             c += std::string("    lv_dropdown_set_dir(") + v + ", LV_DIR_" + dirs[k] + ");\n";
-            c += std::string("    lv_dropdown_set_symbol(") + v + ", LV_SYMBOL_" + (k == 1 ? "UP" : k == 2 ? "LEFT" : "RIGHT") + "); /* 화살표도 펼치는 쪽으로 */\n";
+            c += std::string("    lv_dropdown_set_symbol(") + v + ", LV_SYMBOL_" + (k == 1 ? "UP" : k == 2 ? "LEFT" : "RIGHT") + "); /* 화살표도 같은 방향으로 */\n";
         }
         break;
     }
@@ -423,7 +423,7 @@ void SheetWriter::settings(const Widget& w, const std::string& v) {
             c += std::string("    lv_keyboard_set_mode(") + v + ", LV_KEYBOARD_MODE_" + km[std::clamp(w.value, 0, 3)] + ");\n";
         }
         c += "    lv_keyboard_set_textarea(" + v + ", NULL); /* 연결은 아래에서 */\n";
-        if (w.checked) c += "    lv_obj_add_flag(" + v + ", LV_OBJ_FLAG_HIDDEN); /* 입력창을 누르면 나타난다 */\n";
+        if (w.checked) c += "    lv_obj_add_flag(" + v + ", LV_OBJ_FLAG_HIDDEN); /* 텍스트 영역을 누르면 나타난다 */\n";
         break;
     case WType::Qrcode:
         c += "    lv_qrcode_set_size(" + v + ", " + std::to_string(std::max(8, std::min(w.w, w.h))) + ");\n";
@@ -444,10 +444,10 @@ void SheetWriter::settings(const Widget& w, const std::string& v) {
         if (!labels.empty()) {
             std::string arr;
             for (const std::string& t : labels) arr += cstr(t) + ", ";
-            c += "    {\n        static const char * texts[] = {" + arr + "NULL}; /* 굵은 눈금마다 차례로 */\n        lv_scale_set_text_src(" + v + ", texts);\n    }\n";
+            c += "    {\n        static const char * texts[] = {" + arr + "NULL}; /* 주 눈금마다 차례로 */\n        lv_scale_set_text_src(" + v + ", texts);\n    }\n";
         }
         for (const ScaleSection& sec : scaleSections(w.text3))
-            c += "    higenis_scale_section(" + v + ", " + std::to_string(sec.minv) + ", " + std::to_string(sec.maxv) + ", " + col(sec.color) + "); /* 색 구간 */\n";
+            c += "    higenis_scale_section(" + v + ", " + std::to_string(sec.minv) + ", " + std::to_string(sec.maxv) + ", " + col(sec.color) + "); /* 섹션 */\n";
         if (w.checked && round) {
             const std::string n = v + "_needle";
             c += "    " + n + " = lv_line_create(" + v + ");\n";
@@ -497,7 +497,7 @@ void SheetWriter::settings(const Widget& w, const std::string& v) {
             c += "    /* TODO: lv_image_set_src(" + v + ", &이미지_소스); */\n";
         }
         if (w.x2.pivotX != 50 || w.x2.pivotY != 50)
-            c += "    lv_image_set_pivot(" + v + ", " + std::to_string(w.w * w.x2.pivotX / 100) + ", " + std::to_string(w.h * w.x2.pivotY / 100) + "); /* 회전·확대 중심 */\n";
+            c += "    lv_image_set_pivot(" + v + ", " + std::to_string(w.w * w.x2.pivotX / 100) + ", " + std::to_string(w.h * w.x2.pivotY / 100) + "); /* 피벗 */\n";
         if (w.x2.imgRot) c += "    lv_image_set_rotation(" + v + ", " + std::to_string(w.x2.imgRot * 10) + "); /* " + std::to_string(w.x2.imgRot) + "° */\n";
         if (w.x2.imgScale != 100) c += "    lv_image_set_scale(" + v + ", " + std::to_string(256 * w.x2.imgScale / 100) + "); /* " + std::to_string(w.x2.imgScale) + "% */\n";
         break;
@@ -539,7 +539,7 @@ void SheetWriter::moreSettings(const Widget& w, const std::string& v) {
         c += "    {\n        static const char * map[] = {" + map + "\"\"};\n        lv_buttonmatrix_set_map(" + v + ", map);\n    }\n";
         if (w.checked) {
             c += "    lv_buttonmatrix_set_button_ctrl_all(" + v + ", LV_BUTTONMATRIX_CTRL_CHECKABLE);\n";
-            c += "    lv_buttonmatrix_set_one_checked(" + v + ", true); /* 하나만 켜기 */\n";
+            c += "    lv_buttonmatrix_set_one_checked(" + v + ", true); /* 단일 체크 */\n";
         }
         for (size_t k = 0; k < cells.size(); k++) {   // 칸마다: 너비, 숨김(빈칸), 누를 수 없음, 켜고 끄기
             const BmCell& cl = cells[k];
@@ -594,7 +594,7 @@ void SheetWriter::moreSettings(const Widget& w, const std::string& v) {
             if (declared.insert(id).second) c += "    LV_IMAGE_DECLARE(" + id + ");\n";
             c += std::string("    lv_imagebutton_set_src(") + v + ", LV_IMAGEBUTTON_STATE_" + states[k] + ", NULL, &" + id + ", NULL);\n";
         }
-        if (w.checked) c += "    lv_obj_add_flag(" + v + ", LV_OBJ_FLAG_CHECKABLE); /* 누를 때마다 켜고 끄기 */\n";
+        if (w.checked) c += "    lv_obj_add_flag(" + v + ", LV_OBJ_FLAG_CHECKABLE); /* 체크 가능 */\n";
         break;
     }
     case WType::Line: {
@@ -620,7 +620,7 @@ void SheetWriter::moreSettings(const Widget& w, const std::string& v) {
                 c += "    higenis_list_add_button(" + v + ", " + sym->macro + ", " + cstr(rest) + ");\n";
             } else c += "    higenis_list_add_button(" + v + ", NULL, " + cstr(l) + ");\n";
         }
-        c += "    /* 항목을 누르면 LV_EVENT_CLICKED가 목록까지 올라온다: lv_event_get_target(e)이 누른 항목 */\n";
+        c += "    /* 항목을 누르면 LV_EVENT_CLICKED가 리스트까지 올라온다: lv_event_get_target(e)이 누른 항목 */\n";
         break;
     case WType::Msgbox:
         if (!w.text.empty()) c += "    lv_msgbox_add_title(" + v + ", " + cstr(w.text) + ");\n";
@@ -671,7 +671,7 @@ void SheetWriter::moreSettings(const Widget& w, const std::string& v) {
         for (size_t k = 0; k < cols; k++) c += "    lv_table_set_column_width(" + v + ", " + N(k) + ", " + N(widths[k]) + ");\n";
         for (size_t r = 0; r < rows.size(); r++)
             for (size_t k = 0; k < rows[r].size(); k++) {
-                if (rows[r][k] == "<" && k > 0) c += "    lv_table_set_cell_ctrl(" + v + ", " + N(r) + ", " + N(k - 1) + ", LV_TABLE_CELL_CTRL_MERGE_RIGHT); /* 오른쪽 칸과 합치기 */\n";
+                if (rows[r][k] == "<" && k > 0) c += "    lv_table_set_cell_ctrl(" + v + ", " + N(r) + ", " + N(k - 1) + ", LV_TABLE_CELL_CTRL_MERGE_RIGHT); /* 오른쪽 셀과 병합 */\n";
                 else if (!rows[r][k].empty()) c += "    lv_table_set_cell_value(" + v + ", " + N(r) + ", " + N(k) + ", " + cstr(rows[r][k]) + ");\n";
             }
         break;
@@ -817,7 +817,7 @@ void SheetWriter::bindings() {
     if (!bc.empty()) c += "\n    /* 변수에 묶기: 변수 값이 바뀌면 위젯도, 위젯을 움직이면 변수도 바뀐다 */\n" + bc;
 }
 
-// 처음 열릴 탭, 모달은 맨 위, 키보드와 입력창 연결
+// 처음 열릴 탭, 모달은 맨 위, 키보드와 텍스트 영역 연결
 void SheetWriter::links() {
     std::string tc;
     for (auto& w : s.widgets) {

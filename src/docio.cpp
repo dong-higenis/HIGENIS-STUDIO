@@ -120,7 +120,16 @@ std::string serializeDocument(const Document& d, bool withData) {
         }
     }
     snprintf(b, sizeof b, "nextid\t%d\n", d.nextId); o += b;
-    for (auto& v : d.vars) { snprintf(b, sizeof b, "\t%d\t%d\t%d\n", v.init, v.minv, v.maxv); o += "var\t" + esc(v.name) + b; }
+    for (auto& v : d.vars) {   // 정수는 예전 모양 그대로, 다른 종류는 뒤에 종류와 값을 붙인다
+        o += "var\t" + esc(v.name);
+        switch (v.kind) {
+        case VK_FLOAT: snprintf(b, sizeof b, "\t0\t0\t0\tfloat\t%.9g\t%.9g\t%.9g\n", v.finit, v.fmin, v.fmax); o += b; break;
+        case VK_BOOL: snprintf(b, sizeof b, "\t%d\t0\t1\tbool\n", v.init ? 1 : 0); o += b; break;
+        case VK_STRING: snprintf(b, sizeof b, "\t0\t0\t0\tstring\t%d\t", v.len); o += b + esc(v.sinit) + "\n"; break;
+        case VK_COLOR: snprintf(b, sizeof b, "\t%06X\t0\t0\tcolor\n", v.init & 0xFFFFFF); o += b; break;
+        default: snprintf(b, sizeof b, "\t%d\t%d\t%d\n", v.init, v.minv, v.maxv); o += b; break;
+        }
+    }
     if (!d.themes.empty()) { o += "themes"; for (auto& t : d.themes) o += "\t" + esc(t); o += "\n"; }
     for (auto& c : d.colors) {
         o += "color\t" + esc(c.name);
@@ -176,10 +185,15 @@ std::string serializeDocument(const Document& d, bool withData) {
                 if (more) {
                     snprintf(b, sizeof b, "\t%s\t%d\t%s\t%d\t", transKey(e.anim), e.animMs, actKey(e.act), e.target);
                     o += b + esc(e.var) + "\t" + std::to_string(e.val);
+                    if (!e.expr.empty()) o += "\t" + esc(e.expr);
                 }
                 o += "\n";
             }
             if (!w.bind.empty()) o += "bind\t" + esc(w.bind) + "\n";
+            if (!w.bindMin.empty()) o += "bindmin\t" + esc(w.bindMin) + "\n";
+            if (!w.bindMax.empty()) o += "bindmax\t" + esc(w.bindMax) + "\n";
+            if (!w.bindOpts.empty()) o += "bindopts\t" + esc(w.bindOpts) + "\n";
+            if (!w.bindColor.empty()) o += "bindcolor\t" + esc(w.bindColor) + "\t" + std::to_string(w.bindColorProp) + "\n";
             for (int k = 0; k < SB_COUNT; k++)
                 if (!w.sb[k].var.empty()) o += std::string("if\t") + sbKey(k) + "\t" + esc(w.sb[k].var) + "\t" + sboKey(w.sb[k].op) + "\t" + std::to_string(w.sb[k].val) + "\n";
             if (!w.styleName.empty()) o += "use\t" + esc(w.styleName) + "\n";
@@ -263,7 +277,16 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
         else if (k == "color" && F.size() >= 3) { NamedColor c; c.name = S(1); c.rgb = H(2); for (size_t i = 3; i < F.size(); i++) c.alt.push_back(H(i)); d.colors.push_back(c); }
         else if (k == "style" && F.size() >= 2) { d.styles.push_back({}); d.styles.back().name = S(1); d.styles.back().parent = S(2); }
         else if (k == "ss" && !d.styles.empty() && F.size() >= 4) readStyleLine(F, d.styles.back().v);
-        else if (k == "var" && F.size() >= 2) { Var v; v.name = S(1); v.init = I(2); v.minv = I(3); v.maxv = I(4); d.vars.push_back(v); }
+        else if (k == "var" && F.size() >= 2) {
+            Var v;
+            v.name = S(1); v.init = I(2); v.minv = I(3); v.maxv = I(4);
+            for (int t = 0; t < VK_COUNT; t++) if (F.size() > 5 && F[5] == varKindKey(t)) v.kind = t;
+            if (v.kind == VK_FLOAT) { v.finit = atof(S(6).c_str()); v.fmin = atof(S(7).c_str()); v.fmax = atof(S(8).c_str()); }
+            if (v.kind == VK_BOOL) { v.init = v.init ? 1 : 0; v.minv = 0; v.maxv = 1; }
+            if (v.kind == VK_STRING) { v.len = std::clamp(I(6), 2, 4096); v.sinit = S(7); }
+            if (v.kind == VK_COLOR) v.init = H(2);
+            d.vars.push_back(v);
+        }
         else if (k == "guide" && F.size() >= 3) (S(1) == "v" ? d.guidesV : d.guidesH).push_back(I(2));
         else if (k == "screen") {
             d.screens.push_back({});
@@ -302,11 +325,19 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
                 for (int t = 0; t < TR_COUNT; t++) if (F.size() > 4 && F[4] == transKey(t)) e.anim = t;
                 if (F.size() > 5) e.animMs = std::clamp(I(5), 0, 10000);
                 for (int a = 0; a < ACT_COUNT; a++) if (F.size() > 6 && F[6] == actKey(a)) e.act = a;
-                e.target = I(7); e.var = S(8); e.val = I(9);
+                e.target = I(7); e.var = S(8); e.val = I(9); e.expr = S(10);
                 cw->events.push_back(e);
             }
         } else if (k == "bind" && cw) {
             cw->bind = S(1);
+        } else if (k == "bindmin" && cw) {
+            cw->bindMin = S(1);
+        } else if (k == "bindmax" && cw) {
+            cw->bindMax = S(1);
+        } else if (k == "bindopts" && cw) {
+            cw->bindOpts = S(1);
+        } else if (k == "bindcolor" && cw) {
+            cw->bindColor = S(1); cw->bindColorProp = std::clamp(I(2), 0, 2);
         } else if (k == "if" && cw && F.size() >= 5) {   // 상태 조건
             for (int a = 0; a < SB_COUNT; a++)
                 if (F[1] == sbKey(a)) {

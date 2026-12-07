@@ -33,6 +33,7 @@ void dropUnusedImages();                 // build 끝: 이제 아무 화면도 �
 
 // 도면 → LVGL 객체 (lvhost_build.cpp)
 extern std::map<std::string, lv_subject_t> g_subj;   // 변수마다 subject 하나
+extern std::map<std::string, int> g_kind;            // 변수 종류(VK_*)
 extern std::map<int, int> g_baseFlags;               // 위젯 id → 덧씌우기 전 플래그(kObjFlags 비트)
 int flagBits(lv_obj_t* o);                           // kObjFlags 비트
 lv_part_t lvPart(int part);

@@ -479,6 +479,9 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
         bool qr = false;
         for (auto& s : d.screens) for (auto& w : s.widgets) qr = qr || w.type == WType::Qrcode;
         if (qr) { opt += "-DLV_USE_QRCODE=1\n"; conf += "#define LV_USE_QRCODE 1\n\n"; }
+        bool fl = false;
+        for (auto& v : d.vars) fl = fl || v.kind == VK_FLOAT;
+        if (fl) { opt += "-DLV_USE_FLOAT=1\n"; conf += "#define LV_USE_FLOAT 1   /* 실수 변수 */\n\n"; }
     }
     for (int f : fonts) {
         opt += "-DLV_FONT_MONTSERRAT_" + N(f) + "=1\n";

@@ -5,6 +5,7 @@
 #include "lvhost.h"
 #include "platform.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -146,9 +147,13 @@ void fieldLabel(const char* label, bool mark) {
 }
 
 // 끌어서 바꾸는 숫자 필드. 반환: 0 없음, 1 변경 중, 2 확정
-int scrubInt(const char* id, const char* label, int* v, int vmin, int vmax, float width, bool dim) {
+static double stepOf(int dec) { double s = 1; for (int i = 0; i < dec; i++) s /= 10; return s; }
+static double roundTo(double v, int dec) { const double k = 1 / stepOf(dec); return floor(v * k + 0.5) / k; }
+
+// 숫자 칸(정수·실수 공용): 좌우로 드래그해서 바꾸고, 클릭해서 입력한다. dec: 소수 자리(0이면 정수)
+static int scrubNum(const char* id, const char* label, double* v, double vmin, double vmax, int dec, float width, bool dim) {
     static ImGuiID editing = 0, dragging = 0;
-    static int startVal = 0;
+    static double startVal = 0;
     static float accum = 0;
     static char buf[32];
     static bool focusSet = false;
@@ -177,7 +182,8 @@ int scrubInt(const char* id, const char* label, int* v, int vmin, int vmax, floa
         bool done = enter || ImGui::IsItemDeactivated();
         if (ImGui::IsKeyPressed(ImGuiKey_Escape)) { editing = 0; done = false; }
         if (done) {
-            int nv = ImClamp(atoi(buf), vmin, vmax);
+            double nv = ImClamp(dec ? atof(buf) : (double)atoi(buf), vmin, vmax);
+            nv = roundTo(nv, dec);
             if (nv != *v) { *v = nv; result = 2; }
             editing = 0;
         }
@@ -197,7 +203,7 @@ int scrubInt(const char* id, const char* label, int* v, int vmin, int vmax, floa
         if (dragging != gid && fabsf(ImGui::GetMouseDragDelta(0).x) > px(3)) dragging = gid;
         if (dragging == gid) {
             accum += dx / px(3.f) * (ImGui::GetIO().KeyShift ? 10.f : 1.f);
-            int nv = ImClamp(startVal + (int)accum, vmin, vmax);
+            double nv = ImClamp(roundTo(startVal + (int)accum * stepOf(dec), dec), vmin, vmax);
             if (nv != *v) { *v = nv; result = 1; }
         }
     }
@@ -209,7 +215,7 @@ int scrubInt(const char* id, const char* label, int* v, int vmin, int vmax, floa
             editing = gid;
             editFrame = ImGui::GetFrameCount();
             focusSet = false;
-            snprintf(buf, sizeof buf, "%d", *v);
+            snprintf(buf, sizeof buf, "%.*f", dec, *v);
         }
     }
     // 그리기
@@ -217,7 +223,7 @@ int scrubInt(const char* id, const char* label, int* v, int vmin, int vmax, floa
     if (hov || act) dl->AddRectFilled(ImVec2(p.x + lw, p.y + px(1)), ImVec2(p.x + width, p.y + h), col::well);   // 올리면 값 칸이 밝아진다(평소에는 밑줄만)
     if (lw > 0) textAt(dl, F.med, 14, ImVec2(p.x, p.y + px(5)), lc, label);
     char vb[32];
-    snprintf(vb, sizeof vb, "%d", *v);
+    snprintf(vb, sizeof vb, "%.*f", dec, *v);
     float vw = textW(F.mono, 13, vb);
     textAt(dl, F.mono, 13, ImVec2(p.x + width - vw - px(3), p.y + px(5)), dim ? col::ink3 : col::ink, vb);
     ImU32 uc = act ? col::red : hov ? col::ink2 : col::hair2;
@@ -225,7 +231,7 @@ int scrubInt(const char* id, const char* label, int* v, int vmin, int vmax, floa
     if (hov || act) {
         // 스케일 자 눈금: 값에 따라 미끄러진다
         float step = px(4);
-        float off = fmodf((float)*v * px(1.5f), step);
+        float off = fmodf((float)(*v / stepOf(dec)) * px(1.5f), step);
         if (off < 0) off += step;
         for (float x = p.x + lw + off; x < p.x + width; x += step) {
             int k = (int)((x - p.x - lw - off) / step + 0.5f);
@@ -234,6 +240,17 @@ int scrubInt(const char* id, const char* label, int* v, int vmin, int vmax, floa
         }
     }
     return result;
+}
+
+int scrubInt(const char* id, const char* label, int* v, int vmin, int vmax, float width, bool dim) {
+    double d = *v;
+    const int r = scrubNum(id, label, &d, vmin, vmax, 0, width, dim);
+    *v = (int)d;
+    return r;
+}
+
+int scrubFloat(const char* id, const char* label, double* v, double vmin, double vmax, int decimals, float width, bool dim) {
+    return scrubNum(id, label, v, vmin, vmax, std::clamp(decimals, 0, 6), width, dim);
 }
 
 // 가는 선 버튼. kind: 0 보통, 1 주요(빨간 연필), 2 테두리 없음

@@ -1,6 +1,7 @@
 // Higenis Studio for LVGL — 데이터 모델: 위젯 형식 표, 도면 구조, 트리 조작
 #pragma once
 #include <climits>
+#include <functional>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -156,6 +157,7 @@ struct EventBind {
     int target = 0;                   // 동작 대상 위젯 id(같은 시트)
     std::string var;                  // 동작 대상 변수
     int val = 0;
+    std::string expr;                 // 변수 동작의 값: 식(temp + 5), 문자열 변수는 글자 그대로. 비면 val
 };
 
 // 상태 조건: 변수 값에 따라 플래그·상태를 켜고 끈다(lv_obj_bind_flag_if_*, lv_obj_bind_state_if_*)
@@ -290,6 +292,10 @@ struct Widget {
     std::vector<EventBind> events;
     std::vector<Motion> motions;
     std::string bind;                 // 값을 묶은 변수 이름(비면 없음)
+    std::string bindMin, bindMax;     // 범위(최소·최대)를 따르는 정수 변수
+    std::string bindOpts;             // 드롭다운·롤러: 선택지를 따르는 문자열 변수(줄마다 하나)
+    std::string bindColor;            // 색을 따르는 색 변수
+    int bindColorProp = 0;            // 0 배경색, 1 텍스트 색, 2 테두리 색
     StateBind sb[SB_COUNT];           // 상태 조건
     std::string styleName;            // 연결한 공유 스타일(비면 없음). 값은 style에 그대로 들어 있다
     std::vector<std::string> tr;      // 번역: langs[1..]의 글자(비면 첫 언어 글자를 쓴다)
@@ -310,7 +316,19 @@ struct Screen {
 struct FontAsset;                     // fontface.h
 
 // 변수: 내보낸 코드에서는 lv_subject_t. 위젯에 묶으면 값이 함께 바뀐다
-struct Var { std::string name; int init = 0, minv = 0, maxv = 100; };
+enum VarKind { VK_INT, VK_FLOAT, VK_BOOL, VK_STRING, VK_COLOR, VK_COUNT };
+const char* varKindKo(int k);         // 정수 실수 참거짓 문자열 색
+const char* varKindKey(int k);        // int float bool string color
+struct Var {
+    std::string name;
+    int kind = VK_INT;
+    int init = 0, minv = 0, maxv = 100;   // 정수·참거짓(0, 1). 색은 init에 0xRRGGBB
+    double finit = 0, fmin = 0, fmax = 100;   // 실수
+    std::string sinit;                // 문자열: 초깃값(\n은 줄바꿈)
+    int len = 32;                     // 문자열: 담을 수 있는 바이트 수
+};
+bool varNumeric(int kind);            // 정수·실수·참거짓: 식에 쓸 수 있다
+std::string unescNl(const std::string& s);   // 문자열 변수의 글: \n을 줄바꿈으로(선택지는 줄마다 하나)
 // 공유 스타일: 여러 위젯이 같은 모양을 쓴다. 위젯에는 값이 복사되어 있고, 스타일을 고치면 같은 값이던 곳만 따라 바뀐다
 struct SharedStyle { std::string name; StyleSet v; std::string parent; };   // parent: 물려받는 공유 스타일(비면 없음). v에는 이 스타일이 정한 것만
 // 팔레트: 이름 붙인 색. 내보낸 코드에서는 UI_COLOR_이름
@@ -379,6 +397,14 @@ void deleteWidget(Screen& s, int id);
 int  duplicateWidget(Document& d, Screen& s, int id);
 void renameSheetRefs(Document& d, const std::string& from, const std::string& to);   // 시트 이름이 바뀌면 이동 대상도
 const Var* findVar(const Document& d, const std::string& name);
+bool bindFits(WType t, int kind);     // 위젯의 값에 이 종류의 변수를 바인딩할 수 있는가
+bool rangeBindable(WType t);          // 범위(최소·최대)를 바인딩할 수 있는가
+bool optsBindable(WType t);           // 선택지를 바인딩할 수 있는가
+const char* bindColorKo(int p);       // 배경색 텍스트 색 테두리 색
+const char* bindColorLv(int p);       // LV_STYLE_BG_COLOR …
+int varUses(const Document& d, const std::string& name);   // 위젯·동작이 몇 곳에서 쓰는가
+namespace expr { struct Value; }
+std::function<bool(const std::string&, expr::Value&)> varLookup(const Document& d);   // 식에서 숫자 변수의 초깃값과 종류
 std::string uniqueVarName(const Document& d, std::string base);     // 새 이름(C 이름으로 다듬고, 있으면 _2 …)
 std::string uniqueStyleName(const Document& d, std::string base);
 std::string uniqueColorName(const Document& d, std::string base);
@@ -444,7 +470,8 @@ int  pushComponent(Document& d, Screen& s, int rootId);          // 이 인스�
 void revertComponent(Document& d, Screen& s, int rootId);
 void unlinkInstance(Screen& s, int rootId);
 bool flexRow(int flex);                 // 주축이 가로인가
-std::string bindFormat(const Widget& w);   // 라벨: 값을 넣을 틀("%d" 하나)
+std::string bindFormat(const Widget& w, int kind = VK_INT, int decimals = 1);   // 라벨: 값을 넣을 틀(%d·%.1f·%s 하나)
+std::string bindFormatFor(const Document& d, const Widget& w);                  // 바인딩한 변수의 종류로
 int  sheetMotionEnd(const Screen& s);   // 시트의 움직임이 모두 끝나는 때(ms)
 int  screenByName(const Document& d, const std::string& name);
 void moveZ(Screen& s, int id, int dir);                    // -2 맨 뒤, -1 뒤로, +1 앞으로, +2 맨 앞

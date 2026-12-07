@@ -79,7 +79,7 @@ std::string queryState(std::string key) {
         for (auto& sw : curScreen().widgets) if (isSelected(sw.id)) got += (got.empty() ? "" : ",") + sw.name;
         if (got.empty()) got = "-";
     }
-    else if (key == "var") { int v = 0; got = lvhost::varValue(name, v) ? std::to_string(v) : "-"; }
+    else if (key == "var") got = lvhost::varText(name);
     else if (key == "comps") { got.clear(); for (auto& c : g.doc.comps) got += (got.empty() ? "" : ",") + c.name + ":" + std::to_string(compUsers(g.doc, c.name)) + "/" + std::to_string(c.widgets.size()); if (got.empty()) got = "-"; }
     else if (key == "primary") { snprintf(b, sizeof b, "%06X", g.doc.primary & 0xFFFFFF); got = b; }
     else if (key == "styles") { got.clear(); for (auto& s : g.doc.styles) got += (got.empty() ? "" : ",") + s.name + ":" + std::to_string(styleUsers(g.doc, s.name)); if (got.empty()) got = "-"; }
@@ -146,6 +146,11 @@ std::string queryState(std::string key) {
     else if (key == "folded") got = std::find(g.bomFolded.begin(), g.bomFolded.end(), w->id) != g.bomFolded.end() ? "1" : "0";   // 부품표에서 접혔는가
     else if (key == "objtext") got = lvhost::objText(w->id);
     else if (key == "objvalue") got = std::to_string(lvhost::objValue(w->id));
+    else if (key == "objrange") got = lvhost::objRange(w->id);   // 최소,최대
+    else if (key == "objopts") {   // 선택지(줄바꿈은 |)
+        got = lvhost::objOptions(w->id);
+        for (char& ch : got) if (ch == '\n') ch = '|';
+    }
     else if (key == "objhidden") got = lvhost::objHidden(w->id) ? "1" : "0";
     else if (key.compare(0, 9, "objstyle.") == 0) {   // objstyle.속성키[.파트]: 객체에 실제로 적용된 값(색은 RRGGBB)
         const std::string rest = key.substr(9);
@@ -378,6 +383,44 @@ bool runCommand(const std::string& c, const std::string& a) {
         {"addvar", [](Arg c, Arg a) {   // addvar 이름 처음 최소 최대
             char n[64] = ""; Var v; sscanf(a.c_str(), "%63s %d %d %d", n, &v.init, &v.minv, &v.maxv); v.name = n;
             g.doc.vars.push_back(v); commit("변수 " + v.name + " 추가");
+        }},
+        {"varkind", [](Arg c, Arg a) {   // varkind 변수 종류 값…  (float 처음 최소 최대 · string 크기 글 · color RRGGBB · bool 0|1)
+            char n[64] = "", k[16] = "";
+            int used = 0;
+            sscanf(a.c_str(), "%63s %15s %n", n, k, &used);
+            const std::string rest = used > 0 && used <= (int)a.size() ? a.substr(used) : std::string();
+            for (auto& v : g.doc.vars) {
+                if (v.name != n) continue;
+                for (int t = 0; t < VK_COUNT; t++) if (!strcmp(k, varKindKey(t))) v.kind = t;
+                if (v.kind == VK_FLOAT) sscanf(rest.c_str(), "%lf %lf %lf", &v.finit, &v.fmin, &v.fmax);
+                if (v.kind == VK_BOOL) { v.init = atoi(rest.c_str()) ? 1 : 0; v.minv = 0; v.maxv = 1; }
+                if (v.kind == VK_COLOR) v.init = (int)strtol(rest.c_str(), nullptr, 16);
+                if (v.kind == VK_STRING) {
+                    int len = 32, u2 = 0;
+                    sscanf(rest.c_str(), "%d %n", &len, &u2);
+                    v.len = len;
+                    v.sinit = u2 > 0 ? rest.substr(u2) : std::string();
+                }
+                commit("변수 " + v.name + " 종류 " + varKindKo(v.kind));
+            }
+        }},
+        {"bindx", [](Arg c, Arg a) {   // bindx 위젯 min|max|opts|color 변수 [색 속성 0 배경 1 텍스트 2 테두리]  (변수 -: 해제)
+            char n[64] = "", slot[16] = "", v[64] = ""; int prop = 0;
+            sscanf(a.c_str(), "%63s %15s %63s %d", n, slot, v, &prop);
+            const std::string var = strcmp(v, "-") ? v : "";
+            for (auto& w : curScreen().widgets) {
+                if (w.name != n) continue;
+                if (!strcmp(slot, "min")) w.bindMin = var;
+                if (!strcmp(slot, "max")) w.bindMax = var;
+                if (!strcmp(slot, "opts")) w.bindOpts = var;
+                if (!strcmp(slot, "color")) { w.bindColor = var; w.bindColorProp = prop; }
+                commit(w.name + " " + slot + " 바인딩 " + var);
+            }
+        }},
+        {"setexpr", [](Arg c, Arg a) {   // setexpr 위젯 식…  (그 위젯의 마지막 이벤트 동작 값)
+            const size_t q = a.find(' ');
+            for (auto& w : curScreen().widgets)
+                if (w.name == a.substr(0, q) && !w.events.empty()) { w.events.back().expr = q == std::string::npos ? "" : a.substr(q + 1); commit(w.name + " 동작 식"); }
         }},
         {"bind", [](Arg c, Arg a) {   // bind 위젯 변수
             char n[64] = "", v[64] = ""; sscanf(a.c_str(), "%63s %63s", n, v);

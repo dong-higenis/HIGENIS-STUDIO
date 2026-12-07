@@ -1,6 +1,7 @@
 // LVGL 호스트: 시운전. 도면을 살아 있는 LVGL 화면으로 돌린다(누르기, 글자 넣기, 동작, 시트 넘기기)
 #include "lvhost_in.h"
 #include "higenis_fx.h"
+#include "expr.h"
 
 #include <algorithm>
 #include <vector>
@@ -90,6 +91,19 @@ std::map<int, lv_obj_t*> g_simObjs;   // 시운전 중인 시트의 위젯
 Document g_simRaw;                    // 색 테마를 적용하기 전
 int g_simThemeNext = -1;              // 이벤트가 끝나면 바꿀 색 테마
 
+// 식이 읽는 변수: 시뮬레이터의 지금 값
+expr::Lookup liveLookup() {
+    return [](const std::string& n, expr::Value& v) {
+        auto it = g_subj.find(n);
+        if (it == g_subj.end()) return false;
+        const int k = g_kind[n];
+        if (k == VK_FLOAT) { v.isFloat = true; v.v = lv_subject_get_float(&it->second); return true; }
+        if (k != VK_INT && k != VK_BOOL) return false;
+        v.v = lv_subject_get_int(&it->second);
+        return true;
+    };
+}
+
 // 코드 없이 하는 동작(내보낸 코드와 같은 일을 한다). 한 줄 설명을 돌려준다
 std::string runAction(const EventBind& b) {
     static int depth = 0;   // 값 바꾸기가 서로 부르며 끝없이 돌지 않게
@@ -100,11 +114,31 @@ std::string runAction(const EventBind& b) {
         auto it = g_subj.find(b.var);
         if (it != g_subj.end()) {
             lv_subject_t* s = &it->second;
-            const int32_t v = lv_subject_get_int(s);
-            if (b.act == ACT_VAR_SET) lv_subject_set_int(s, b.val);
-            if (b.act == ACT_VAR_ADD) lv_subject_set_int(s, v + b.val);
-            if (b.act == ACT_VAR_TOGGLE) lv_subject_set_int(s, !v);
-            note = b.var + " = " + std::to_string(lv_subject_get_int(s));
+            const int kind = g_kind[b.var];
+            // 값: 식이면 지금 변수 값으로 셈한다(내보낸 코드의 C 식과 같은 규칙)
+            expr::Value x{(double)b.val, false};
+            if (varNumeric(kind) && b.act != ACT_VAR_TOGGLE && !b.expr.empty()) {
+                std::string err;
+                if (!expr::eval(b.expr, liveLookup(), x, err)) { depth--; return std::string(actKo(b.act)) + " " + b.var + ": " + err; }
+            }
+            switch (kind) {
+            case VK_FLOAT: {
+                const float v = lv_subject_get_float(s);
+                if (b.act == ACT_VAR_SET) lv_subject_set_float(s, (float)x.v);
+                if (b.act == ACT_VAR_ADD) lv_subject_set_float(s, v + (float)x.v);
+                break;
+            }
+            case VK_STRING: if (b.act == ACT_VAR_SET) lv_subject_set_string(s, unescNl(b.expr).c_str()); break;
+            case VK_COLOR: if (b.act == ACT_VAR_SET) lv_subject_set_color(s, lv_color_hex((uint32_t)b.val & 0xFFFFFF)); break;
+            default: {
+                const int32_t v = lv_subject_get_int(s);
+                if (b.act == ACT_VAR_SET) lv_subject_set_int(s, (int32_t)x.v);
+                if (b.act == ACT_VAR_ADD) lv_subject_set_int(s, v + (int32_t)x.v);
+                if (b.act == ACT_VAR_TOGGLE) lv_subject_set_int(s, !v);
+                break;
+            }
+            }
+            note = b.var + " = " + varText(b.var);
         }
     } else if (b.act == ACT_THEME) {   // 화면을 다시 만들어야 하므로 이벤트가 끝난 뒤에
         if (b.val >= 0 && b.val < (int)g_simRaw.themes.size()) { g_simThemeNext = b.val; note = actKo(b.act) + std::string(" ") + g_simRaw.themes[b.val]; }
@@ -302,9 +336,22 @@ void simStop() {
 bool simActive() { return g_simOn; }
 bool varValue(const std::string& name, int& out) {
     auto it = g_subj.find(name);
-    if (it == g_subj.end()) return false;
+    if (it == g_subj.end() || !(g_kind[name] == VK_INT || g_kind[name] == VK_BOOL)) return false;
     out = lv_subject_get_int(&it->second);
     return true;
+}
+
+std::string varText(const std::string& name) {
+    auto it = g_subj.find(name);
+    if (it == g_subj.end()) return "-";
+    lv_subject_t* s = &it->second;
+    char b[64];
+    switch (g_kind[name]) {
+    case VK_FLOAT: snprintf(b, sizeof b, "%g", lv_subject_get_float(s)); return b;
+    case VK_STRING: return lv_subject_get_string(s);
+    case VK_COLOR: snprintf(b, sizeof b, "%06X", (unsigned)(lv_color_to_u32(lv_subject_get_color(s)) & 0xFFFFFF)); return b;
+    default: return std::to_string(lv_subject_get_int(s));
+    }
 }
 
 static lv_obj_t* liveObj(int id) {
@@ -329,6 +376,22 @@ int objValue(int id) {
     if (lv_obj_check_type(o, &lv_spinbox_class)) return lv_spinbox_get_value(o);
     if (lv_obj_check_type(o, &lv_tileview_class)) { lv_obj_t* t = lv_tileview_get_tile_active(o); return t ? (int)lv_obj_get_index(t) : -1; }
     return lv_obj_has_state(o, LV_STATE_CHECKED) ? 1 : 0;
+}
+std::string objRange(int id) {
+    lv_obj_t* o = liveObj(id);
+    if (!o) return "-";
+    int32_t lo = 0, hi = 0;
+    if (lv_obj_check_type(o, &lv_arc_class)) { lo = lv_arc_get_min_value(o); hi = lv_arc_get_max_value(o); }
+    else if (lv_obj_check_type(o, &lv_slider_class)) { lo = lv_slider_get_min_value(o); hi = lv_slider_get_max_value(o); }
+    else if (lv_obj_check_type(o, &lv_bar_class)) { lo = lv_bar_get_min_value(o); hi = lv_bar_get_max_value(o); }
+    else return "-";
+    return std::to_string(lo) + "," + std::to_string(hi);
+}
+std::string objOptions(int id) {
+    lv_obj_t* o = liveObj(id);
+    if (o && lv_obj_check_type(o, &lv_dropdown_class)) return lv_dropdown_get_options(o);
+    if (o && lv_obj_check_type(o, &lv_roller_class)) return lv_roller_get_options(o);
+    return "-";
 }
 bool objHidden(int id) {
     lv_obj_t* o = liveObj(id);

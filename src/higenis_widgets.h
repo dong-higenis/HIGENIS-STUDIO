@@ -40,6 +40,17 @@ void higenis_scale_section(lv_obj_t * scale, int32_t min, int32_t max, uint32_t 
 /* 스케일 바늘을 변수(lv_subject_t)에 묶는다: 변수 값이 바뀌면 바늘이 따라 움직인다.
  * needle: 스케일 안의 선(lv_line) 또는 오른쪽을 향한 이미지(lv_image). len: 선 바늘의 길이, 이미지 바늘이면 0 */
 void higenis_scale_bind_needle(lv_obj_t * scale, lv_obj_t * needle, int32_t len, lv_subject_t * subject);
+
+/* 변수 바인딩 중 LVGL 9.4에 함수가 없는 것들 (변수는 LVGL 9.4 이상) */
+#if LV_USE_FLOAT
+void higenis_bind_value_float(lv_obj_t * obj, lv_subject_t * subject);   /* 아크·바의 값 ↔ 실수 변수(소수점 아래는 버림) */
+#endif
+void higenis_textarea_bind_text(lv_obj_t * ta, lv_subject_t * subject);  /* 텍스트 영역의 글 ↔ 문자열 변수 */
+/* 슬라이더·바·아크·스핀박스의 범위를 정수 변수에. min·max 중 하나는 NULL이어도 된다(그쪽은 지금 값 그대로) */
+void higenis_bind_range(lv_obj_t * obj, lv_subject_t * min, lv_subject_t * max);
+void higenis_bind_options(lv_obj_t * obj, lv_subject_t * subject);       /* 드롭다운·롤러의 선택지를 문자열 변수(줄마다 하나)에 */
+/* 색 변수가 바뀌면 그 스타일 속성(LV_STYLE_BG_COLOR 등)을 바꾼다 */
+void higenis_bind_style_color(lv_obj_t * obj, lv_subject_t * subject, lv_style_prop_t prop, lv_style_selector_t selector);
 #endif
 
 /* 캘린더: header 0 없음, 1 화살표, 2 드롭다운. 오늘 날짜와 처음 보일 달 */

@@ -41,7 +41,7 @@ void renameCompRefs(Document& d, const std::string& from, const std::string& to)
 namespace {
 bool sameSV(const StyleVal& a, const StyleVal& b) { return a.set == b.set && (!a.set || a.v == b.v); }
 bool sameEv(const EventBind& a, const EventBind& b) {
-    return a.code == b.code && a.cb == b.cb && a.go == b.go && a.anim == b.anim && a.animMs == b.animMs && a.act == b.act && a.target == b.target && a.var == b.var && a.val == b.val;
+    return a.code == b.code && a.cb == b.cb && a.go == b.go && a.anim == b.anim && a.animMs == b.animMs && a.act == b.act && a.target == b.target && a.var == b.var && a.val == b.val && a.expr == b.expr;
 }
 bool sameEvents(const std::vector<EventBind>& a, const std::vector<EventBind>& b) {
     if (a.size() != b.size()) return false;
@@ -86,6 +86,11 @@ void mergeNode(Widget& r, const Widget& o, const Widget& n, const Widget& i, con
     m.field(r.h, o.h, n.h, i.h);
     m.field(r.autoSize, o.autoSize, n.autoSize, i.autoSize);
     m.field(r.bind, o.bind, n.bind, i.bind);
+    m.field(r.bindMin, o.bindMin, n.bindMin, i.bindMin);
+    m.field(r.bindMax, o.bindMax, n.bindMax, i.bindMax);
+    m.field(r.bindOpts, o.bindOpts, n.bindOpts, i.bindOpts);
+    m.field(r.bindColor, o.bindColor, n.bindColor, i.bindColor);
+    m.field(r.bindColorProp, o.bindColorProp, n.bindColorProp, i.bindColorProp);
     for (int k = 0; k < SB_COUNT; k++) m.field(r.sb[k], o.sb[k], n.sb[k], i.sb[k]);
     m.field(r.styleName, o.styleName, n.styleName, i.styleName);
     m.field(r.tr, o.tr, n.tr, i.tr);
@@ -126,7 +131,9 @@ int nodeDiffs(const Widget& o, const Widget& i, const std::vector<EventBind>& ie
     int n = 0;
     n += i.text != o.text; n += i.text2 != o.text2; n += i.text3 != o.text3; n += i.value != o.value; n += i.minv != o.minv; n += i.maxv != o.maxv;
     n += i.checked != o.checked; n += i.color != o.color; n += i.w != o.w; n += i.h != o.h; n += i.autoSize != o.autoSize;
-    n += i.bind != o.bind; for (int k = 0; k < SB_COUNT; k++) n += !(i.sb[k] == o.sb[k]);
+    n += i.bind != o.bind; n += i.bindMin != o.bindMin; n += i.bindMax != o.bindMax; n += i.bindOpts != o.bindOpts;
+    n += i.bindColor != o.bindColor || i.bindColorProp != o.bindColorProp;
+    for (int k = 0; k < SB_COUNT; k++) n += !(i.sb[k] == o.sb[k]);
     n += i.styleName != o.styleName; n += i.tr != o.tr; n += !(i.motions == o.motions);
     if (!root) { n += i.x != o.x; n += i.y != o.y; n += i.align != o.align; n += i.hidden != o.hidden; }
     for (uint32_t k : styleKeys(i.style, o.style)) n += !sameItem(i.style.find(k), o.style.find(k));

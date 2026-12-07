@@ -272,6 +272,7 @@ bool  describedItem(const char* name, const char* what, bool mark, bool selected
 void  describedItemsWidth(const char* const* names, const char* const* whats, int n);       // 그 목록의 폭을 미리 잡는다
 void  fieldLabel(const char* label, bool mark = false);
 int   scrubInt(const char* id, const char* label, int* v, int vmin, int vmax, float width, bool dim = false);
+int   scrubFloat(const char* id, const char* label, double* v, double vmin, double vmax, int decimals, float width, bool dim = false);   // 실수: decimals 자리까지
 bool  lineButton(const char* label, ImVec2 size, int kind = 0, const char* hint = nullptr);
 bool  textLink(const char* label, ImU32 c = col::ink2);
 int   colorField(const char* id, int* rgb, bool set, int themeVal, float width, bool resettable = true);

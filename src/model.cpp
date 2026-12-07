@@ -250,17 +250,29 @@ std::string editorViewKey(const Screen& s, int sel) {
 
 bool bindable(WType t) {
     return t == WType::Label || t == WType::Slider || t == WType::Bar || t == WType::Arc || t == WType::Roller || t == WType::Dropdown ||
-           t == WType::Switch || t == WType::Checkbox || t == WType::Scale;   // 스케일: 바늘 값
+           t == WType::Switch || t == WType::Checkbox || t == WType::Scale ||   // 스케일: 바늘 값
+           t == WType::Spinbox || t == WType::Textarea;                          // 텍스트 영역: 문자열 변수
 }
 
-// 라벨 글자에 %d가 하나 있으면 그 자리에 값을, 없으면 값만. %는 %%로 지킨다
-std::string bindFormat(const Widget& w) {
+// 라벨 글자의 값 자리(%d, %s, %f, %.2f 중 맨 앞 하나)에 변수 값을, 없으면 값만. 자리는 변수 종류에 맞춰 바꾸고 나머지 %는 %%로 지킨다
+std::string bindFormat(const Widget& w, int kind, int decimals) {
+    std::string spec = "%d";
+    if (kind == VK_STRING) spec = "%s";
+    else if (kind == VK_FLOAT) spec = "%." + std::to_string(std::clamp(decimals, 0, 6)) + "f";
     const std::string& t = w.text;
-    const size_t at = t.find("%d");
-    if (at == std::string::npos) return "%d";
+    size_t at = std::string::npos, len = 0;
+    for (size_t i = 0; i + 1 < t.size() && at == std::string::npos; i++) {
+        if (t[i] != '%') continue;
+        if (t[i + 1] == 'd' || t[i + 1] == 's' || t[i + 1] == 'f') { at = i; len = 2; }
+        else if (t[i + 1] == '.' && i + 3 < t.size() && t[i + 2] >= '0' && t[i + 2] <= '9' && t[i + 3] == 'f') {
+            at = i; len = 4;
+            if (kind == VK_FLOAT) spec = t.substr(i, 4);   // 적은 자리 수를 따른다
+        } else if (t[i + 1] == '%') i++;
+    }
+    if (at == std::string::npos) return spec;
     std::string o;
     for (size_t i = 0; i < t.size(); i++) {
-        if (i == at) { o += "%d"; i++; continue; }
+        if (i == at) { o += spec; i += len - 1; continue; }
         if (t[i] == '%') o += "%%";
         else o += t[i];
     }
@@ -278,7 +290,7 @@ std::vector<const std::string*> renderedTexts(const Widget& w) {
 static std::vector<const std::string*> renderedBase(const Widget& w) {
     switch (w.type) {
     case WType::Label:
-        if (!w.bind.empty()) { static const std::string digits = "-0123456789"; return {&w.text, &digits}; }   // 묶인 값이 숫자로 나온다
+        if (!w.bind.empty()) { static const std::string digits = "-0123456789."; return {&w.text, &digits}; }   // 바인딩한 값이 숫자로 나온다
         return {&w.text};
     case WType::Button: case WType::Checkbox: case WType::TabPage: case WType::Menu: case WType::MenuPage: case WType::Win: case WType::Span: return {&w.text};
     case WType::Dropdown: case WType::Roller: case WType::ButtonMatrix: case WType::List: case WType::Table: return {&w.text2};

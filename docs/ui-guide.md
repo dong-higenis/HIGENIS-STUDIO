@@ -104,7 +104,7 @@ Higenis Studio의 화면을 고치거나 새 기능의 화면을 만들 때 지�
 | 작은 선 아이콘 | `uiIcon(dl, kind, center, color)` |
 | 섹션 제목 오른쪽의 개수와 `+` | `headerPlus(id, hp, W, count, tip)` |
 | 칸의 이름(왼쪽 열) | `fieldLabel(label, mark)`. `mark`는 기본값을 바꾼 칸의 빨간 표시 |
-| 숫자 | `scrubInt` (끌어서 바꾸고, 클릭해서 입력) |
+| 숫자 | `scrubInt` (끌어서 바꾸고, 클릭해서 입력). 실수는 `scrubFloat`(소수 자리 수를 준다) |
 | 한 줄 글 / 여러 줄 글 | `fieldText` / `fieldMultiline` |
 | 여럿 중 하나 고르기 | `comboField` … `endComboField` |
 | 뜻 설명이 필요한 선택지 | `comboField` 안에서 `describedItemsWidth` 다음에 `describedItem` |

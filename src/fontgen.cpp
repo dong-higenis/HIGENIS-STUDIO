@@ -210,6 +210,9 @@ Plan plan(const Document& d) {
             std::set<uint32_t> all;
             for (const std::string* t : renderedTexts(w))
                 for (uint32_t cp : decode(*t)) if (cp >= 0x20) all.insert(cp);
+            for (const std::string* b : {&w.bind, &w.bindOpts})   // 문자열 변수의 초깃값도 화면에 나온다
+                if (const Var* v = findVar(d, *b))
+                    if (v->kind == VK_STRING) for (uint32_t cp : decode(unescNl(v->sinit))) if (cp >= 0x20) all.insert(cp);
             if (renderedTexts(w).empty()) continue;
             std::set<int> sizes, faces;
             bool base = false;

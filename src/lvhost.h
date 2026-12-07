@@ -36,6 +36,9 @@ struct SimEvent {
 };
 void simStart(const Document& d, int screen, int theme = 0);   // theme: 색 테마(동작으로 바꿀 수 있다)
 bool varValue(const std::string& name, int& out);   // 지금 변수 값(미리보기·시운전)
+std::string varText(const std::string& name);
+std::string objRange(int id);     // 슬라이더·바·아크의 "최소,최대"
+std::string objOptions(int id);   // 드롭다운·롤러의 선택지       // 지금 변수 값을 글로(실수 %g, 색 RRGGBB, 없으면 -)
 std::string objText(int id);                        // 지금 화면의 위젯: 라벨 글자
 int objValue(int id);                               // 지금 화면의 위젯: 값(슬라이더·아크·바·롤러·목록·켬)
 bool objHidden(int id);

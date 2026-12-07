@@ -465,6 +465,46 @@ const char* actKey(int a) { return kActKey[std::clamp(a, 0, ACT_COUNT - 1)]; }
 
 bool actOnVar(int a) { return a == ACT_VAR_SET || a == ACT_VAR_ADD || a == ACT_VAR_TOGGLE; }
 
+const char* varKindKo(int k) {
+    static const char* t[VK_COUNT] = {"정수", "실수", "참거짓", "문자열", "색"};
+    return t[std::clamp(k, 0, VK_COUNT - 1)];
+}
+const char* varKindKey(int k) {
+    static const char* t[VK_COUNT] = {"int", "float", "bool", "string", "color"};
+    return t[std::clamp(k, 0, VK_COUNT - 1)];
+}
+bool varNumeric(int kind) { return kind == VK_INT || kind == VK_FLOAT || kind == VK_BOOL; }
+std::string unescNl(const std::string& s) {
+    std::string o;
+    for (size_t i = 0; i < s.size(); i++) {
+        if (s[i] == '\\' && i + 1 < s.size() && s[i + 1] == 'n') { o += '\n'; i++; }
+        else o += s[i];
+    }
+    return o;
+}
+
+// 위젯의 값에 바인딩할 수 있는 변수 종류(LVGL 9.4의 *_bind_*와 higenis_widgets의 도우미)
+bool bindFits(WType t, int kind) {
+    switch (t) {
+    case WType::Label: return true;                                         // 정수·실수는 틀에, 문자열은 그대로, 색은 안 됨
+    case WType::Slider: case WType::Bar: case WType::Arc: return kind == VK_INT || kind == VK_FLOAT || kind == VK_BOOL;
+    case WType::Roller: case WType::Dropdown: case WType::Scale: case WType::Spinbox: return kind == VK_INT || kind == VK_BOOL;
+    case WType::Switch: case WType::Checkbox: return kind == VK_INT || kind == VK_BOOL;
+    case WType::Textarea: return kind == VK_STRING;
+    default: return false;
+    }
+}
+bool rangeBindable(WType t) { return t == WType::Slider || t == WType::Bar || t == WType::Arc || t == WType::Spinbox; }
+bool optsBindable(WType t) { return t == WType::Dropdown || t == WType::Roller; }
+const char* bindColorKo(int p) {
+    static const char* t[] = {"배경색", "텍스트 색", "테두리 색"};
+    return t[std::clamp(p, 0, 2)];
+}
+const char* bindColorLv(int p) {
+    static const char* t[] = {"LV_STYLE_BG_COLOR", "LV_STYLE_TEXT_COLOR", "LV_STYLE_BORDER_COLOR"};
+    return t[std::clamp(p, 0, 2)];
+}
+
 bool actUsesVal(int a) { return a == ACT_SET_VALUE || a == ACT_ADD_VALUE || a == ACT_VAR_SET || a == ACT_VAR_ADD; }
 
 bool actUsesStyle(int a) { return a == ACT_STYLE_ADD || a == ACT_STYLE_REMOVE; }

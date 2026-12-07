@@ -533,15 +533,10 @@ static void drawVarsSection(float W) {
     for (int i = 0; i < (int)d.vars.size(); i++) {
         Var& v = d.vars[i];
         ImGui::PushID(1000 + i);
-        int used = 0;
-        for (auto& s : d.screens)
-            for (auto& w : s.widgets) {
-                used += w.bind == v.name;
-                for (auto& sb : w.sb) used += sb.var == v.name;
-                for (auto& e : w.events) used += actOnVar(e.act) && e.var == v.name;
-            }
+        const int used = varUses(d, v.name);
         static std::string before;
-        const float nw = W - px(26);
+        const float kw = px(64);                 // 종류 칸
+        const float nw = W - px(26) - kw - px(4);
         pushFont(F.mono, 14);
         const int r = fieldText("##vname", &v.name, nw);
         if (ImGui::IsItemActivated()) before = v.name;
@@ -559,6 +554,32 @@ static void drawVarsSection(float W) {
         snprintf(b, sizeof b, used ? "%d곳에서 사용" : "미사용", used);
         tooltip(b);
         ImGui::SameLine(0, px(4));
+        {   // 종류: 정수 실수 참거짓 문자열 색
+            static const char* whats[VK_COUNT] = {"lv_subject_init_int", "lv_subject_init_float (LV_USE_FLOAT 1)", "0 또는 1인 정수", "lv_subject_init_string", "lv_subject_init_color"};
+            const char* names[VK_COUNT];
+            for (int k = 0; k < VK_COUNT; k++) names[k] = varKindKo(k);
+            pushFont(F.ui, 14);
+            if (comboField("##vkind", varKindKo(v.kind), kw)) {
+                describedItemsWidth(names, whats, VK_COUNT);
+                for (int k = 0; k < VK_COUNT; k++)
+                    if (describedItem(names[k], whats[k], false, k == v.kind) && k != v.kind) {
+                        // 바꿀 때 값을 그 종류에 맞게 옮긴다
+                        if (k == VK_FLOAT) { v.finit = v.init; v.fmin = v.minv; v.fmax = v.maxv; }
+                        if (v.kind == VK_FLOAT && (k == VK_INT || k == VK_BOOL)) { v.init = (int)v.finit; v.minv = (int)v.fmin; v.maxv = (int)v.fmax; }
+                        if (k == VK_BOOL) { v.init = v.init ? 1 : 0; v.minv = 0; v.maxv = 1; }
+                        if (k == VK_INT && v.kind == VK_BOOL) { v.minv = 0; v.maxv = 100; }
+                        if (k == VK_COLOR) v.init = 0x2196F3;
+                        if (v.kind == VK_COLOR) { v.init = 0; v.minv = 0; v.maxv = 100; }
+                        v.kind = k;
+                        g.needsBuild = true;
+                        commit("변수 " + v.name + " 종류 " + varKindKo(k));
+                    }
+                endComboField();
+            }
+            ImGui::PopFont();
+            tooltip("변수 종류");
+        }
+        ImGui::SameLine(0, px(4));
         ImVec2 xp = ImGui::GetCursorScreenPos();
         if (ImGui::InvisibleButton("##vdel", ImVec2(px(22), px(26)))) remove = i;
         const bool dh = ImGui::IsItemHovered();
@@ -568,11 +589,45 @@ static void drawVarsSection(float W) {
         dl->AddLine(c + ImVec2(-kk, kk), c + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
         if (dh) tooltip("변수 삭제");
         const float third = (W - px(16)) / 3.f;
-        handleField(scrubInt("##vinit", "초깃값", &v.init, -1000000, 1000000, third), "변수 " + v.name + " 초깃값");
-        ImGui::SameLine(0, px(8));
-        handleField(scrubInt("##vmin", "최소", &v.minv, -1000000, 1000000, third), "변수 " + v.name + " 최소");
-        ImGui::SameLine(0, px(8));
-        handleField(scrubInt("##vmax", "최대", &v.maxv, -1000000, 1000000, third), "변수 " + v.name + " 최대");
+        switch (v.kind) {
+        case VK_FLOAT:
+            handleField(scrubFloat("##vinit", "초깃값", &v.finit, -1e9, 1e9, 2, third), "변수 " + v.name + " 초깃값");
+            ImGui::SameLine(0, px(8));
+            handleField(scrubFloat("##vmin", "최소", &v.fmin, -1e9, 1e9, 2, third), "변수 " + v.name + " 최소");
+            ImGui::SameLine(0, px(8));
+            handleField(scrubFloat("##vmax", "최대", &v.fmax, -1e9, 1e9, 2, third), "변수 " + v.name + " 최대");
+            break;
+        case VK_BOOL: {
+            fieldLabel("초깃값", v.init != 0);
+            bool on = v.init != 0;
+            if (toggleField("##vbool", &on)) { v.init = on; commit("변수 " + v.name + " 초깃값 " + (on ? "1" : "0")); }
+            break;
+        }
+        case VK_STRING: {
+            const float lenW = px(96);
+            pushFont(F.ui, 15);
+            handleField(fieldText("##vstr", &v.sinit, W - lenW - px(8), "초깃값"), "변수 " + v.name + " 초깃값");
+            ImGui::PopFont();
+            tooltip("초깃값. \\n은 줄바꿈(드롭다운·롤러 선택지는 줄마다 하나)");
+            ImGui::SameLine(0, px(8));
+            handleField(scrubInt("##vlen", "크기", &v.len, 2, 4096, lenW), "변수 " + v.name + " 크기");
+            tooltip("담을 수 있는 바이트 수. 이보다 긴 글은 잘립니다");
+            break;
+        }
+        case VK_COLOR: {
+            fieldLabel("초깃값");
+            const int r = colorField("##vcol", &v.init, true, v.init, ImGui::GetContentRegionAvail().x, false);
+            if (r == 1 || r == 2) handleField(r, "변수 " + v.name + " 초깃값");
+            break;
+        }
+        default:
+            handleField(scrubInt("##vinit", "초깃값", &v.init, -1000000, 1000000, third), "변수 " + v.name + " 초깃값");
+            ImGui::SameLine(0, px(8));
+            handleField(scrubInt("##vmin", "최소", &v.minv, -1000000, 1000000, third), "변수 " + v.name + " 최소");
+            ImGui::SameLine(0, px(8));
+            handleField(scrubInt("##vmax", "최대", &v.maxv, -1000000, 1000000, third), "변수 " + v.name + " 최대");
+            break;
+        }
         gap(6);
         ImGui::PopID();
     }

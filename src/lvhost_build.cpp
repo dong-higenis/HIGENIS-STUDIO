@@ -12,6 +12,8 @@ namespace lvhost {
 
 // 변수: 도면의 변수마다 LVGL subject 하나. 위젯을 묶으면 값이 함께 바뀐다
 std::map<std::string, lv_subject_t> g_subj;
+std::map<std::string, std::vector<char>> g_strbuf;   // 문자열 변수의 버퍼(지금 값과 이전 값)
+std::map<std::string, int> g_kind;                   // 변수 종류
 static const Document* g_doc = nullptr;           // 만드는 중인 도면
 std::map<int, int> g_baseFlags;   // 위젯 id → 덧씌우기 전의 플래그(kObjFlags 비트)
 
@@ -719,19 +721,44 @@ void bindStates(const Widget& w, lv_obj_t* o, bool editing) {
     }
 }
 
+lv_subject_t* subjOf(const std::string& n, int* kind = nullptr) {
+    auto it = n.empty() ? g_subj.end() : g_subj.find(n);
+    if (it == g_subj.end()) return nullptr;
+    if (kind) *kind = g_kind[n];
+    return &it->second;
+}
+
+// 값 말고 다른 것: 범위, 선택지, 색 (내보낸 코드와 같은 higenis_widgets 도우미)
+void bindExtras(const Widget& w, lv_obj_t* o) {
+    int k1 = -1, k2 = -1, k3 = -1, k4 = -1;
+    lv_subject_t* mn = subjOf(w.bindMin, &k1);
+    lv_subject_t* mx = subjOf(w.bindMax, &k2);
+    if (rangeBindable(w.type) && ((mn && k1 == VK_INT) || (mx && k2 == VK_INT)))
+        higenis_bind_range(o, k1 == VK_INT ? mn : nullptr, k2 == VK_INT ? mx : nullptr);
+    lv_subject_t* op = subjOf(w.bindOpts, &k3);
+    if (optsBindable(w.type) && op && k3 == VK_STRING) higenis_bind_options(o, op);
+    lv_subject_t* co = subjOf(w.bindColor, &k4);
+    if (co && k4 == VK_COLOR) {
+        static const lv_style_prop_t props[] = {LV_STYLE_BG_COLOR, LV_STYLE_TEXT_COLOR, LV_STYLE_BORDER_COLOR};
+        higenis_bind_style_color(o, co, props[std::clamp(w.bindColorProp, 0, 2)], 0);
+    }
+}
+
 void bindWidget(const Widget& w, lv_obj_t* o) {
-    if (w.bind.empty()) return;
-    auto it = g_subj.find(w.bind);
-    if (it == g_subj.end()) return;
-    lv_subject_t* s = &it->second;
+    bindExtras(w, o);
+    int kind = VK_INT;
+    lv_subject_t* s = subjOf(w.bind, &kind);
+    if (!s || !bindFits(w.type, kind) || (w.type == WType::Label && kind == VK_COLOR)) return;
     switch (w.type) {
     case WType::Label:
-        g_fmts.push_back(std::make_unique<std::string>(bindFormat(w)));
+        g_fmts.push_back(std::make_unique<std::string>(bindFormat(w, kind)));
         lv_label_bind_text(o, s, g_fmts.back()->c_str());
         break;
     case WType::Slider: lv_slider_bind_value(o, s); break;
-    case WType::Bar: lv_bar_bind_value(o, s); break;
-    case WType::Arc: lv_arc_bind_value(o, s); break;
+    case WType::Bar: if (kind == VK_FLOAT) higenis_bind_value_float(o, s); else lv_bar_bind_value(o, s); break;
+    case WType::Arc: if (kind == VK_FLOAT) higenis_bind_value_float(o, s); else lv_arc_bind_value(o, s); break;
+    case WType::Spinbox: lv_spinbox_bind_value(o, s); break;
+    case WType::Textarea: higenis_textarea_bind_text(o, s); break;
     case WType::Roller: lv_roller_bind_value(o, s); break;
     case WType::Dropdown: lv_dropdown_bind_value(o, s); break;
     case WType::Switch: case WType::Checkbox: lv_obj_bind_checked(o, s); break;
@@ -756,14 +783,39 @@ lv_state_t lvState(int s) {
 void initSubjects(const Document& d) {
     for (auto& [n, s] : g_subj) lv_subject_deinit(&s);
     g_subj.clear();
+    g_strbuf.clear();
+    g_kind.clear();
     g_fmts.clear();
     g_keep.clear();
     for (const Var& v : d.vars) {
         if (v.name.empty() || g_subj.count(v.name)) continue;
         lv_subject_t& s = g_subj[v.name];
-        lv_subject_init_int(&s, std::clamp(v.init, std::min(v.minv, v.maxv), std::max(v.minv, v.maxv)));
-        lv_subject_set_min_value_int(&s, std::min(v.minv, v.maxv));
-        lv_subject_set_max_value_int(&s, std::max(v.minv, v.maxv));
+        g_kind[v.name] = v.kind;
+        switch (v.kind) {
+        case VK_FLOAT: {
+            const double lo = std::min(v.fmin, v.fmax), hi = std::max(v.fmin, v.fmax);
+            lv_subject_init_float(&s, (float)std::clamp(v.finit, lo, hi));
+            lv_subject_set_min_value_float(&s, (float)lo);
+            lv_subject_set_max_value_float(&s, (float)hi);
+            break;
+        }
+        case VK_STRING: {
+            const size_t n = (size_t)std::max(2, v.len);
+            std::vector<char>& b = g_strbuf[v.name];
+            b.assign(n * 2, 0);
+            const std::string init = unescNl(v.sinit).substr(0, n - 1);
+            lv_subject_init_string(&s, b.data(), b.data() + n, n, init.c_str());
+            break;
+        }
+        case VK_COLOR: lv_subject_init_color(&s, lv_color_hex((uint32_t)v.init & 0xFFFFFF)); break;
+        default: {
+            const int lo = v.kind == VK_BOOL ? 0 : std::min(v.minv, v.maxv), hi = v.kind == VK_BOOL ? 1 : std::max(v.minv, v.maxv);
+            lv_subject_init_int(&s, std::clamp(v.init, lo, hi));
+            lv_subject_set_min_value_int(&s, lo);
+            lv_subject_set_max_value_int(&s, hi);
+            break;
+        }
+        }
     }
 }
 

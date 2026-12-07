@@ -1,5 +1,6 @@
 // 오른쪽 패널: 위젯 속성 04 이벤트, 05 움직임
 #include "ui.h"
+#include "expr.h"
 #include "fontface.h"
 #include "fontgen.h"
 #include "image.h"
@@ -232,14 +233,20 @@ static bool eventRow(Widget& w, int k, float W) {
         } else if (e.act != ACT_NONE) {
             ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(62), 0));
             const bool uv = actUsesVal(e.act) || actUsesStyle(e.act);
-            const float tw = uv ? floorf(lw * 0.58f) : lw;
+            // 변수 동작은 값 칸(식)을 넓게
+            const float tw = uv ? floorf(lw * (actOnVar(e.act) ? 0.36f : 0.58f)) : lw;
             const Widget* tg = actOnVar(e.act) ? nullptr : findWidget(s, e.target);
             const std::string pv = actOnVar(e.act) ? (findVar(g.doc, e.var) ? e.var : std::string("변수 선택")) : (tg ? tg->name : std::string("위젯 선택"));
             pushFont(F.ui, 15);
             if (comboField("##tgt", pv.c_str(), tw)) {
                 if (actOnVar(e.act)) {
                     for (auto& v : g.doc.vars)
-                        if (ImGui::Selectable(v.name.c_str(), v.name == e.var)) { e.var = v.name; commit(w.name + " 동작 대상 " + v.name); }
+                        if (ImGui::Selectable(v.name.c_str(), v.name == e.var)) {
+                            const Var* was = findVar(g.doc, e.var);
+                            if (!was || was->kind != v.kind) { e.expr.clear(); e.val = e.act == ACT_VAR_ADD ? 1 : 0; }   // 종류가 바뀌면 값을 비운다
+                            e.var = v.name;
+                            commit(w.name + " 동작 대상 " + v.name);
+                        }
                     if (!g.doc.vars.empty()) ImGui::Separator();
                     if (ImGui::Selectable("+ 새 변수")) { e.var = addVar(g.doc, "value"); commit("변수 " + e.var + " 추가"); }
                 } else {
@@ -263,6 +270,31 @@ static bool eventRow(Widget& w, int k, float W) {
                     endComboField();
                 }
                 ImGui::PopFont();
+            } else if (uv && actOnVar(e.act)) {   // 변수: 숫자나 식, 문자열은 글, 색은 색
+                ImGui::SameLine(0, px(8));
+                const Var* v = findVar(g.doc, e.var);
+                const int kind = v ? v->kind : VK_INT;
+                const float vw = lw - tw - px(8);
+                if (kind == VK_COLOR) {
+                    const int r = colorField("##acol", &e.val, true, e.val, vw, false);
+                    if (r == 1 || r == 2) handleField(r, w.name + " 동작 값");
+                } else {
+                    std::string t = kind == VK_STRING || !e.expr.empty() ? e.expr : std::to_string(e.val);
+                    pushFont(F.mono, 14);
+                    const int r = fieldText("##aexpr", &t, vw, kind == VK_STRING ? "글" : "값 또는 식");
+                    ImGui::PopFont();
+                    if (r) {
+                        int n = 0;
+                        if (kind != VK_STRING && expr::plainInt(t, n)) { e.val = n; e.expr.clear(); }
+                        else e.expr = t;
+                    }
+                    handleField(r, w.name + " 동작 값 " + t);
+                    std::string err;
+                    if (kind == VK_STRING) tooltip("넣을 글. \\n은 줄바꿈");
+                    else if (!e.expr.empty() && !expr::check(e.expr, varLookup(g.doc), err)) tooltip(("식 오류: " + err).c_str());
+                    else if (!e.expr.empty()) tooltip(e.expr.c_str());   // 칸보다 긴 식도 다 보이게
+                    else tooltip("숫자나 식: 변수 이름, + - * / %, 비교, && ||, ?:, min max abs round");
+                }
             } else if (uv) {
                 ImGui::SameLine(0, px(8));
                 const bool add = e.act == ACT_ADD_VALUE || e.act == ACT_VAR_ADD;

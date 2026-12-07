@@ -1,6 +1,8 @@
 /* 리스트·윈도우·메뉴(기본 위젯으로), 메시지 박스·스팬·캘린더(버전 차이 맞추기). higenis_widgets.h 참고 */
 #include "higenis_widgets.h"
 
+#include <string.h>
+
 #define HG_LEGACY (LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR < 2)   /* 9.1: 몇몇 함수의 옛 이름 */
 
 /* 밝은 테마에서도 어두운 테마에서도 보이는 회색 덧칠 */
@@ -311,6 +313,130 @@ void higenis_scale_bind_needle(lv_obj_t * scale, lv_obj_t * needle, int32_t len,
 {
     LV_UNUSED(scale);
     lv_subject_add_observer_obj(subject, hg_needle_cb, needle, (void *)(intptr_t)len);
+}
+
+/* ───────────── 변수 바인딩 ───────────── */
+#if LV_USE_FLOAT
+/* LVGL의 슬라이더 바인딩과 같게 소수점 아래를 버린다 */
+static int32_t hg_int(float f)
+{
+    return (int32_t)f;
+}
+
+static void hg_float_value_cb(lv_observer_t * observer, lv_subject_t * subject)
+{
+    lv_obj_t * obj = lv_observer_get_target_obj(observer);
+    const int32_t v = hg_int(lv_subject_get_float(subject));
+    if (lv_obj_check_type(obj, &lv_arc_class)) lv_arc_set_value(obj, v);
+    else lv_bar_set_value(obj, v, LV_ANIM_OFF);
+}
+
+static void hg_float_changed_cb(lv_event_t * e)
+{
+    lv_obj_t * obj = (lv_obj_t *)lv_event_get_target(e);
+    lv_subject_t * s = (lv_subject_t *)lv_event_get_user_data(e);
+    if (hg_int(lv_subject_get_float(s)) != lv_arc_get_value(obj)) lv_subject_set_float(s, (float)lv_arc_get_value(obj));
+}
+
+void higenis_bind_value_float(lv_obj_t * obj, lv_subject_t * subject)
+{
+    lv_subject_add_observer_obj(subject, hg_float_value_cb, obj, NULL);
+    if (lv_obj_check_type(obj, &lv_arc_class)) lv_obj_add_event_cb(obj, hg_float_changed_cb, LV_EVENT_VALUE_CHANGED, subject);
+}
+#endif
+
+static void hg_set_string(lv_subject_t * s, const char * t)
+{
+#if LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR < 5
+    lv_subject_copy_string(s, t);
+#else
+    lv_subject_set_string(s, t);
+#endif
+}
+
+static void hg_ta_text_cb(lv_observer_t * observer, lv_subject_t * subject)
+{
+    lv_obj_t * ta = lv_observer_get_target_obj(observer);
+    const char * t = lv_subject_get_string(subject);
+    if (strcmp(lv_textarea_get_text(ta), t) != 0) lv_textarea_set_text(ta, t);
+}
+
+static void hg_ta_changed_cb(lv_event_t * e)
+{
+    lv_obj_t * ta = (lv_obj_t *)lv_event_get_target(e);
+    lv_subject_t * s = (lv_subject_t *)lv_event_get_user_data(e);
+    if (strcmp(lv_subject_get_string(s), lv_textarea_get_text(ta)) != 0) hg_set_string(s, lv_textarea_get_text(ta));
+}
+
+void higenis_textarea_bind_text(lv_obj_t * ta, lv_subject_t * subject)
+{
+    lv_subject_add_observer_obj(subject, hg_ta_text_cb, ta, NULL);
+    lv_obj_add_event_cb(ta, hg_ta_changed_cb, LV_EVENT_VALUE_CHANGED, subject);
+}
+
+typedef struct {
+    lv_subject_t * min;
+    lv_subject_t * max;
+    int32_t lo, hi;   /* 바인딩하지 않은 쪽의 값 */
+} hg_range_t;
+
+static void hg_range_cb(lv_observer_t * observer, lv_subject_t * subject)
+{
+    LV_UNUSED(subject);
+    lv_obj_t * obj = lv_observer_get_target_obj(observer);
+    const hg_range_t * r = (const hg_range_t *)lv_observer_get_user_data(observer);
+    const int32_t lo = r->min ? lv_subject_get_int(r->min) : r->lo;
+    const int32_t hi = r->max ? lv_subject_get_int(r->max) : r->hi;
+    if (lv_obj_check_type(obj, &lv_arc_class)) lv_arc_set_range(obj, lo, hi);
+    else if (lv_obj_check_type(obj, &lv_slider_class)) lv_slider_set_range(obj, lo, hi);
+    else if (lv_obj_check_type(obj, &lv_spinbox_class)) lv_spinbox_set_range(obj, lo, hi);
+    else lv_bar_set_range(obj, lo, hi);
+}
+
+static void hg_free_cb(lv_event_t * e)
+{
+    lv_free(lv_event_get_user_data(e));
+}
+
+void higenis_bind_range(lv_obj_t * obj, lv_subject_t * min, lv_subject_t * max)
+{
+    hg_range_t * r = (hg_range_t *)lv_malloc(sizeof(hg_range_t));
+    if (r == NULL) return;
+    r->min = min;
+    r->max = max;
+    if (lv_obj_check_type(obj, &lv_arc_class)) { r->lo = lv_arc_get_min_value(obj); r->hi = lv_arc_get_max_value(obj); }
+    else if (lv_obj_check_type(obj, &lv_slider_class)) { r->lo = lv_slider_get_min_value(obj); r->hi = lv_slider_get_max_value(obj); }
+    else if (lv_obj_check_type(obj, &lv_spinbox_class)) { r->lo = INT32_MIN / 2; r->hi = INT32_MAX / 2; }
+    else { r->lo = lv_bar_get_min_value(obj); r->hi = lv_bar_get_max_value(obj); }
+    lv_obj_add_event_cb(obj, hg_free_cb, LV_EVENT_DELETE, r);
+    if (min) lv_subject_add_observer_obj(min, hg_range_cb, obj, r);
+    if (max) lv_subject_add_observer_obj(max, hg_range_cb, obj, r);
+}
+
+static void hg_options_cb(lv_observer_t * observer, lv_subject_t * subject)
+{
+    lv_obj_t * obj = lv_observer_get_target_obj(observer);
+    if (lv_obj_check_type(obj, &lv_roller_class)) lv_roller_set_options(obj, lv_subject_get_string(subject), LV_ROLLER_MODE_NORMAL);
+    else lv_dropdown_set_options(obj, lv_subject_get_string(subject));
+}
+
+void higenis_bind_options(lv_obj_t * obj, lv_subject_t * subject)
+{
+    lv_subject_add_observer_obj(subject, hg_options_cb, obj, NULL);
+}
+
+static void hg_color_cb(lv_observer_t * observer, lv_subject_t * subject)
+{
+    lv_obj_t * obj = lv_observer_get_target_obj(observer);
+    const uint32_t ps = (uint32_t)(uintptr_t)lv_observer_get_user_data(observer);   /* 속성 << 24 | 선택자 */
+    lv_style_value_t v;
+    v.color = lv_subject_get_color(subject);
+    lv_obj_set_local_style_prop(obj, (lv_style_prop_t)(ps >> 24), v, (lv_style_selector_t)(ps & 0xFFFFFF));
+}
+
+void higenis_bind_style_color(lv_obj_t * obj, lv_subject_t * subject, lv_style_prop_t prop, lv_style_selector_t selector)
+{
+    lv_subject_add_observer_obj(subject, hg_color_cb, obj, (void *)(uintptr_t)(((uint32_t)prop << 24) | (selector & 0xFFFFFF)));
 }
 #endif
 

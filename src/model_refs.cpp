@@ -1,5 +1,6 @@
 // 도면 안의 이름 참조: 공유 스타일, 팔레트 색, 변수, 시트 이름
 #include "model.h"
+#include "expr.h"
 
 #include <algorithm>
 
@@ -165,10 +166,43 @@ void renameVarRefs(Document& d, const std::string& from, const std::string& to) 
     if (from.empty() || from == to) return;
     for (auto& s : d.screens)
         for (auto& w : s.widgets) {
-            if (w.bind == from) w.bind = to;
+            for (std::string* b : {&w.bind, &w.bindMin, &w.bindMax, &w.bindOpts, &w.bindColor}) if (*b == from) *b = to;
             for (auto& b : w.sb) if (b.var == from) b.var = to;
-            for (auto& e : w.events) if (e.var == from) e.var = to;
+            for (auto& e : w.events) {
+                if (actOnVar(e.act) && e.var == from) e.var = to;
+                if (actOnVar(e.act) && !e.expr.empty()) e.expr = expr::rename(e.expr, from, to);   // 식 안의 이름도
+            }
         }
+}
+
+std::function<bool(const std::string&, expr::Value&)> varLookup(const Document& d) {
+    return [&d](const std::string& n, expr::Value& out) {
+        const Var* v = findVar(d, n);
+        if (!v || !varNumeric(v->kind)) return false;
+        out.isFloat = v->kind == VK_FLOAT;
+        out.v = out.isFloat ? v->finit : v->init;
+        return true;
+    };
+}
+
+std::string bindFormatFor(const Document& d, const Widget& w) {
+    const Var* v = findVar(d, w.bind);
+    return bindFormat(w, v ? v->kind : VK_INT, 1);
+}
+
+int varUses(const Document& d, const std::string& name) {
+    int n = 0;
+    for (auto& s : d.screens)
+        for (auto& w : s.widgets) {
+            for (const std::string* b : {&w.bind, &w.bindMin, &w.bindMax, &w.bindOpts, &w.bindColor}) n += *b == name;
+            for (auto& b : w.sb) n += b.var == name;
+            for (auto& e : w.events) {
+                if (!actOnVar(e.act)) continue;
+                n += e.var == name;
+                if (!e.expr.empty() && expr::mentions(e.expr, name)) n++;
+            }
+        }
+    return n;
 }
 
 void renameSheetRefs(Document& d, const std::string& from, const std::string& to) {
@@ -210,7 +244,9 @@ std::string addVarFor(Document& d, const Widget& w) {
         v.init = w.value; v.minv = 0; v.maxv = std::max(0, n - 1);
         break;
     }
-    case WType::Switch: case WType::Checkbox: v.init = w.checked ? 1 : 0; v.minv = 0; v.maxv = 1; break;
+    case WType::Switch: case WType::Checkbox: v.kind = VK_BOOL; v.init = w.checked ? 1 : 0; v.minv = 0; v.maxv = 1; break;
+    case WType::Spinbox: v.init = w.value; v.minv = w.minv; v.maxv = w.maxv; break;
+    case WType::Textarea: v.kind = VK_STRING; v.sinit = w.text; v.len = std::max(32, (int)w.text.size() + 1); break;
     default: break;
     }
     d.vars.push_back(v);

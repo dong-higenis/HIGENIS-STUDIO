@@ -1,5 +1,6 @@
 // 검사: 도면을 내보내기 전에 살핀다
 #include "model.h"
+#include "expr.h"
 #include "lint.h"
 #include "fontface.h"
 #include "image.h"
@@ -30,7 +31,23 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
                 if (!src->empty())
                     for (size_t i = 1; i < d.langs.size(); i++)
                         if (i - 1 >= w.tr.size() || w.tr[i - 1].empty()) { out.push_back({w.id, false, "번역 없음: " + d.langs[i]}); break; }
-        if (!w.bind.empty() && !findVar(d, w.bind)) out.push_back({w.id, true, "없는 변수 " + w.bind + "에 바인딩됨"});
+        if (!w.bind.empty()) {
+            const Var* v = findVar(d, w.bind);
+            if (!v) out.push_back({w.id, true, "없는 변수 " + w.bind + "에 바인딩됨"});
+            else if (!bindFits(w.type, v->kind) || (w.type == WType::Label && v->kind == VK_COLOR))
+                out.push_back({w.id, true, std::string(varKindKo(v->kind)) + " 변수 " + v->name + "는 이 위젯의 값에 바인딩할 수 없음"});
+        }
+        {   // 범위·선택지·색 바인딩: 있는 변수이고 종류가 맞는가
+            struct B { const std::string* n; bool ok; const char* what; };
+            const Var* mn = findVar(d, w.bindMin);
+            const Var* mx = findVar(d, w.bindMax);
+            const Var* op = findVar(d, w.bindOpts);
+            const Var* co = findVar(d, w.bindColor);
+            const B bs[] = {{&w.bindMin, mn && mn->kind == VK_INT, "최소 바인딩: 정수 변수"}, {&w.bindMax, mx && mx->kind == VK_INT, "최대 바인딩: 정수 변수"},
+                            {&w.bindOpts, op && op->kind == VK_STRING, "선택지 바인딩: 문자열 변수"}, {&w.bindColor, co && co->kind == VK_COLOR, "색 바인딩: 색 변수"}};
+            for (const B& b : bs)
+                if (!b.n->empty() && !b.ok) out.push_back({w.id, true, std::string(b.what) + "가 아님 (" + *b.n + ")"});
+        }
         for (int k = 0; k < SB_COUNT; k++)
             if (!w.sb[k].var.empty() && !findVar(d, w.sb[k].var)) out.push_back({w.id, true, std::string(sbLv(k)) + " 조건: 없는 변수 " + w.sb[k].var});
         for (auto& e : w.events) {
@@ -42,6 +59,16 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
             if (actUsesStyle(e.act) && !findStyle(d, e.var)) out.push_back({w.id, true, std::string("이벤트 동작 ") + actKo(e.act) + ": 없는 공유 스타일 " + e.var});
             if (actOnVar(e.act) ? !findVar(d, e.var) : !findWidget(s, e.target))
                 out.push_back({w.id, true, std::string("이벤트 동작 ") + actKo(e.act) + ": 대상이 없음"});
+            else if (actOnVar(e.act)) {   // 식과 변수 종류
+                const Var* v = findVar(d, e.var);
+                const std::string what = std::string("이벤트 동작 ") + actKo(e.act) + " " + v->name + ": ";
+                if (e.act == ACT_VAR_TOGGLE && !(v->kind == VK_INT || v->kind == VK_BOOL)) out.push_back({w.id, true, what + "정수·참거짓 변수만 토글"});
+                else if (e.act == ACT_VAR_ADD && !(v->kind == VK_INT || v->kind == VK_FLOAT)) out.push_back({w.id, true, what + "정수·실수 변수만 증감"});
+                else if (varNumeric(v->kind) && e.act != ACT_VAR_TOGGLE && !e.expr.empty()) {
+                    std::string err;
+                    if (!expr::check(e.expr, varLookup(d), err)) out.push_back({w.id, true, what + "식 " + err});
+                }
+            }
         }
 
         const Rect* r = rectOf(w.id);

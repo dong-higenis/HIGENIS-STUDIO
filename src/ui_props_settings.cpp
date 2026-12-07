@@ -1067,8 +1067,12 @@ bool propsSettings(Widget& w, float W) {
         const bool ok = findVar(g.doc, w.bind) != nullptr;
         if (comboField("##bind", w.bind.empty() ? "없음" : w.bind.c_str(), ImGui::GetContentRegionAvail().x)) {
             if (ImGui::Selectable("없음", w.bind.empty())) { w.bind.clear(); commit(w.name + " 변수 바인딩 해제"); }
-            for (auto& v : g.doc.vars)
-                if (ImGui::Selectable(v.name.c_str(), v.name == w.bind)) { w.bind = v.name; commit(w.name + " 변수 " + v.name); }
+            for (auto& v : g.doc.vars) {   // 이 위젯에 바인딩할 수 있는 종류만
+                if (!bindFits(w.type, v.kind) || (w.type == WType::Label && v.kind == VK_COLOR)) continue;
+                char it[96];
+                snprintf(it, sizeof it, "%s  · %s", v.name.c_str(), varKindKo(v.kind));
+                if (ImGui::Selectable(it, v.name == w.bind)) { w.bind = v.name; commit(w.name + " 변수 " + v.name); }
+            }
             ImGui::Separator();
             if (ImGui::Selectable("+ 새 변수에 바인딩")) {
                 w.bind = addVarFor(g.doc, w);
@@ -1077,10 +1081,8 @@ bool propsSettings(Widget& w, float W) {
             endComboField();
         }
         ImGui::PopFont();
-        if (!w.bind.empty()) {
-            if (!ok) noteText("이 이름의 변수가 없습니다. 시트 속성의 변수에서 만드세요.");
-            else if (w.type == WType::Label) noteText("글자의 %d 자리에 값이 들어갑니다.");
-        }
+        if (w.type == WType::Label) tooltip("텍스트의 %d 자리에 값이 들어갑니다 (실수는 %.1f처럼 자리 수를, 문자열은 %s)");
+        if (!w.bind.empty() && !ok) noteText("이 이름의 변수가 없습니다. 시트 속성의 변수에서 만드세요.");
     }
     return false;
 }

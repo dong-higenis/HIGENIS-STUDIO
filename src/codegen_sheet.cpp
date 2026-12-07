@@ -1,5 +1,6 @@
 // 내보내기: 시트 하나를 C 파일(시트.c, 시트.h)로
 #include "codegen_in.h"
+#include "expr.h"
 #include "image.h"
 
 #include <algorithm>
@@ -9,6 +10,54 @@
 namespace codegen {
 
 namespace {
+
+// 이 위젯의 바인딩이 higenis_widgets의 도우미를 쓰는가(범위·선택지·색, 실수 아크·바, 텍스트 영역)
+bool bindNeedsWg(const Document& d, const Widget& w) {
+    const Var* mn = findVar(d, w.bindMin);
+    const Var* mx = findVar(d, w.bindMax);
+    if (rangeBindable(w.type) && ((mn && mn->kind == VK_INT) || (mx && mx->kind == VK_INT))) return true;
+    const Var* op = findVar(d, w.bindOpts);
+    if (optsBindable(w.type) && op && op->kind == VK_STRING) return true;
+    const Var* co = findVar(d, w.bindColor);
+    if (co && co->kind == VK_COLOR) return true;
+    const Var* bv = findVar(d, w.bind);
+    if (!bv) return false;
+    return (bv->kind == VK_FLOAT && (w.type == WType::Bar || w.type == WType::Arc)) || (w.type == WType::Textarea && bv->kind == VK_STRING);
+}
+
+// 변수 동작을 C로. 비면 LVGL의 lv_obj_add_subject_*_event 한 줄로 되는 것(정수·참거짓에 그냥 숫자)
+std::string varActBody(const Document& d, const EventBind& e) {
+    const Var* v = findVar(d, e.var);
+    if (!v) return "";
+    const std::string sv = "&" + varIdent(v->name);
+    int n = 0;
+    const bool plain = e.expr.empty() || expr::plainInt(e.expr, n);
+    if ((v->kind == VK_INT || v->kind == VK_BOOL) && (plain || e.act == ACT_VAR_TOGGLE)) return "";
+    auto cvar = [&](const std::string& name) {
+        const Var* x = findVar(d, name);
+        return std::string(x && x->kind == VK_FLOAT ? "lv_subject_get_float(&" : "lv_subject_get_int(&") + varIdent(name) + ")";
+    };
+    std::string err;
+    const bool ok = e.expr.empty() || !varNumeric(v->kind) || expr::check(e.expr, varLookup(d), err);
+    if (!ok) return "    /* 식을 읽을 수 없음: " + cmt(err) + " */\n";
+    const std::string x = e.expr.empty() ? std::to_string(e.val) : varNumeric(v->kind) ? expr::toC(e.expr, varLookup(d), cvar) : std::string();
+    char b[160];
+    switch (v->kind) {
+    case VK_FLOAT:
+        if (e.act == ACT_VAR_SET) return "    lv_subject_set_float(" + sv + ", (float)(" + x + "));\n";
+        if (e.act == ACT_VAR_ADD) return "    lv_subject_set_float(" + sv + ", lv_subject_get_float(" + sv + ") + (float)(" + x + "));\n";
+        return "";
+    case VK_STRING: return e.act == ACT_VAR_SET ? "    UI_SET_STRING(" + sv + ", " + cstr(unescNl(e.expr)) + ");\n" : "";
+    case VK_COLOR:
+        if (e.act != ACT_VAR_SET) return "";
+        snprintf(b, sizeof b, "    lv_subject_set_color(%s, lv_color_hex(0x%06X));\n", sv.c_str(), e.val & 0xFFFFFF);
+        return b;
+    default:
+        if (e.act == ACT_VAR_SET) return "    lv_subject_set_int(" + sv + ", (int32_t)(" + x + "));\n";
+        if (e.act == ACT_VAR_ADD) return "    lv_subject_set_int(" + sv + ", lv_subject_get_int(" + sv + ") + (int32_t)(" + x + "));\n";
+        return "";
+    }
+}
 
 // 자리·크기 하나: px 또는 부모 콘텐츠 영역의 %
 std::string coord(int pct, int pv, int px) { return pct ? "LV_PCT(" + std::to_string(pv) + ")" : std::to_string(px); }
@@ -86,8 +135,8 @@ std::string SheetWriter::trRef(const Widget& w, const std::string& literal) {
     for (size_t li = 0; li < d.langs.size(); li++) {
         Widget tw = w;
         if (li > 0 && li - 1 < w.tr.size() && !w.tr[li - 1].empty()) *trSource(tw) = w.tr[li - 1];
-        const bool bound = w.type == WType::Label && !w.bind.empty() && findVar(d, w.bind);   // 묶인 라벨은 틀(%d) 그대로
-        row.push_back(bound ? bindFormat(tw) : *trSource(tw));
+        const bool bound = w.type == WType::Label && !w.bind.empty() && findVar(d, w.bind);   // 바인딩한 라벨은 틀(%d) 그대로
+        row.push_back(bound ? bindFormatFor(d, tw) : *trSource(tw));
     }
     bool have = false;
     for (auto& e : texts) have = have || e.first == id;
@@ -149,14 +198,14 @@ void SheetWriter::prologue() {
     bool sheetWg = false;   // 목록·창·메뉴·메시지 상자·스팬·달력은 higenis_widgets를 쓴다
     for (auto& w : s.widgets)
         if (w.type == WType::List || w.type == WType::Menu || w.type == WType::Win || w.type == WType::Msgbox || w.type == WType::Span || w.type == WType::Calendar ||
-            (w.type == WType::Scale && (!scaleSections(w.text3).empty() || (!w.bind.empty() && findVar(d, w.bind)))) || styleNeedsWg(w.style))
+            (w.type == WType::Scale && (!scaleSections(w.text3).empty() || (!w.bind.empty() && findVar(d, w.bind)))) || styleNeedsWg(w.style) || bindNeedsWg(d, w))
             sheetWg = usesWg = true;
     c += "#include \"" + sn + ".h\"\n";
     if (!d.colors.empty()) c += "#include \"ui_colors.h\"\n";
     if (langs) c += "#include \"ui_lang.h\"\n";
     bool sheetVars = false;
     for (auto& w : s.widgets) {
-        if (!w.bind.empty() && findVar(d, w.bind)) sheetVars = true;
+        for (const std::string* b : {&w.bind, &w.bindMin, &w.bindMax, &w.bindOpts, &w.bindColor}) if (!b->empty() && findVar(d, *b)) sheetVars = true;
         for (auto& b : w.sb) if (!b.var.empty() && findVar(d, b.var)) sheetVars = true;
         for (auto& e : w.events) if (actOnVar(e.act) && findVar(d, e.var)) sheetVars = true;
     }
@@ -232,7 +281,14 @@ void SheetWriter::actions() {
     for (auto& w : s.widgets)
         for (int k = 0; k < (int)w.events.size(); k++) {
             const EventBind& e = w.events[k];
-            if (e.act == ACT_NONE || actOnVar(e.act)) continue;
+            if (actOnVar(e.act)) {   // 식이나 실수·문자열·색 변수: 작은 콜백으로
+                const std::string body = varActBody(d, e);
+                if (!body.empty())
+                    c += "\nstatic void " + actFn(w, k) + "(lv_event_t * e)\n{\n    LV_UNUSED(e); /* " + cmt(w.name) + " " + eventKo(e.code) + " → " + actKo(e.act) + " " + cmt(e.var) +
+                         (e.expr.empty() ? std::string() : " = " + cmt(e.expr)) + " */\n" + body + "}\n";
+                continue;
+            }
+            if (e.act == ACT_NONE) continue;
             if (e.act == ACT_THEME) {   // 색 테마: 지금 화면을 그 색으로 다시 만든다
                 if (!themesOn(d) || e.val < 0 || e.val >= (int)d.themes.size()) continue;
                 c += "\nstatic void " + actFn(w, k) + "(lv_event_t * e)\n{\n    LV_UNUSED(e); /* " + cmt(w.name) + " " + eventKo(e.code) + " → " + actKo(e.act) + " " + cmt(d.themes[e.val]) +
@@ -832,9 +888,12 @@ void SheetWriter::events(const Widget& w, const std::string& v) {
         }
         if (actOnVar(e.act) && findVar(d, e.var)) {
             const std::string sv = "&" + varIdent(e.var);
-            if (e.act == ACT_VAR_SET) c += "    lv_obj_add_subject_set_int_event(" + v + ", " + sv + ", " + eventLv(e.code) + ", " + std::to_string(e.val) + ");\n";
-            if (e.act == ACT_VAR_ADD) c += "    lv_obj_add_subject_increment_event(" + v + ", " + sv + ", " + eventLv(e.code) + ", " + std::to_string(e.val) + ");\n";
-            if (e.act == ACT_VAR_TOGGLE) c += "    lv_obj_add_subject_toggle_event(" + v + ", " + sv + ", " + eventLv(e.code) + ");\n";
+            int n = e.val;
+            if (!e.expr.empty()) expr::plainInt(e.expr, n);
+            if (!varActBody(d, e).empty()) c += "    lv_obj_add_event_cb(" + v + ", " + actFn(w, k) + ", " + eventLv(e.code) + ", NULL);\n";
+            else if (e.act == ACT_VAR_SET) c += "    lv_obj_add_subject_set_int_event(" + v + ", " + sv + ", " + eventLv(e.code) + ", " + std::to_string(n) + ");\n";
+            else if (e.act == ACT_VAR_ADD) c += "    lv_obj_add_subject_increment_event(" + v + ", " + sv + ", " + eventLv(e.code) + ", " + std::to_string(n) + ");\n";
+            else if (e.act == ACT_VAR_TOGGLE) c += "    lv_obj_add_subject_toggle_event(" + v + ", " + sv + ", " + eventLv(e.code) + ");\n";
         } else if (e.act == ACT_THEME ? themesOn(d) && e.val >= 0 && e.val < (int)d.themes.size() : e.act != ACT_NONE && findWidget(s, e.target)) {
             c += "    lv_obj_add_event_cb(" + v + ", " + actFn(w, k) + ", " + eventLv(e.code) + ", NULL);\n";
         }
@@ -864,13 +923,30 @@ void SheetWriter::bindings() {
             bc += std::string("    lv_obj_bind_") + (sbIsState(k) ? "state" : "flag") + "_if_" + ops[std::clamp(b.op, 0, SBO_COUNT - 1)] + "(" + var(w.id) + ", &" +
                   varIdent(b.var) + ", " + sbLv(k) + ", " + std::to_string(b.val) + ");\n";
         }
-        if (w.bind.empty() || !findVar(d, w.bind)) continue;
-        const std::string v = var(w.id), sv = "&" + varIdent(w.bind);
+        const std::string v = var(w.id);
+        {   // 범위·선택지·색
+            const Var* mn = findVar(d, w.bindMin);
+            const Var* mx = findVar(d, w.bindMax);
+            if (mn && mn->kind != VK_INT) mn = nullptr;
+            if (mx && mx->kind != VK_INT) mx = nullptr;
+            if (rangeBindable(w.type) && (mn || mx))
+                bc += "    higenis_bind_range(" + v + ", " + (mn ? "&" + varIdent(mn->name) : std::string("NULL")) + ", " + (mx ? "&" + varIdent(mx->name) : std::string("NULL")) + ");\n";
+            const Var* op = findVar(d, w.bindOpts);
+            if (optsBindable(w.type) && op && op->kind == VK_STRING) bc += "    higenis_bind_options(" + v + ", &" + varIdent(op->name) + ");\n";
+            const Var* co = findVar(d, w.bindColor);
+            if (co && co->kind == VK_COLOR) bc += "    higenis_bind_style_color(" + v + ", &" + varIdent(co->name) + ", " + bindColorLv(w.bindColorProp) + ", 0);\n";
+        }
+        const Var* bv = findVar(d, w.bind);
+        if (!bv || !bindFits(w.type, bv->kind) || (w.type == WType::Label && bv->kind == VK_COLOR)) continue;
+        const std::string sv = "&" + varIdent(w.bind);
+        const bool fl = bv->kind == VK_FLOAT;
         switch (w.type) {
-        case WType::Label: bc += "    lv_label_bind_text(" + v + ", " + sv + ", " + trRef(w, cstr(bindFormat(w))) + ");\n"; break;
+        case WType::Label: bc += "    lv_label_bind_text(" + v + ", " + sv + ", " + trRef(w, cstr(bindFormatFor(d, w))) + ");\n"; break;
         case WType::Slider: bc += "    lv_slider_bind_value(" + v + ", " + sv + ");\n"; break;
-        case WType::Bar: bc += "    lv_bar_bind_value(" + v + ", " + sv + ");\n"; break;
-        case WType::Arc: bc += "    lv_arc_bind_value(" + v + ", " + sv + ");\n"; break;
+        case WType::Bar: bc += std::string(fl ? "    higenis_bind_value_float(" : "    lv_bar_bind_value(") + v + ", " + sv + ");\n"; break;
+        case WType::Arc: bc += std::string(fl ? "    higenis_bind_value_float(" : "    lv_arc_bind_value(") + v + ", " + sv + ");\n"; break;
+        case WType::Spinbox: bc += "    lv_spinbox_bind_value(" + v + ", " + sv + ");\n"; break;
+        case WType::Textarea: bc += "    higenis_textarea_bind_text(" + v + ", " + sv + ");\n"; break;
         case WType::Roller: bc += "    lv_roller_bind_value(" + v + ", " + sv + ");\n"; break;
         case WType::Dropdown: bc += "    lv_dropdown_bind_value(" + v + ", " + sv + ");\n"; break;
         case WType::Switch: case WType::Checkbox: bc += "    lv_obj_bind_checked(" + v + ", " + sv + ");\n"; break;
@@ -881,7 +957,7 @@ void SheetWriter::bindings() {
         default: break;
         }
     }
-    if (!bc.empty()) c += "\n    /* 변수에 묶기: 변수 값이 바뀌면 위젯도, 위젯을 움직이면 변수도 바뀐다 */\n" + bc;
+    if (!bc.empty()) c += "\n    /* 변수 바인딩: 변수 값이 바뀌면 위젯도, 위젯을 움직이면 변수도 바뀐다 */\n" + bc;
 }
 
 // 처음 열릴 탭, 모달은 맨 위, 키보드와 텍스트 영역 연결

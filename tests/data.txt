@@ -1,0 +1,162 @@
+# 데이터와 바인딩: 변수 종류(실수·참거짓·문자열·색), 범위·선택지·색 바인딩, 이벤트 동작의 식
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 6
+add label lbl_t - 10 10 200 30
+add slider sl_t - 10 50 200 20
+add arc arc_t - 10 90 120 120
+add textarea ta_n - 220 10 200 40
+add label lbl_n - 220 60 200 30
+add dropdown dd_m - 220 100 150 40
+add spinbox sbx_h - 220 160 150 40
+add button btn_up - 10 222 100 40
+add button btn_x - 120 222 100 40
+wait 6
+
+# 변수 종류
+addvar temp 0 0 0
+varkind temp float 21.5 0 40
+addvar nm 0 0 0
+varkind nm string 32 Hello
+addvar modes 0 0 0
+varkind modes string 64 Auto\nCool\nHeat
+addvar hi 50 0 100
+addvar tint 0 0 0
+varkind tint color FF0000
+addvar on 0 0 1
+varkind on bool 1
+
+# 값 바인딩: 실수는 라벨의 %.1f에, 슬라이더·아크는 소수점 아래를 버린 값
+settext lbl_t %.1f°C
+bind lbl_t temp
+bind sl_t temp
+bind arc_t temp
+bind ta_n nm
+settext lbl_n 이름: %s
+bind lbl_n nm
+bind sbx_h hi
+# 범위·선택지·색
+bindx sl_t max hi
+bindx dd_m opts modes
+bindx lbl_t color tint 1
+wait 6
+expect var:temp 21.5
+expect var:nm Hello
+expect var:tint FF0000
+expect var:on 1
+expect objtext:lbl_t 21.5°C
+expect objvalue:sl_t 21
+expect objvalue:arc_t 21
+expect objtext:ta_n Hello
+expect objtext:lbl_n 이름: Hello
+expect objrange:sl_t 0,50
+expect objopts:dd_m Auto|Cool|Heat
+expect objstyle.text_color:lbl_t FF0000
+expect objvalue:sbx_h 50
+expect issues -
+expect errors 0
+
+# 맞지 않는 종류는 검사가 알려 준다
+bind dd_m nm
+wait 4
+expect hasissue:nm는 1
+bind dd_m
+bindx sl_t min modes
+wait 4
+expect hasissue:(modes) 1
+bindx sl_t min -
+wait 4
+expect errors 0
+
+# 이벤트 동작: 값 칸의 식
+addevent btn_up clicked var_set temp 0
+setexpr btn_up (temp + 0.5) / 2
+addevent btn_up clicked var_set tint 255
+addevent btn_x clicked var_set hi 0
+setexpr btn_x round(temp) * 2 + (on ? 3 : 0)
+addevent btn_x clicked var_set nm 0
+setexpr btn_x Bye
+addevent btn_x clicked var_toggle on 0
+# 틀린 식과 없는 이름
+addevent lbl_n clicked var_set hi 0
+setexpr lbl_n temp +
+wait 4
+expect hasissue:끝났습니다 1
+setexpr lbl_n nothing * 2
+wait 4
+expect hasissue:nothing 1
+setexpr lbl_n 1
+wait 4
+expect errors 0
+
+keydown f5
+keyup f5
+wait 10
+expect sim 1
+dev 60 242
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+# (21.5 + 0.5) / 2 = 11
+expect var:temp 11
+expect objtext:lbl_t 11.0°C
+expect var:tint 0000FF
+expect objstyle.text_color:lbl_t 0000FF
+dev 170 242
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+# round(11) * 2 + 3 = 25, 슬라이더 최대도 따라온다
+expect var:hi 25
+expect objrange:sl_t 0,25
+expect var:nm Bye
+expect objtext:ta_n Bye
+expect objtext:lbl_n 이름: Bye
+expect var:on 0
+dev 170 242
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+# on이 0이면 + 0
+expect var:hi 22
+keydown esc
+keyup esc
+wait 6
+expect sim 0
+
+# 내보낸 코드
+expect gencode:lv_subject_init_float(&subj_temp, 1
+expect gencode:subj_nm_prev[32] 1
+expect gencode:subj_modes_buf[64] 1
+expect gencode:lv_color_hex(0xFF0000)); 1
+expect gencode:LV_USE_FLOAT 1
+expect gencode:"%.1f°C"); 1
+expect gencode:higenis_bind_value_float( 1
+expect gencode:higenis_textarea_bind_text( 1
+expect gencode:higenis_bind_range( 1
+expect gencode:higenis_bind_options( 1
+expect gencode:LV_STYLE_TEXT_COLOR, 1
+expect gencode:lv_spinbox_bind_value( 1
+expect gencode:(lv_subject_get_float(&subj_temp) 1
+expect gencode:lv_color_hex(0x0000FF)); 1
+expect gencode:UI_SET_STRING(&subj_nm, 1
+expect gencode:lv_obj_add_subject_toggle_event( 1
+
+save @tmp_data.hg
+load @tmp_data.hg
+wait 8
+expect var:temp 21.5
+expect objopts:dd_m Auto|Cool|Heat
+expect objtext:lbl_n 이름: Hello
+expect objstyle.text_color:lbl_t FF0000
+expect errors 0
+quit

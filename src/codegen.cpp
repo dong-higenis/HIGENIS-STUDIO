@@ -579,27 +579,75 @@ static void varsFiles(const Document& d, const std::string& stamp, std::vector<G
     char b[512];
     std::string vh, vc;
     vh += "/**\n * ui_vars.h — Higenis Studio에서 내보냄 " + stamp + " · 도면 " + cmt(d.project) + "\n *\n";
-    vh += " * 변수(LVGL subject). 펌웨어에서 값을 바꾸면 묶인 위젯이 따라 바뀐다\n";
-    vh += " *   lv_subject_set_int(&" + varIdent(d.vars[0].name) + ", 25);\n";
-    vh += " *   int32_t v = lv_subject_get_int(&" + varIdent(d.vars[0].name) + ");\n";
-    vh += " * LVGL 9.4 이상, lv_conf.h: LV_USE_OBSERVER 1\n */\n";
+    bool anyFloat = false, anyString = false;
+    for (auto& v : d.vars) { anyFloat = anyFloat || v.kind == VK_FLOAT; anyString = anyString || v.kind == VK_STRING; }
+    vh += " * 변수(LVGL subject). 펌웨어에서 값을 바꾸면 바인딩한 위젯이 따라 바뀐다\n";
+    vh += " *   lv_subject_set_int(&subj_x, 25);          정수·참거짓(0, 1)\n";
+    if (anyFloat) vh += " *   lv_subject_set_float(&subj_x, 23.5f);     실수\n";
+    if (anyString) vh += " *   UI_SET_STRING(&subj_x, \"글\");            문자열\n";
+    vh += " *   int32_t v = lv_subject_get_int(&subj_x);\n";
+    vh += std::string(" * LVGL 9.4 이상, lv_conf.h: LV_USE_OBSERVER 1") + (anyFloat ? ", LV_USE_FLOAT 1(실수 변수)" : "") + "\n */\n";
     vh += "#ifndef UI_VARS_H\n#define UI_VARS_H\n\n#include \"lvgl.h\"\n\n";
     vh += "#if LVGL_VERSION_MAJOR < 9 || (LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR < 4)\n#error \"Higenis Studio: variables (lv_subject) need LVGL 9.4 or later\"\n#endif\n";
-    vh += "#if !LV_USE_OBSERVER\n#error \"Higenis Studio: variables need LV_USE_OBSERVER 1 in lv_conf.h\"\n#endif\n\n";
+    vh += "#if !LV_USE_OBSERVER\n#error \"Higenis Studio: variables need LV_USE_OBSERVER 1 in lv_conf.h\"\n#endif\n";
+    if (anyFloat) vh += "#if !LV_USE_FLOAT\n#error \"Higenis Studio: float variables need LV_USE_FLOAT 1 in lv_conf.h\"\n#endif\n";
+    if (anyString)   // 9.5에서 이름이 바뀌었다
+        vh += "\n/* 문자열 변수에 글을 넣는다 */\n#if LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR < 5\n#define UI_SET_STRING lv_subject_copy_string\n#else\n#define UI_SET_STRING lv_subject_set_string\n#endif\n";
+    vh += "\n";
     vh += "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n";
     for (auto& v : d.vars) {
-        snprintf(b, sizeof b, " /* 처음 %d · %d..%d */\n", v.init, std::min(v.minv, v.maxv), std::max(v.minv, v.maxv));
+        switch (v.kind) {
+        case VK_FLOAT: snprintf(b, sizeof b, " /* 실수 · 처음 %g · %g..%g */\n", v.finit, std::min(v.fmin, v.fmax), std::max(v.fmin, v.fmax)); break;
+        case VK_BOOL: snprintf(b, sizeof b, " /* 참거짓 · 처음 %d */\n", v.init ? 1 : 0); break;
+        case VK_STRING: snprintf(b, sizeof b, " /* 문자열 · %d바이트 */\n", std::max(2, v.len)); break;
+        case VK_COLOR: snprintf(b, sizeof b, " /* 색 · 처음 0x%06X */\n", v.init & 0xFFFFFF); break;
+        default: snprintf(b, sizeof b, " /* 처음 %d · %d..%d */\n", v.init, std::min(v.minv, v.maxv), std::max(v.minv, v.maxv)); break;
+        }
         vh += "extern lv_subject_t " + varIdent(v.name) + ";" + b;
     }
     vh += "\nvoid ui_vars_init(void);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
     vc += "/* ui_vars.c — Higenis Studio에서 내보냄 " + stamp + " */\n#include \"ui_vars.h\"\n\n";
-    for (auto& v : d.vars) vc += "lv_subject_t " + varIdent(v.name) + ";\n";
+    for (auto& v : d.vars) {
+        vc += "lv_subject_t " + varIdent(v.name) + ";\n";
+        if (v.kind == VK_STRING) {   // 지금 글과 이전 글을 담을 곳
+            const std::string n = std::to_string(std::max(2, v.len));
+            vc += "static char " + varIdent(v.name) + "_buf[" + n + "], " + varIdent(v.name) + "_prev[" + n + "];\n";
+        }
+    }
+    auto cfloat = [](double x) {
+        char t[48];
+        snprintf(t, sizeof t, "%.9g", x);
+        std::string s = t;
+        if (s.find_first_of(".en") == std::string::npos) s += ".0";
+        return s + "f";
+    };
     vc += "\nvoid ui_vars_init(void)\n{\n";
     for (auto& v : d.vars) {
-        const int lo = std::min(v.minv, v.maxv), hi = std::max(v.minv, v.maxv);
-        vc += "    lv_subject_init_int(&" + varIdent(v.name) + ", " + std::to_string(std::clamp(v.init, lo, hi)) + ");\n";
-        vc += "    lv_subject_set_min_value_int(&" + varIdent(v.name) + ", " + std::to_string(lo) + ");\n";
-        vc += "    lv_subject_set_max_value_int(&" + varIdent(v.name) + ", " + std::to_string(hi) + ");\n";
+        const std::string sv = "&" + varIdent(v.name);
+        switch (v.kind) {
+        case VK_FLOAT: {
+            const double lo = std::min(v.fmin, v.fmax), hi = std::max(v.fmin, v.fmax);
+            vc += "    lv_subject_init_float(" + sv + ", " + cfloat(std::clamp(v.finit, lo, hi)) + ");\n";
+            vc += "    lv_subject_set_min_value_float(" + sv + ", " + cfloat(lo) + ");\n";
+            vc += "    lv_subject_set_max_value_float(" + sv + ", " + cfloat(hi) + ");\n";
+            break;
+        }
+        case VK_STRING: {
+            const std::string bn = varIdent(v.name);
+            std::string init = unescNl(v.sinit);
+            if ((int)init.size() > std::max(2, v.len) - 1) init.resize(std::max(2, v.len) - 1);   // 버퍼에 들어가게
+            vc += "    lv_subject_init_string(" + sv + ", " + bn + "_buf, " + bn + "_prev, sizeof(" + bn + "_buf), " + cstr(init) + ");\n";
+            break;
+        }
+        case VK_COLOR: snprintf(b, sizeof b, "    lv_subject_init_color(%s, lv_color_hex(0x%06X));\n", sv.c_str(), v.init & 0xFFFFFF); vc += b; break;
+        default: {
+            const int lo = v.kind == VK_BOOL ? 0 : std::min(v.minv, v.maxv), hi = v.kind == VK_BOOL ? 1 : std::max(v.minv, v.maxv);
+            vc += "    lv_subject_init_int(" + sv + ", " + std::to_string(std::clamp(v.init, lo, hi)) + ");\n";
+            vc += "    lv_subject_set_min_value_int(" + sv + ", " + std::to_string(lo) + ");\n";
+            vc += "    lv_subject_set_max_value_int(" + sv + ", " + std::to_string(hi) + ");\n";
+            break;
+        }
+        }
     }
     vc += "}\n";
     files.push_back({"ui_vars.c", vc});

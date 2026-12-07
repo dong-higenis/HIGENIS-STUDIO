@@ -119,7 +119,10 @@ void conditionRows(Widget& w) {
         if (comboField("##var", b.var.empty() ? "없음" : b.var.c_str(), varW)) {
             if (ImGui::Selectable("없음", b.var.empty()) && !b.var.empty()) { b.var.clear(); commit(w.name + " " + names[k] + " 조건 없음"); }
             for (const Var& v : g.doc.vars)
-                if (ImGui::Selectable(v.name.c_str(), v.name == b.var) && v.name != b.var) { b.var = v.name; commit(w.name + " " + names[k] + " 조건 " + v.name); }
+                if ((v.kind == VK_INT || v.kind == VK_BOOL) && ImGui::Selectable(v.name.c_str(), v.name == b.var) && v.name != b.var) {
+                    b.var = v.name;
+                    commit(w.name + " " + names[k] + " 조건 " + v.name);
+                }
             endComboField();
         }
         if (!ok) tooltip("도면에 없는 변수");
@@ -140,6 +143,53 @@ void conditionRows(Widget& w) {
         ImGui::PopID();
     }
     tooltip("변수 값이 조건에 맞으면 켜고 아니면 끕니다 (lv_obj_bind_flag_if_*, lv_obj_bind_state_if_*). 편집 화면에서는 HIDDEN 조건을 걸지 않습니다.");
+}
+
+// 값 말고 다른 것을 변수에: 범위, 선택지, 색. 고를 수 있는 것은 맞는 종류의 변수만
+
+void varPick(Widget& w, const char* label, const char* id, std::string* v, int kind, float width) {
+    pushFont(F.mono, 13);
+    const bool ok = v->empty() || findVar(g.doc, *v);
+    if (comboField(id, v->empty() ? "없음" : v->c_str(), width)) {
+        if (ImGui::Selectable("없음", v->empty()) && !v->empty()) { v->clear(); commit(w.name + " " + label + " 바인딩 해제"); }
+        for (const Var& x : g.doc.vars)
+            if (x.kind == kind && ImGui::Selectable(x.name.c_str(), x.name == *v) && x.name != *v) { *v = x.name; commit(w.name + " " + label + " " + x.name); }
+        endComboField();
+    }
+    ImGui::PopFont();
+    if (!ok) tooltip("도면에 없는 변수");
+}
+
+void bindRows(Widget& w) {
+    if (rangeBindable(w.type)) {
+        fieldLabel("최소", !w.bindMin.empty());
+        varPick(w, "최소", "##bmin", &w.bindMin, VK_INT, ImGui::GetContentRegionAvail().x);
+        tooltip("범위의 최소를 이 정수 변수로 (higenis_bind_range)");
+        fieldLabel("최대", !w.bindMax.empty());
+        varPick(w, "최대", "##bmax", &w.bindMax, VK_INT, ImGui::GetContentRegionAvail().x);
+        tooltip("범위의 최대를 이 정수 변수로 (higenis_bind_range)");
+    }
+    if (optsBindable(w.type)) {
+        fieldLabel("선택지", !w.bindOpts.empty());
+        varPick(w, "선택지", "##bopts", &w.bindOpts, VK_STRING, ImGui::GetContentRegionAvail().x);
+        tooltip("선택지를 이 문자열 변수로. 줄마다 하나 (higenis_bind_options)");
+    }
+    fieldLabel("색", !w.bindColor.empty());
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float pw = w.bindColor.empty() ? 0.f : px(96);
+    varPick(w, "색", "##bcol", &w.bindColor, VK_COLOR, avail - (pw > 0 ? pw + px(4) : 0.f));
+    tooltip("이 색 변수가 바뀌면 스타일 색도 바뀝니다 (higenis_bind_style_color)");
+    if (pw > 0) {
+        ImGui::SameLine(0, px(4));
+        pushFont(F.ui, 14);
+        if (comboField("##bcolp", bindColorKo(w.bindColorProp), pw)) {
+            for (int k = 0; k < 3; k++)
+                if (ImGui::Selectable(bindColorKo(k), k == w.bindColorProp) && k != w.bindColorProp) { w.bindColorProp = k; commit(w.name + " 색 바인딩 " + bindColorKo(k)); }
+            endComboField();
+        }
+        ImGui::PopFont();
+        tooltip(bindColorLv(w.bindColorProp));
+    }
 }
 
 void limitRows(Widget& w, float W) {
@@ -163,6 +213,7 @@ void propsFlags(Widget& w, float W) {
     int n = bits(w.x2.flagsOn) + bits(w.x2.flagsOff) + bits(w.x2.states) + (w.x2.sbMode != 0) + (w.x2.scrDir != 0) + (w.x2.snapX != 0) + (w.x2.snapY != 0) +
             (w.x2.minW != 0) + (w.x2.maxW != 0) + (w.x2.minH != 0) + (w.x2.maxH != 0);
     for (const StateBind& b : w.sb) n += !b.var.empty();
+    n += !w.bindMin.empty() + !w.bindMax.empty() + !w.bindOpts.empty() + !w.bindColor.empty();
     char aside[32];
     snprintf(aside, sizeof aside, "%d개 변경", n);
     // 처음 쓰는 사람은 몰라도 되는 설정이라 접힌 채로 시작한다
@@ -173,6 +224,11 @@ void propsFlags(Widget& w, float W) {
     groupTitle("시작 상태", W);
     stateGrid(w, W);
     gap(6);
+    if (!g.doc.vars.empty()) {   // 변수가 있을 때만
+        groupTitle("바인딩", W);
+        bindRows(w);
+        gap(6);
+    }
     groupTitle("상태 조건", W);
     conditionRows(w);
     gap(6);

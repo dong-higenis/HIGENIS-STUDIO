@@ -69,7 +69,7 @@ static void shortcuts() {
 }
 
 // ───────────────────────── 프레임 ─────────────────────────
-static constexpr float kLeftMin = 200.f, kLeftMax = 480.f, kRightMin = 280.f, kRightMax = 640.f;
+static constexpr float kLeftMin = 188.f, kLeftMax = 480.f, kRightMin = 280.f, kRightMax = 640.f;
 
 // 패널 경계선 손잡이: 끌면 폭이 바뀌고 두 번 누르면 처음 폭. sign: 오른쪽으로 끌 때 폭이 느는 쪽이 +1
 // 패널과 도면 위에 얹은 작은 창이라 어느 쪽이 그 자리를 그려도 먼저 잡힌다. 반환: 손잡이에 올렸거나 끄는 중

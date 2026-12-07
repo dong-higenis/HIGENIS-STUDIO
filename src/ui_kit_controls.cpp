@@ -61,26 +61,34 @@ bool sectionHeader(const char* num, const char* title, const char* aside, bool f
             dl->AddRectFilled(p, p + ImVec2(w, h), alpha(col::hover, 0.7f));
         }
     }
+    // 아이콘 + 제목 + 접기 세모. 제목 아래는 굵은 표식, 나머지는 가는 선(색인 탭처럼 읽힌다). num은 접힘 상태의 열쇠로만 쓴다
+    const ImU32 tc = open ? col::ink : col::ink2;
     float nx = p.x;
-    if (num && *num) {
-        textAt(dl, F.mono, 11, ImVec2(nx, base - px(11.5f)), col::red, num);
-        nx += textW(F.mono, 11, num) + px(9);
+    const int icon = sectionIconFor(title);
+    if (icon >= 0) {
+        uiIcon(dl, icon, ImVec2(p.x + px(9), p.y + px(13)), hv ? col::ink : tc);
+        nx += px(24);
     }
-    textAt(dl, F.med, 15, ImVec2(nx, base - px(15.5f)), open ? col::ink : col::ink2, title, 1.6f);
+    const float tw = textW(F.med, 15, title, 0.4f);
+    textAt(dl, F.med, 15, ImVec2(nx, base - px(15.5f)), tc, title, 0.4f);
+    float markEnd = nx + tw + px(6);
     if (fold) {   // 펼침 ▾ / 접힘 ▸
-        ImVec2 c(nx + textW(F.med, 15, title, 1.6f) + px(9), base - px(6.5f));
+        ImVec2 c(nx + tw + px(10), base - px(6.5f));
         const ImU32 cc = hv ? col::ink : col::ink3;
         const float a = px(3.5f), b = px(2.f);
         if (open) dl->AddTriangleFilled(c + ImVec2(-a, -b), c + ImVec2(a, -b), c + ImVec2(0, a - b + px(1)), cc);
         else dl->AddTriangleFilled(c + ImVec2(-b, -a), c + ImVec2(-b, a), c + ImVec2(a - b + px(1), 0), cc);
+        markEnd = c.x + px(9);
     }
-    if (aside) {
-        float aw = textW(F.ui, 14, aside);
-        textAt(dl, F.ui, 14, ImVec2(p.x + w - aw, base - px(14)), col::ink3, aside);
+    if (aside) {   // 자리가 모자라면(좁은 패널) 그리지 않는다
+        const float aw = textW(F.ui, 14, aside);
+        if (p.x + w - aw > markEnd + px(8)) textAt(dl, F.ui, 14, ImVec2(p.x + w - aw, base - px(14)), col::ink3, aside);
     }
-    float ly = floorf(p.y + h) - 0.5f;
-    if (open) dl->AddLine(ImVec2(p.x, ly), ImVec2(p.x + w, ly), col::ink);
-    else dashLine(dl, ImVec2(p.x, ly), ImVec2(p.x + w, ly), hv ? col::ink : col::ink2, px(6), px(3));
+    const float ly = floorf(p.y + h) - 0.5f;
+    if (open) {
+        dl->AddRectFilled(ImVec2(p.x, ly - px(1.5f)), ImVec2(ImMin(markEnd, p.x + w), ly + 0.5f), col::ink);
+        dl->AddLine(ImVec2(ImMin(markEnd, p.x + w), ly), ImVec2(p.x + w, ly), col::hair2);
+    } else dashLine(dl, ImVec2(p.x, ly), ImVec2(p.x + w, ly), hv ? col::ink2 : col::hair2, px(6), px(3));
     if (!fold) ImGui::Dummy(ImVec2(w, h + px(6)));
     return open;
 }

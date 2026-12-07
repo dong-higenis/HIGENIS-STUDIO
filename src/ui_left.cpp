@@ -388,7 +388,8 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
         static int open = 0;
         const ImVec2 pp = ImGui::GetCursorScreenPos();
         const float W = ImGui::GetContentRegionAvail().x;
-        const int cols = 3;
+        // 칸 수는 패널 폭을 따른다(칸 하나에 아이콘과 이름이 들어갈 만큼). 좁으면 두 칸, 넓으면 네 칸
+        const int cols = std::clamp((int)((W - px(20)) / px(66)), 2, 4);
         // 숨 쉴 자리: 탭 줄 아래와 판 아래를 넉넉히, 아이콘과 이름 사이를 띄우고 줄 사이도 넓힌다
         const float pad = px(10), padTop = px(14), padBot = px(18), cellH = px(70), tabH = px(30), rnd = px(3);
         int rows = 1;

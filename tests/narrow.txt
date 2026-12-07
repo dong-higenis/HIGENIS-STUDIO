@@ -1,0 +1,52 @@
+# 왼쪽 패널 폭에 따라 위젯 목록의 칸 수가 바뀐다(좁으면 두 칸, 넓으면 네 칸). 좁아도 겹치지 않는다
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 8
+expect armed -1
+
+# 기본 폭(260): 세 칸. 첫 줄 셋째 칸이 버튼
+move 201 170
+wait 2
+down 0
+wait 1
+up 0
+wait 4
+expect armed 2
+keydown esc
+keyup esc
+wait 3
+
+# 가장 좁은 폭(188): 두 칸. 첫 줄 둘째 칸이 라벨, 둘째 줄 첫 칸이 버튼
+panelw 100
+wait 6
+move 130 170
+wait 2
+down 0
+wait 1
+up 0
+wait 4
+expect armed 1
+move 55 240
+wait 2
+down 0
+wait 1
+up 0
+wait 4
+expect armed 2
+keydown esc
+keyup esc
+wait 3
+
+# 넓은 폭(360): 네 칸. 첫 줄 넷째 칸이 이미지
+panelw 360
+wait 6
+move 300 170
+wait 2
+down 0
+wait 1
+up 0
+wait 4
+expect armed 13

@@ -225,7 +225,7 @@ static bool eventRow(Widget& w, int k, float W) {
             if (comboField("##theme", pv.c_str(), lw)) {
                 for (int t = 0; t < (int)g.doc.themes.size(); t++)
                     if (ImGui::Selectable(g.doc.themes[t].c_str(), t == e.val)) { e.val = t; commit(w.name + " 동작 테마 " + g.doc.themes[t]); }
-                if (g.doc.themes.size() < 2) ImGui::TextDisabled("색 테마가 없습니다 (시트 속성 05 색에서 만듭니다)");
+                if (g.doc.themes.size() < 2) ImGui::TextDisabled("색 테마가 없습니다 (시트 속성의 색에서 만듭니다)");
                 endComboField();
             }
             ImGui::PopFont();

@@ -174,3 +174,137 @@ void stamp(ImDrawList* dl, ImVec2 cen, float r, const char* top, const char* bot
     }
     rotateVerts(dl, start, cen, angle);
 }
+
+// ───────────────────────── 작은 아이콘 ─────────────────────────
+// 가는 선으로 그린 16px 안팎의 아이콘. 좌표는 가운데를 0,0으로 한 ±8
+void uiIcon(ImDrawList* dl, int kind, ImVec2 c, ImU32 cc) {
+    const float u = g.S, th = ImMax(1.f, px(1.2f)), PI = 3.14159265f;
+    c = ImFloor(c) + ImVec2(0.5f, 0.5f);
+    auto P = [&](float x, float y) { return c + ImVec2(x * u, y * u); };
+    auto ln = [&](float x0, float y0, float x1, float y1) { dl->AddLine(P(x0, y0), P(x1, y1), cc, th); };
+    auto box = [&](float x0, float y0, float x1, float y1, float r = 0) { dl->AddRect(P(x0, y0), P(x1, y1), cc, r * u, th); };
+    switch (kind) {
+    case UI_SIZE:      // 위치·크기: 치수선
+        ln(-7, -5, -7, 5);
+        ln(7, -5, 7, 5);
+        ln(-4, 0, 4, 0);
+        dl->AddTriangleFilled(P(-6.5f, 0), P(-3, -2.5f), P(-3, 2.5f), cc);
+        dl->AddTriangleFilled(P(6.5f, 0), P(3, -2.5f), P(3, 2.5f), cc);
+        break;
+    case UI_SETTINGS: {   // 설정: 조절 막대 셋
+        const float ys[3] = {-5, 0, 5}, ks[3] = {3, -3, 1};
+        for (int k = 0; k < 3; k++) {
+            ln(-7, ys[k], 7, ys[k]);
+            dl->AddCircleFilled(P(ks[k], ys[k]), 2.2f * u, cc, 12);
+        }
+        break;
+    }
+    case UI_STYLE:     // 스타일: 반을 칠한 원
+        dl->PathArcTo(c, 6.5f * u, -PI * 0.5f, PI * 0.5f, 16);
+        dl->PathFillConvex(cc);
+        dl->AddCircle(c, 6.5f * u, cc, 28, th);
+        break;
+    case UI_EVENT: {   // 이벤트: 번개
+        const ImVec2 pts[6] = {P(1.5f, -8), P(-4.5f, 1), P(-0.5f, 1), P(-1.5f, 8), P(4.5f, -1.5f), P(0.5f, -1.5f)};
+        dl->AddPolyline(pts, 6, cc, th, ImDrawFlags_Closed);
+        break;
+    }
+    case UI_MOTION:    // 애니메이션: 지나간 자국과 원
+        dl->AddCircle(P(3.5f, 0), 4 * u, cc, 20, th);
+        ln(-8, -4, -3, -4);
+        ln(-9, 0, -3.5f, 0);
+        ln(-8, 4, -3, 4);
+        break;
+    case UI_ADVANCED: {   // 고급: 깃발
+        ln(-5, -8, -5, 8);
+        const ImVec2 pts[5] = {P(-5, -7), P(6, -7), P(3, -3.5f), P(6, 0), P(-5, 0)};
+        dl->AddPolyline(pts, 5, cc, th);
+        break;
+    }
+    case UI_WIDGETS:   // 위젯: 네모, 동그라미, 알약
+        box(-7, -7, -1, -1, 1);
+        dl->AddCircle(P(4, -4), 3 * u, cc, 16, th);
+        box(-7, 2, 7, 7, 2.5f);
+        break;
+    case UI_TREE:      // 부품표: 가지가 달린 트리
+        ln(-7, -6, 2, -6);
+        ln(-5, -6, -5, 5);
+        ln(-5, -0.5f, -2, -0.5f);
+        ln(-5, 5, -2, 5);
+        ln(0, -0.5f, 7, -0.5f);
+        ln(0, 5, 7, 5);
+        break;
+    case UI_SHEET:     // 시트: 화면 한 장
+        box(-7, -5.5f, 7, 5.5f, 1);
+        ln(-4, -1.5f, 2, -1.5f);
+        ln(-4, 1.5f, 0, 1.5f);
+        break;
+    case UI_DOC:       // 도면: 표제란이 있는 종이
+        box(-7, -7, 7, 7);
+        ln(0, 2, 7, 2);
+        ln(0, 2, 0, 7);
+        break;
+    case UI_VAR: {     // 변수: {x}
+        const float w = textW(F.mono, 11, "{x}");
+        textAt(dl, F.mono, 11, ImVec2(c.x - w * 0.5f, c.y - px(7.5f)), cc, "{x}");
+        break;
+    }
+    case UI_COLOR: {   // 색: 물방울
+        const float a0 = -PI * 0.5f + 0.95f, a1 = PI * 1.5f - 0.95f;
+        dl->PathLineTo(P(0, -7.5f));
+        dl->PathArcTo(P(0, 2), 5 * u, a0, a1, 18);
+        dl->PathStroke(cc, th, ImDrawFlags_Closed);
+        break;
+    }
+    case UI_LANG:      // 언어: 지구
+        dl->AddCircle(c, 7 * u, cc, 28, th);
+        ln(-7, 0, 7, 0);
+        dl->PathArcTo(P(-5.5f, 0), 9 * u, -0.89f, 0.89f, 12);
+        dl->PathStroke(cc, th);
+        dl->PathArcTo(P(5.5f, 0), 9 * u, PI - 0.89f, PI + 0.89f, 12);
+        dl->PathStroke(cc, th);
+        break;
+    case UI_COMP:      // 컴포넌트: 마름모 넷
+        compIcon(dl, c, px(15), cc);
+        break;
+    case UI_FONT: {    // 글꼴: Aa
+        const float w = textW(F.med, 13, "Aa");
+        textAt(dl, F.med, 13, ImVec2(c.x - w * 0.5f, c.y - px(9.5f)), cc, "Aa");
+        break;
+    }
+    case UI_VIEW:      // 보기: 눈
+        dl->PathArcTo(P(0, 6.5f), 10 * u, PI * 1.5f - 0.78f, PI * 1.5f + 0.78f, 14);
+        dl->PathStroke(cc, th);
+        dl->PathArcTo(P(0, -6.5f), 10 * u, PI * 0.5f - 0.78f, PI * 0.5f + 0.78f, 14);
+        dl->PathStroke(cc, th);
+        dl->AddCircleFilled(c, 2.3f * u, cc, 14);
+        break;
+    case UI_HAND: {    // 조작: 포인터
+        const ImVec2 pts[7] = {P(-4, -7), P(-4, 5), P(-1, 2), P(1.5f, 7), P(3.5f, 6), P(1, 1), P(5, 1)};
+        dl->AddPolyline(pts, 7, cc, th, ImDrawFlags_Closed);
+        break;
+    }
+    case UI_LOG:       // 목록: 점과 줄 셋
+        for (int k = -1; k <= 1; k++) {
+            dl->AddCircleFilled(P(-6, k * 5.f), 1.3f * u, cc, 10);
+            ln(-3, k * 5.f, 7, k * 5.f);
+        }
+        break;
+    case UI_ALIGN:     // 정렬: 기준선과 막대 둘
+        ln(-6.5f, -7, -6.5f, 7);
+        box(-4, -5, 6, -1);
+        box(-4, 2, 2, 6);
+        break;
+    default: break;
+    }
+}
+
+int sectionIconFor(const char* title) {
+    static const struct { const char* t; int icon; } k[] = {
+        {"위젯", UI_WIDGETS}, {"부품표", UI_TREE}, {"위치·크기", UI_SIZE}, {"설정", UI_SETTINGS}, {"스타일", UI_STYLE}, {"이벤트", UI_EVENT},
+        {"애니메이션", UI_MOTION}, {"고급", UI_ADVANCED}, {"시트", UI_SHEET}, {"도면", UI_DOC}, {"변수", UI_VAR}, {"공유 스타일", UI_STYLE},
+        {"색", UI_COLOR}, {"언어", UI_LANG}, {"컴포넌트", UI_COMP}, {"글꼴", UI_FONT}, {"보기", UI_VIEW}, {"조작", UI_HAND},
+        {"이벤트 로그", UI_LOG}, {"정렬", UI_ALIGN}, {"선택한 위젯", UI_LOG}};
+    for (auto& e : k) if (!strcmp(e.t, title)) return e.icon;
+    return -1;
+}

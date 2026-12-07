@@ -202,7 +202,7 @@ sd/            SD 카드에 복사할 .bin 그림
 <details>
 <summary><b>애니메이션</b> — 부팅 화면 같은 짧은 모션</summary>
 
-- 위젯 속성의 **05 애니메이션**에서 `+ 애니메이션 추가`를 누릅니다. 한 위젯에 여러 개를 추가하면 순서대로 동작합니다(나타났다가 머물고 사라지기 등).
+- 위젯 속성의 **애니메이션**에서 `+ 애니메이션 추가`를 누릅니다. 한 위젯에 여러 개를 추가하면 순서대로 동작합니다(나타났다가 머물고 사라지기 등).
 - 종류: 등장(페이드 인·슬라이드 인·스케일 인·와이프·타이핑), 퇴장(페이드 아웃·슬라이드 아웃·스케일 아웃), 반복(펄스·깜빡임·회전).
 - 지연(ms)은 시트가 표시된 순간부터 계산합니다. 이징은 Linear, Ease out, Ease in-out, Overshoot, Bounce 중에서 고릅니다.
 - **자동 넘김**: 시트 속성에서 다음 시트와 시간을 정하면 해당 시점에 다음 시트로 넘어갑니다.
@@ -301,7 +301,7 @@ sd/            SD 카드에 복사할 .bin 그림
 <summary><b>모든 위젯 공통</b> — % 단위, 플래그, 상태, 상태 조건, 스크롤</summary>
 
 - **% 단위**: `위치·크기`의 X·Y·W·H 옆 `px` 단추를 누르면 `%`가 됩니다. 부모 콘텐츠 영역을 기준으로 하는 `lv_pct()`라서 부모를 키우면 따라 커지고, 내보낸 코드도 `LV_PCT(50)`이 됩니다. % 단위인 위젯을 끌거나 px로 고치면 %를 거기에 맞춥니다.
-- 아래의 설정은 속성 패널 맨 아래 `06 고급`에 있습니다(처음에는 접혀 있습니다). 플래그와 시작 상태는 한글 이름으로 보이고, 마우스를 올리면 LVGL 이름(`CLICKABLE` 등)과 설명이 나옵니다. 기본값을 바꾼 항목은 빨간 글자로 보입니다.
+- 아래의 설정은 속성 패널 맨 아래 `고급`에 있습니다(처음에는 접혀 있습니다). 플래그와 시작 상태는 한글 이름으로 보이고, 마우스를 올리면 LVGL 이름(`CLICKABLE` 등)과 설명이 나옵니다. 기본값을 바꾼 항목은 빨간 글자로 보입니다.
 - **최소·최대 크기**: `min_width`·`max_width`·`min_height`·`max_height`(px, 0이면 제한 없음).
 - **플래그**: `CLICKABLE`, `CHECKABLE`, `SCROLLABLE`, `SCROLL_ELASTIC`, `SCROLL_MOMENTUM`, `SCROLL_ONE`, `SCROLL_CHAIN_HOR/VER`, `SCROLL_ON_FOCUS`, `SNAPPABLE`, `PRESS_LOCK`, `EVENT_BUBBLE`, `GESTURE_BUBBLE`, `ADV_HITTEST`, `IGNORE_LAYOUT`, `FLOATING`, `OVERFLOW_VISIBLE`, `USER_1~4` 등. 체크 상자는 그 위젯의 LVGL 기본값을 보여 주고, 바꾼 것만 `lv_obj_add_flag()`·`lv_obj_remove_flag()`로 내보냅니다.
 - **상태**: `DISABLED`, `FOCUSED`, `PRESSED`, `USER_1~4` 등을 켠 채로 시작합니다. 스위치·체크박스의 `CHECKED`는 설정의 `체크됨`이 정합니다.

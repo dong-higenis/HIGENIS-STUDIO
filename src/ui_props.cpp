@@ -312,52 +312,6 @@ void navMark(int i) {
     if (s_navGo == i) sectionUnfold(kNavNum[i], kNavTitle[i]);   // 접혀 있었으면 편다
 }
 
-// 섹션 아이콘(가는 선, 위젯 목록의 그림과 같은 굵기)
-void navIcon(ImDrawList* dl, int i, ImVec2 c, ImU32 cc) {
-    const float u = g.S, th = ImMax(1.f, px(1.2f));
-    c = ImFloor(c) + ImVec2(0.5f, 0.5f);
-    switch (i) {
-    case 0:   // 치수: 치수선
-        dl->AddLine(c + ImVec2(-7 * u, -5 * u), c + ImVec2(-7 * u, 5 * u), cc, th);
-        dl->AddLine(c + ImVec2(7 * u, -5 * u), c + ImVec2(7 * u, 5 * u), cc, th);
-        dl->AddLine(c + ImVec2(-4 * u, 0), c + ImVec2(4 * u, 0), cc, th);
-        dl->AddTriangleFilled(c + ImVec2(-6.5f * u, 0), c + ImVec2(-3 * u, -2.5f * u), c + ImVec2(-3 * u, 2.5f * u), cc);
-        dl->AddTriangleFilled(c + ImVec2(6.5f * u, 0), c + ImVec2(3 * u, -2.5f * u), c + ImVec2(3 * u, 2.5f * u), cc);
-        break;
-    case 1: {   // 설정: 조절 막대 셋
-        const float ys[3] = {-5, 0, 5}, ks[3] = {3, -3, 1};
-        for (int k = 0; k < 3; k++) {
-            dl->AddLine(c + ImVec2(-7 * u, ys[k] * u), c + ImVec2(7 * u, ys[k] * u), cc, th);
-            dl->AddCircleFilled(c + ImVec2(ks[k] * u, ys[k] * u), 2.2f * u, cc, 12);
-        }
-        break;
-    }
-    case 2:   // 스타일: 반을 칠한 원
-        dl->PathArcTo(c, 6.5f * u, -3.14159f * 0.5f, 3.14159f * 0.5f, 16);
-        dl->PathFillConvex(cc);
-        dl->AddCircle(c, 6.5f * u, cc, 28, th);
-        break;
-    case 3: {   // 이벤트: 번개
-        const ImVec2 pts[6] = {c + ImVec2(1.5f * u, -8 * u), c + ImVec2(-4.5f * u, 1 * u), c + ImVec2(-0.5f * u, 1 * u),
-                               c + ImVec2(-1.5f * u, 8 * u), c + ImVec2(4.5f * u, -1.5f * u), c + ImVec2(0.5f * u, -1.5f * u)};
-        dl->AddPolyline(pts, 6, cc, th, ImDrawFlags_Closed);
-        break;
-    }
-    case 4:   // 움직임: 지나간 자국과 원
-        dl->AddCircle(c + ImVec2(3.5f * u, 0), 4 * u, cc, 20, th);
-        dl->AddLine(c + ImVec2(-8 * u, -4 * u), c + ImVec2(-3 * u, -4 * u), cc, th);
-        dl->AddLine(c + ImVec2(-9 * u, 0), c + ImVec2(-3.5f * u, 0), cc, th);
-        dl->AddLine(c + ImVec2(-8 * u, 4 * u), c + ImVec2(-3 * u, 4 * u), cc, th);
-        break;
-    default: {   // 플래그: 깃발
-        dl->AddLine(c + ImVec2(-5 * u, -8 * u), c + ImVec2(-5 * u, 8 * u), cc, th);
-        const ImVec2 pts[5] = {c + ImVec2(-5 * u, -7 * u), c + ImVec2(6 * u, -7 * u), c + ImVec2(3 * u, -3.5f * u), c + ImVec2(6 * u, 0), c + ImVec2(-5 * u, 0)};
-        dl->AddPolyline(pts, 5, cc, th);
-        break;
-    }
-    }
-}
-
 void drawPropsNav(ImVec2 p, ImVec2 sz) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     int cur = 0;
@@ -377,7 +331,7 @@ void drawPropsNav(ImVec2 p, ImVec2 sz) {
         tooltip(tip);
         const bool on = i == cur;
         if (hv) { dl->AddRectFilled(ImVec2(x, p.y + px(3)), ImVec2(x + bw, p.y + sz.y - px(1)), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
-        navIcon(dl, i, ImVec2(x + bw * 0.5f, p.y + sz.y * 0.5f - px(1)), on || hv ? col::ink : col::ink3);
+        uiIcon(dl, UI_SIZE + i, ImVec2(x + bw * 0.5f, p.y + sz.y * 0.5f - px(1)), on || hv ? col::ink : col::ink3);
         if (on) dl->AddRectFilled(ImVec2(x + px(6), p.y + sz.y - px(3)), ImVec2(x + bw - px(6), p.y + sz.y), col::ink);
         x += bw;
     }

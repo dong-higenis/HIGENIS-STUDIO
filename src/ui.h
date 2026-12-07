@@ -260,6 +260,11 @@ void  dimV(ImDrawList* dl, float y1, float y2, float x, float extFrom, const cha
 void  revisionCloud(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 c, float r, float th);
 void  stamp(ImDrawList* dl, ImVec2 center, float r, const char* top, const char* bottom, float angle, float a);
 
+// 화면의 작은 선 아이콘(16px 안팎). 섹션 머리와 속성 패널의 바로가기 줄이 쓴다. 앞의 여섯은 위젯 속성의 섹션 순서
+enum UiIcon { UI_SIZE, UI_SETTINGS, UI_STYLE, UI_EVENT, UI_MOTION, UI_ADVANCED,
+              UI_WIDGETS, UI_TREE, UI_SHEET, UI_DOC, UI_VAR, UI_COLOR, UI_LANG, UI_COMP, UI_FONT, UI_VIEW, UI_HAND, UI_LOG, UI_ALIGN, UI_ICON_COUNT };
+void  uiIcon(ImDrawList* dl, int kind, ImVec2 c, ImU32 col);
+int   sectionIconFor(const char* title);   // 섹션 제목에 맞는 아이콘(없으면 -1)
 bool  sectionHeader(const char* num, const char* title, const char* aside = nullptr, bool fold = true, const char* tip = nullptr, bool startFolded = false);   // 펼쳐져 있으면 true. tip: 머리에 올리면 보이는 한 줄
 void  sectionUnfold(const char* num, const char* title);   // 접힌 섹션을 편다(같은 창 안에서 부른다)
 bool  headerPlus(const char* id, ImVec2 hp, float W, const char* count, const char* tip);   // 섹션 머리 오른쪽의 개수와 + 단추. hp: sectionHeader를 부르기 전의 자리

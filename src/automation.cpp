@@ -519,6 +519,7 @@ bool runCommand(const std::string& c, const std::string& a) {
         {"openstd", [](Arg c, Arg a) { g.openStd = true; }},
         {"openabout", [](Arg c, Arg a) { g.openAbout = true; }},
         {"openkeys", [](Arg c, Arg a) { g.openKeys = true; }},
+        {"panelw", [](Arg c, Arg a) { float l = 0, r = 0; if (sscanf(a.c_str(), "%f %f", &l, &r) >= 1) { if (l > 0) g.leftW = l; if (r > 0) g.rightW = r; } }},   // panelw 왼쪽폭 [오른쪽폭]
         {"openstock", [](Arg c, Arg a) { int gr = 0, th = 0; sscanf(a.c_str(), "%d %d", &gr, &th); g.stockGroup = gr; g.stockTheme = th; g.openStock = true; }},   // openstock 묶음 테마
         {"stock", [](Arg c, Arg a) { int k = 0, th = 0; sscanf(a.c_str(), "%d %d", &k, &th); insertStockByKey(k, th); }},   // stock 종류 테마: 지금 시트에 넣는다
         {"stockdump", [](Arg c, Arg a) {   // stockdump 종류 테마 W H 파일: 스톡 그림의 픽셀(BGRA)을 그대로 저장

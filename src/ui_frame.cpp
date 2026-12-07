@@ -87,7 +87,7 @@ static bool panelSplitter(const char* id, float x, float y0, float y1, float* w,
     if (act) *w = std::clamp(w0 + sign * (mx - mx0) / g.S, wmin, std::max(wmin, wmax));
     if (hv && ImGui::IsMouseDoubleClicked(0)) *w = std::clamp(wdef, wmin, std::max(wmin, wmax));
     if (hv || act) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-    if (hv && !act) tooltip("끌어서 폭 바꾸기 · 두 번 누르면 처음 폭");
+    if (hv && !act) tooltip("드래그해서 너비 조절 · 더블클릭하면 기본 너비");
     ImGui::EndChild();
     ImGui::PopStyleVar();
     return hv || act;

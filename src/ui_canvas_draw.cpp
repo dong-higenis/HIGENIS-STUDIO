@@ -132,7 +132,7 @@ void Frame::drawEmptyHint() {
         const bool darkBg = ((bg >> 16 & 255) * 3 + (bg >> 8 & 255) * 6 + (bg & 255)) < 1280;
         const ImU32 tc = darkBg ? IM_COL32(236, 230, 218, 255) : col::ink2, rc = darkBg ? IM_COL32(255, 138, 122, 255) : col::red;
         const char* t1 = "빈 시트";
-        const char* t2 = "왼쪽 위젯 목록에서 위젯을 끌어 놓으세요";
+        const char* t2 = "왼쪽 위젯 목록에서 위젯을 드래그하세요";
         textAt(dl, F.head, 24, ImVec2(c.x - textW(F.head, 24, t1, 6.f) * 0.5f, c.y - px(34)), tc, t1, 6.f);
         textAt(dl, F.ui, 15, ImVec2(c.x - textW(F.ui, 15, t2) * 0.5f, c.y + px(10)), tc, t2);
         if (standardCount() > 0) {
@@ -198,7 +198,7 @@ void Frame::drawMarks() {
         if (hiddenChain(s, w.id)) dashRect(dl, a, b, col::ink3, px(3), px(3));
         else if (w.type == WType::Image && !image::find(g.doc, w.text)) {
             hatch(dl, a, b, alpha(col::ink2, 0.35f));
-            const char* t = w.text.empty() && w.text2.empty() ? "그림 없음 · 두 번 눌러 불러오기" : w.text2.empty() ? w.text.c_str() : w.text2.c_str();
+            const char* t = w.text.empty() && w.text2.empty() ? "이미지 없음 · 더블클릭해서 불러오기" : w.text2.empty() ? w.text.c_str() : w.text2.c_str();
             const float tw = textW(F.ui, 14, t), th = textH(F.ui, 14);
             if (tw + px(12) < b.x - a.x && th + px(2) < b.y - a.y) {
                 const ImVec2 tp = ImFloor((a + b) * 0.5f - ImVec2(tw, th) * 0.5f);

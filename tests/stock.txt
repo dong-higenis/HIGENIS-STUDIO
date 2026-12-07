@@ -1,0 +1,112 @@
+# 스톡 에셋: 배경과 판은 그려 낸 이미지로, 게이지·시계·컨트롤은 테마 스타일을 입힌 실제 위젯으로 들어간다
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 8
+expect widgets 0
+expect images 0
+
+# 배경: 시트 크기로 그려 맨 뒤에 잠긴 이미지 위젯으로
+stock 2 0
+wait 8
+expect widgets 1
+expect exists:img_bg 1
+expect locked:img_bg 1
+expect abs:img_bg 0,0,480,272
+expect note 배경 이미지 블루프린트 빗금
+expect images 1
+
+# 다른 배경을 고르면 같은 위젯의 이미지만 바뀐다
+stock 4 3
+wait 8
+expect widgets 1
+expect note 배경 이미지 미스트 방사 눈금
+
+# 호 게이지: 판 이미지 위에 실제 아크와 숫자. 둘 다 같은 변수에 바인딩된다
+stock 6 0
+wait 10
+expect note 블루프린트 호 게이지 추가
+expect sel gauge
+expect wh:gauge 216,216
+expect parent:arc_gauge gauge
+expect parent:img_dial gauge
+expect vars gauge
+expect bind:arc_gauge gauge
+expect bind:lbl_value gauge
+expect checked:arc_gauge 1
+expect objvalue:arc_gauge 68
+expect objtext:lbl_value 68
+expect gencode:lv_arc_create 1
+expect gencode:subj_gauge 1
+expect errors 0
+
+# 시뮬레이터: 변수 값이 호와 숫자에 함께 나온다
+keydown f5
+keyup f5
+wait 20
+expect sim 1
+expect var:gauge 68
+expect objtext:lbl_value 68
+keydown esc
+keyup esc
+wait 8
+
+# 바늘 게이지: 스케일의 이미지 바늘이 변수에 바인딩된다
+undo
+wait 6
+expect vars -
+stock 8 2
+wait 10
+expect exists:scale_gauge 1
+expect vars gauge
+expect bind:scale_gauge gauge
+expect text:scale_gauge stock_graphite_needle
+expect gencode:lv_scale_set_image_needle_value 1
+expect gencode:higenis_scale_bind_needle 1
+expect errors 0
+
+# 시계: 판 이미지 위에 시침·분침·초침, 저마다 변수에
+stock 17 1
+wait 10
+expect exists:clock 1
+expect parent:hand_min clock
+expect bind:hand_hour clock_hour
+expect bind:hand_min clock_min
+expect bind:hand_sec clock_sec
+expect vars gauge,clock_hour,clock_min,clock_sec
+expect errors 0
+
+# 컨트롤: 테마 스타일을 입힌 실제 위젯. 바는 변수에 바인딩된다
+stock 15 1
+wait 8
+expect exists:bar_stock 1
+expect bind:bar_stock progress
+stock 11 1
+wait 8
+expect exists:btn_stock 1
+expect text:btn_stock START
+expect st.radius:btn_stock 8
+
+# 아이콘: 이미지로
+stock 103 0
+wait 8
+expect exists:ic_wifi 1
+expect wh:ic_wifi 32,32
+expect note 아이콘 와이파이 추가
+expect errors 0
+
+# 스톡 창: 배경 묶음에서 '배경으로 적용'
+openstock 0 1
+wait 12
+expect popup 1
+move 1152 763
+wait 2
+down 0
+wait 1
+up 0
+wait 8
+expect popup 0
+expect note 배경 이미지 페이퍼 모눈
+expect gencode:stock_paper_grid 1

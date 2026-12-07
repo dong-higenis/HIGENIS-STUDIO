@@ -35,7 +35,7 @@ ID3D11Device* g_dev = nullptr;
 ID3D11DeviceContext* g_ctx = nullptr;
 IDXGISwapChain* g_swap = nullptr;
 ID3D11RenderTargetView* g_rtv = nullptr;
-struct Tex { ID3D11Texture2D* tex = nullptr; ID3D11ShaderResourceView* srv = nullptr; int w = 0, h = 0; } g_texs[5];
+struct Tex { ID3D11Texture2D* tex = nullptr; ID3D11ShaderResourceView* srv = nullptr; int w = 0, h = 0; } g_texs[6];
 UINT g_resizeW = 0, g_resizeH = 0;
 bool g_ready = false, g_quit = false, g_occluded = false;
 

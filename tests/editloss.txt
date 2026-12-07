@@ -1,7 +1,7 @@
 wait 5
 select btn_start
 wait 3
-move 1400 385
+move 1400 417
 wait 2
 down 0
 wait 1
@@ -20,7 +20,7 @@ click 720 730
 wait 5
 expect sel -
 expect text:btn_start 정지
-expect note btn_start 글자
+expect note btn_start 텍스트
 expect revs 2
 expect dirty 1
 keydown ctrl
@@ -40,7 +40,7 @@ wait 3
 expect text:btn_start 정지
 select lbl_mode
 wait 4
-move 1350 415
+move 1350 447
 wait 2
 down 0
 wait 1
@@ -71,10 +71,10 @@ up 0
 wait 3
 
 expect text:lbl_mode 모드
-expect note lbl_mode 글자
+expect note lbl_mode 텍스트
 select btn_schedule
 wait 3
-move 1350 115
+move 1350 147
 wait 2
 down 0
 wait 1
@@ -116,7 +116,7 @@ expect exists:s_9_bad_name 1
 expect note btn_schedule → s_9_bad_name
 select btn_start
 wait 3
-move 1400 385
+move 1400 417
 wait 2
 down 0
 wait 1
@@ -141,7 +141,7 @@ wait 3
 expect text:btn_start 정지
 select btn_start
 wait 3
-move 1400 385
+move 1400 417
 wait 2
 down 0
 wait 1

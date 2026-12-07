@@ -26,6 +26,7 @@ bool folded(const Screen& s, int id);
 int holderFor(const Screen& s, int hit, WType t);
 Rect visibleRect(const Screen& s, int id);
 int hitTest(ImVec2 d, bool containersOnly);
+int groupHit(int hit, bool enter);   // 묶음 안의 위젯을 클릭했을 때 고를 것(enter: 더블클릭)
 
 // 스냅
 struct EdgeCand { float v, a, b; };

@@ -3,23 +3,23 @@ select lbl_title
 wait 5
 expect font:lbl_title 기본 20
 expect x.fx:lbl_title 0
-move 1424 468
+move 1424 500
 wait 2
 down 0
 wait 1
 up 0
 wait 5
 expect x.fx:lbl_title 2
-expect note lbl_title 글자 꾸밈 외곽선
+expect note lbl_title 텍스트 효과 외곽선
 expect x.fx_color:lbl_title 16777215
-move 1365 558
+move 1365 590
 wait 2
 down 0
 wait 1
 up 0
 wait 5
 expect st.bg_opa:lbl_title 150
-expect note lbl_title 밑판 어둡게
+expect note lbl_title 텍스트 배경 어둡게
 expect st.text_color:lbl_title 16777215
 keydown ctrl
 keydown z
@@ -110,14 +110,14 @@ wait 3
 expect x.blur:img_1 6
 select img_1
 wait 4
-move 1323 698
+move 1323 730
 wait 2
 down 0
 wait 1
 up 0
 wait 5
 expect x.cut:img_1 25
-move 1323 670
+move 1323 702
 wait 2
 down 0
 wait 1

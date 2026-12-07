@@ -1,0 +1,82 @@
+# 묶음: 스톡 게이지처럼 여러 위젯으로 된 것은 도면에서 통째로 선택되고 움직인다
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 8
+stock 6 0
+wait 10
+expect x.group:gauge 1
+expect xy:gauge 132,28
+
+# 빈 곳을 클릭해 선택을 풀고, 게이지 한가운데(숫자 라벨 위)를 클릭하면 묶음이 선택된다
+dev 20 20
+wait 2
+down 0
+wait 1
+up 0
+wait 30
+expect sel -
+dev 240 136
+wait 2
+down 0
+wait 1
+up 0
+wait 30
+expect sel gauge
+
+# 끌면 묶음이 움직이고 안의 위젯은 제자리(묶음 기준)에 있다
+dev 240 136
+wait 2
+down 0
+wait 2
+dev 250 140
+wait 2
+dev 264 152
+wait 2
+up 0
+wait 30
+expect sel gauge
+expect xy:gauge 160,48
+expect xy:img_dial 0,0
+expect xy:lbl_value 0,-6
+expect note gauge 이동 (+28, +20)
+
+# 더블클릭하면 안의 위젯이 선택된다
+dev 264 152
+wait 2
+down 0
+up 0
+wait 1
+down 0
+up 0
+wait 6
+expect sel lbl_value
+wait 30
+
+# 이미 안에 들어와 있으면 다른 안쪽 위젯은 한 번 클릭으로 선택된다
+dev 200 70
+wait 2
+down 0
+wait 1
+up 0
+wait 30
+expect sel img_dial
+
+# 묶음을 끄면 예전처럼 안의 위젯이 바로 선택된다
+setx gauge group 0
+wait 4
+dev 20 20
+wait 2
+down 0
+wait 1
+up 0
+wait 30
+dev 264 152
+wait 2
+down 0
+wait 1
+up 0
+wait 30
+expect sel lbl_value

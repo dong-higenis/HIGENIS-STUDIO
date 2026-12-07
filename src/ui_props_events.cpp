@@ -31,12 +31,12 @@ static void drawMotions(Widget& w, float W) {
             for (int c = 0; c < MO_COUNT; c++) {
                 if (!motionApplies(c, w.type)) continue;
                 const MotionInfo& ci = motionInfo(c);
-                snprintf(b, sizeof b, "%s  · %s", ci.ko, ci.enter ? "들어오기" : ci.exit ? "나가기" : "되풀이");
+                snprintf(b, sizeof b, "%s  · %s", ci.ko, ci.enter ? "등장" : ci.exit ? "퇴장" : "반복");
                 if (ImGui::Selectable(b, c == m.kind) && c != m.kind) {
                     Motion nm = defaultMotion(c);
                     nm.delay = m.delay;
                     m = nm;
-                    commit(w.name + " 움직임 " + ci.ko);
+                    commit(w.name + " 애니메이션 " + ci.ko);
                 }
             }
             endComboField();
@@ -50,24 +50,24 @@ static void drawMotions(Widget& w, float W) {
         const float kk = px(3.5f);
         dl->AddLine(c - ImVec2(kk, kk), c + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
         dl->AddLine(c + ImVec2(-kk, kk), c + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
-        if (dh) tooltip("움직임 삭제");
+        if (dh) tooltip("애니메이션 삭제");
 
         const float hw = (iw - px(12)) * 0.5f;
         indent();
-        int r1 = scrubInt("##delay", "시작 ms", &m.delay, 0, 600000, hw);
+        int r1 = scrubInt("##delay", "지연 ms", &m.delay, 0, 600000, hw);
         ImGui::SameLine(0, px(12));
-        int r2 = scrubInt("##dur", "길이 ms", &m.dur, 1, 60000, hw);
-        handleField(std::max(r1, r2), w.name + " 움직임 시간");
+        int r2 = scrubInt("##dur", "재생 시간 ms", &m.dur, 1, 60000, hw);
+        handleField(std::max(r1, r2), w.name + " 애니메이션 시간");
 
         indent();
         {
             ImVec2 gp = ImGui::GetCursorScreenPos();
-            textAt(dl, F.ui, 14, gp + ImVec2(0, px(4)), col::ink3, "느낌");
+            textAt(dl, F.ui, 14, gp + ImVec2(0, px(4)), col::ink3, "이징");
             ImGui::SetCursorScreenPos(gp + ImVec2(px(38), 0));
             pushFont(F.ui, 15);
             if (comboField("##ease", motionEaseKo(m.ease), iw - px(38))) {
                 for (int e = 0; e < ME_COUNT; e++)
-                    if (ImGui::Selectable(motionEaseKo(e), e == m.ease) && e != m.ease) { m.ease = e; commit(w.name + " 움직임 " + motionEaseKo(e)); }
+                    if (ImGui::Selectable(motionEaseKo(e), e == m.ease) && e != m.ease) { m.ease = e; commit(w.name + " 애니메이션 " + motionEaseKo(e)); }
                 endComboField();
             }
             ImGui::PopFont();
@@ -75,33 +75,33 @@ static void drawMotions(Widget& w, float W) {
         if (mi.usesDir) {
             indent();
             ImVec2 gp = ImGui::GetCursorScreenPos();
-            textAt(dl, F.ui, 14, gp + ImVec2(0, px(4)), col::ink3, m.kind == MO_SLIDE_OUT ? "어디로" : m.kind == MO_WIPE ? "어디부터" : "어디서");
+            textAt(dl, F.ui, 14, gp + ImVec2(0, px(4)), col::ink3, m.kind == MO_SLIDE_OUT ? "방향" : m.kind == MO_WIPE ? "방향" : "방향");
             ImGui::SetCursorScreenPos(gp + ImVec2(px(58), 0));
             const char* dirs[4] = {"왼쪽", "오른쪽", "위", "아래"};
             int dsel = m.dir;
-            if (segTabs("##dir", dirs, 4, &dsel) && dsel != m.dir) { m.dir = dsel; commit(w.name + " 움직임 " + motionDirKo(m.kind, dsel)); }
+            if (segTabs("##dir", dirs, 4, &dsel) && dsel != m.dir) { m.dir = dsel; commit(w.name + " 애니메이션 " + motionDirKo(m.kind, dsel)); }
         }
         if (mi.amountKo) {
             indent();
-            handleField(scrubInt("##amt", mi.amountKo, &m.amount, mi.amountMin, mi.amountMax, hw), w.name + " 움직임 " + mi.amountKo);
+            handleField(scrubInt("##amt", mi.amountKo, &m.amount, mi.amountMin, mi.amountMax, hw), w.name + " 애니메이션 " + mi.amountKo);
             ImGui::SameLine(0, px(12));
         } else indent();
         {
             ImVec2 gp = ImGui::GetCursorScreenPos();
-            if (toggleField("##rep", &m.repeat)) commit(w.name + (m.repeat ? " 움직임 되풀이" : " 움직임 한 번"));
-            textAt(dl, F.ui, 14, gp + ImVec2(px(40), px(4)), m.repeat ? col::ink : col::ink3, "되풀이");
+            if (toggleField("##rep", &m.repeat)) commit(w.name + (m.repeat ? " 애니메이션 반복" : " 애니메이션 1회"));
+            textAt(dl, F.ui, 14, gp + ImVec2(px(40), px(4)), m.repeat ? col::ink : col::ink3, "반복");
         }
         gap(8);
         ImGui::PopID();
     }
-    if (remove >= 0) { w.motions.erase(w.motions.begin() + remove); commit(w.name + " 움직임 삭제"); }
-    if (textLink("+ 움직임 추가")) {
+    if (remove >= 0) { w.motions.erase(w.motions.begin() + remove); commit(w.name + " 애니메이션 삭제"); }
+    if (textLink("+ 애니메이션 추가")) {
         int end = 0;
         for (auto& m : w.motions) end = std::max(end, motionEnd(m));
         Motion nm = defaultMotion(w.motions.empty() ? MO_FADE_IN : MO_FADE_OUT);
         nm.delay = w.motions.empty() ? 0 : end + 1500;   // 두 번째부터는 잠시 머물렀다가 나간다
         w.motions.push_back(nm);
-        commit(w.name + " 움직임 추가");
+        commit(w.name + " 애니메이션 추가");
     }
 }
 
@@ -221,7 +221,7 @@ static bool eventRow(Widget& w, int k, float W) {
         if (e.act == ACT_THEME) {   // 대상 위젯 없이 테마만 고른다
             ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(62), 0));
             pushFont(F.ui, 15);
-            const std::string pv = e.val >= 0 && e.val < (int)g.doc.themes.size() ? g.doc.themes[e.val] : std::string("테마 고르기");
+            const std::string pv = e.val >= 0 && e.val < (int)g.doc.themes.size() ? g.doc.themes[e.val] : std::string("테마 선택");
             if (comboField("##theme", pv.c_str(), lw)) {
                 for (int t = 0; t < (int)g.doc.themes.size(); t++)
                     if (ImGui::Selectable(g.doc.themes[t].c_str(), t == e.val)) { e.val = t; commit(w.name + " 동작 테마 " + g.doc.themes[t]); }
@@ -234,7 +234,7 @@ static bool eventRow(Widget& w, int k, float W) {
             const bool uv = actUsesVal(e.act) || actUsesStyle(e.act);
             const float tw = uv ? floorf(lw * 0.58f) : lw;
             const Widget* tg = actOnVar(e.act) ? nullptr : findWidget(s, e.target);
-            const std::string pv = actOnVar(e.act) ? (findVar(g.doc, e.var) ? e.var : std::string("변수 고르기")) : (tg ? tg->name : std::string("위젯 고르기"));
+            const std::string pv = actOnVar(e.act) ? (findVar(g.doc, e.var) ? e.var : std::string("변수 선택")) : (tg ? tg->name : std::string("위젯 선택"));
             pushFont(F.ui, 15);
             if (comboField("##tgt", pv.c_str(), tw)) {
                 if (actOnVar(e.act)) {
@@ -297,5 +297,5 @@ void propsMotion(Widget& w, float W) {
     char b[160];
     if (w.motions.empty()) snprintf(b, sizeof b, "없음");
     else snprintf(b, sizeof b, "%d개 · %.1f초", (int)w.motions.size(), [&] { int e = 0; for (auto& m : w.motions) e = std::max(e, motionEnd(m)); return e / 1000.0; }());
-    if (sectionHeader("05", "움직임", b, true, "도면에는 멈춘 모습이 그려집니다. 움직임은 시뮬레이터(F5)에서 봅니다.")) drawMotions(w, W);
+    if (sectionHeader("05", "애니메이션", b, true, "도면에는 정지 상태로 표시됩니다. 애니메이션은 시뮬레이터(F5)에서 재생됩니다.")) drawMotions(w, W);
 }

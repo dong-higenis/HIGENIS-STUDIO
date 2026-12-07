@@ -297,6 +297,23 @@ static void section_free_cb(lv_event_t * e)
     lv_free(st);
 }
 
+#if LV_USE_OBSERVER
+static void hg_needle_cb(lv_observer_t * observer, lv_subject_t * subject)
+{
+    lv_obj_t * needle = lv_observer_get_target_obj(observer);
+    lv_obj_t * scale = lv_obj_get_parent(needle);
+    int32_t len = (int32_t)(intptr_t)lv_observer_get_user_data(observer);
+    if (len > 0) lv_scale_set_line_needle_value(scale, needle, len, lv_subject_get_int(subject));
+    else lv_scale_set_image_needle_value(scale, needle, lv_subject_get_int(subject));
+}
+
+void higenis_scale_bind_needle(lv_obj_t * scale, lv_obj_t * needle, int32_t len, lv_subject_t * subject)
+{
+    LV_UNUSED(scale);
+    lv_subject_add_observer_obj(subject, hg_needle_cb, needle, (void *)(intptr_t)len);
+}
+#endif
+
 void higenis_scale_section(lv_obj_t * scale, int32_t min, int32_t max, uint32_t rgb)
 {
     lv_style_t * st = (lv_style_t *)lv_malloc(sizeof(lv_style_t) * 3);   /* 바탕선, 굵은 눈금·숫자, 가는 눈금 */

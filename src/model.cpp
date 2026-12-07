@@ -2,6 +2,7 @@
 #include "model.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -249,7 +250,7 @@ std::string editorViewKey(const Screen& s, int sel) {
 
 bool bindable(WType t) {
     return t == WType::Label || t == WType::Slider || t == WType::Bar || t == WType::Arc || t == WType::Roller || t == WType::Dropdown ||
-           t == WType::Switch || t == WType::Checkbox;
+           t == WType::Switch || t == WType::Checkbox || t == WType::Scale;   // 스케일: 바늘 값
 }
 
 // 라벨 글자에 %d가 하나 있으면 그 자리에 값을, 없으면 값만. %는 %%로 지킨다
@@ -802,8 +803,16 @@ std::vector<std::string> imageNames(const Widget& w) {
         }
         return o;
     }
+    case WType::Scale: return w.text.empty() ? std::vector<std::string>{} : std::vector<std::string>{w.text};   // 이미지 바늘
     default: return {};
     }
+}
+
+void needleSize(const Widget& w, int& L, int& T, int& p0) {
+    const double pv = std::clamp(w.x2.pivotX, 0, 90) / 100.0;
+    L = std::max(8, (int)std::lround(std::min(w.w, w.h) * 0.5 * 0.9 / (1.0 - pv)));
+    T = std::clamp(w.x2.tabSize, 2, 200);
+    p0 = (int)std::lround(L * pv);
 }
 
 Widget imageProxy(const Widget& w, const std::string& name) {
@@ -815,6 +824,11 @@ Widget imageProxy(const Widget& w, const std::string& name) {
         p.value = 0;
         p.autoSize = false;
         p.x2.img = ImageFx();
+    }
+    if (w.type == WType::Scale) {   // 바늘: 길이 × 두께로 늘려서
+        int p0;
+        needleSize(w, p.w, p.h, p0);
+        p.minv = 2;   // image::FIT_STRETCH
     }
     return p;
 }

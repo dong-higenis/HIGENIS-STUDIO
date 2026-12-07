@@ -203,7 +203,7 @@ std::string addVarFor(Document& d, const Widget& w) {
     Var v;
     v.name = uniqueVarName(d, base);
     switch (w.type) {
-    case WType::Slider: case WType::Bar: case WType::Arc: v.init = w.value; v.minv = w.minv; v.maxv = w.maxv; break;
+    case WType::Slider: case WType::Bar: case WType::Arc: case WType::Scale: v.init = w.value; v.minv = w.minv; v.maxv = w.maxv; break;
     case WType::Roller: case WType::Dropdown: {
         int n = 1;
         for (char ch : w.text2) n += ch == '\n';

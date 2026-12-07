@@ -1,19 +1,19 @@
 wait 5
-move 100 613
+move 100 449
 wait 2
 down 0
 wait 1
-move 100 624
+move 100 460
 wait 1
-move 100 670
+move 100 506
 wait 1
-move 100 675
+move 100 511
 wait 3
 up 0
 wait 3
 expect index:lbl_title 2
 expect note lbl_title 순서 변경
-move 80 639
+move 80 475
 wait 2
 down 0
 up 0

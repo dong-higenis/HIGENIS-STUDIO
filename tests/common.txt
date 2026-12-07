@@ -130,7 +130,7 @@ expect errors 0
 # 속성 패널: X 옆 단위 단추를 누르면 %(300 / 480 = 63%), 다시 누르면 px
 select c2
 wait 6
-move 1332 198
+move 1332 230
 wait 2
 down 0
 wait 1
@@ -139,7 +139,7 @@ wait 6
 expect x.ux:c2 1
 expect x.pcx:c2 63
 expect xy:c2 302,150
-move 1332 198
+move 1332 230
 wait 2
 down 0
 wait 1
@@ -151,14 +151,14 @@ expect xy:c2 302,150
 # 플래그 칸: btn_1의 PRESS_LOCK(기본 켬)을 누르면 끔, 다시 누르면 기본으로 돌아가 덧씌우기가 없다
 select btn_1
 wait 6
-move 1350 600
-wheel -10
+# 고급 섹션은 접힌 채로 시작한다: 위쪽 바로가기의 깃발을 누르면 펴지고 패널 맨 위로 온다
+move 1391 64
 wait 2
-wheel -10
-wait 2
-wheel -10
-wait 4
-move 1260 139
+down 0
+wait 1
+up 0
+wait 6
+move 1260 322
 wait 2
 down 0
 wait 1

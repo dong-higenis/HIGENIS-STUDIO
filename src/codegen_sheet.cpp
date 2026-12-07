@@ -149,7 +149,7 @@ void SheetWriter::prologue() {
     bool sheetWg = false;   // 목록·창·메뉴·메시지 상자·스팬·달력은 higenis_widgets를 쓴다
     for (auto& w : s.widgets)
         if (w.type == WType::List || w.type == WType::Menu || w.type == WType::Win || w.type == WType::Msgbox || w.type == WType::Span || w.type == WType::Calendar ||
-            (w.type == WType::Scale && !scaleSections(w.text3).empty()) || styleNeedsWg(w.style))
+            (w.type == WType::Scale && (!scaleSections(w.text3).empty() || (!w.bind.empty() && findVar(d, w.bind)))) || styleNeedsWg(w.style))
             sheetWg = usesWg = true;
     c += "#include \"" + sn + ".h\"\n";
     if (!d.colors.empty()) c += "#include \"ui_colors.h\"\n";
@@ -476,7 +476,17 @@ void SheetWriter::settings(const Widget& w, const std::string& v) {
         }
         for (const ScaleSection& sec : scaleSections(w.text3))
             c += "    higenis_scale_section(" + v + ", " + std::to_string(sec.minv) + ", " + std::to_string(sec.maxv) + ", " + col(sec.color) + "); /* 섹션 */\n";
-        if (w.checked && round) {
+        if (w.checked && round && !w.text.empty() && image::find(d, w.text)) {   // 이미지 바늘
+            const std::string n = v + "_needle", id = image::ident(d, imageProxy(w, w.text));
+            int L, T, p0;
+            needleSize(w, L, T, p0);
+            c += "    LV_IMAGE_DECLARE(" + id + ");\n";
+            c += "    " + n + " = lv_image_create(" + v + "); /* 이미지 바늘: 오른쪽을 향한 그림, 회전축을 스케일 가운데에 */\n";
+            c += "    lv_image_set_src(" + n + ", &" + id + ");\n";
+            c += "    lv_obj_align(" + n + ", LV_ALIGN_CENTER, " + std::to_string(L / 2 - p0) + ", 0);\n";
+            c += "    lv_image_set_pivot(" + n + ", " + std::to_string(p0) + ", " + std::to_string(T / 2) + ");\n";
+            c += "    lv_scale_set_image_needle_value(" + v + ", " + n + ", " + std::to_string(std::clamp(w.value, std::min(w.minv, w.maxv), std::max(w.minv, w.maxv))) + ");\n";
+        } else if (w.checked && round) {
             const std::string n = v + "_needle";
             c += "    " + n + " = lv_line_create(" + v + ");\n";
             c += "    lv_obj_set_style_line_width(" + n + ", 4, 0);\n";
@@ -864,6 +874,10 @@ void SheetWriter::bindings() {
         case WType::Roller: bc += "    lv_roller_bind_value(" + v + ", " + sv + ");\n"; break;
         case WType::Dropdown: bc += "    lv_dropdown_bind_value(" + v + ", " + sv + ");\n"; break;
         case WType::Switch: case WType::Checkbox: bc += "    lv_obj_bind_checked(" + v + ", " + sv + ");\n"; break;
+        case WType::Scale:   // 바늘이 변수 값을 따라간다
+            if (w.checked && w.x2.sclMode < 2)
+                bc += "    higenis_scale_bind_needle(" + v + ", " + v + "_needle, " + (!w.text.empty() && image::find(d, w.text) ? std::string("0") : std::to_string(std::max(8, std::min(w.w, w.h) / 2 - 18))) + ", " + sv + ");\n";
+            break;
         default: break;
         }
     }

@@ -420,11 +420,23 @@ static void buildScale(lv_obj_t* o, const Widget& w) {
     }
     for (const ScaleSection& sec : scaleSections(w.text3)) higenis_scale_section(o, sec.minv, sec.maxv, (uint32_t)sec.color);
     if (w.checked && round) {
-        lv_obj_t* needle = lv_line_create(o);
-        lv_obj_set_style_line_width(needle, 4, 0);
-        lv_obj_set_style_line_color(needle, lv_color_hex((uint32_t)w.color), 0);
-        lv_obj_set_style_line_rounded(needle, true, 0);
-        lv_scale_set_line_needle_value(o, needle, std::max(8, std::min(w.w, w.h) / 2 - 18), std::clamp(w.value, std::min(w.minv, w.maxv), std::max(w.minv, w.maxv)));
+        const int val = std::clamp(w.value, std::min(w.minv, w.maxv), std::max(w.minv, w.maxv));
+        const lv_image_dsc_t* nd = g_doc && !w.text.empty() ? hostImage(*g_doc, imageProxy(w, w.text)) : nullptr;
+        if (nd) {   // 이미지 바늘: 오른쪽을 향한 그림. 회전축이 스케일 가운데에 오게 놓는다
+            int L, T, p0;
+            needleSize(w, L, T, p0);
+            lv_obj_t* needle = lv_image_create(o);
+            lv_image_set_src(needle, nd);
+            lv_obj_align(needle, LV_ALIGN_CENTER, L / 2 - p0, 0);
+            lv_image_set_pivot(needle, p0, T / 2);
+            lv_scale_set_image_needle_value(o, needle, val);
+        } else {
+            lv_obj_t* needle = lv_line_create(o);
+            lv_obj_set_style_line_width(needle, 4, 0);
+            lv_obj_set_style_line_color(needle, lv_color_hex((uint32_t)w.color), 0);
+            lv_obj_set_style_line_rounded(needle, true, 0);
+            lv_scale_set_line_needle_value(o, needle, std::max(8, std::min(w.w, w.h) / 2 - 18), val);
+        }
     }
 }
 
@@ -723,6 +735,12 @@ void bindWidget(const Widget& w, lv_obj_t* o) {
     case WType::Roller: lv_roller_bind_value(o, s); break;
     case WType::Dropdown: lv_dropdown_bind_value(o, s); break;
     case WType::Switch: case WType::Checkbox: lv_obj_bind_checked(o, s); break;
+    case WType::Scale:   // 바늘(스케일의 마지막 자식)이 변수 값을 따라간다
+        if (w.checked && w.x2.sclMode < 2 && lv_obj_get_child_count(o) > 0) {
+            lv_obj_t* needle = lv_obj_get_child(o, -1);
+            higenis_scale_bind_needle(o, needle, lv_obj_check_type(needle, &lv_image_class) ? 0 : std::max(8, std::min(w.w, w.h) / 2 - 18), s);
+        }
+        break;
     default: break;
     }
 }

@@ -21,7 +21,7 @@ static void drawTranslations(ImGuiViewport* vp) {
         Document& d = g.doc;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         pushFont(F.ui, 15);
-        sectionHeader("", "번역 표", "비운 칸은 첫 언어 글자를 씁니다", false);
+        sectionHeader("", "번역 표", "빈 칸은 첫 번째 언어의 텍스트를 사용합니다", false);
         const float W = ImGui::GetContentRegionAvail().x;
         const float nameW = px(190);
         const int L = (int)d.langs.size();
@@ -51,7 +51,7 @@ static void drawTranslations(ImGuiViewport* vp) {
                     ImGui::SetCursorScreenPos(rp + ImVec2(nameW + (colW + px(8)) * i, 0));
                     ImGui::PushID(i);
                     std::string* t = i == 0 ? src : &w.tr[i - 1];
-                    const std::string note = w.name + " " + d.langs[i] + " 글자";
+                    const std::string note = w.name + " " + d.langs[i] + " 텍스트";
                     if (multi) handleField(fieldMultiline("##t", t, colW, h - px(4)), note);
                     else handleField(fieldText("##t", t, colW, i == 0 ? nullptr : src->c_str()), note);
                     ImGui::PopID();
@@ -99,7 +99,7 @@ static void drawAbout(ImGuiViewport* vp) {
         y += px(30);
         hline(dl, L, R, y, col::ink);
         y += px(14);
-        textAt(dl, F.med, 15, ImVec2(L, y), col::ink, "함께 쓴 것");
+        textAt(dl, F.med, 15, ImVec2(L, y), col::ink, "오픈소스 구성 요소");
         y += px(28);
         static const char* rows[][2] = {
             {"LVGL 9.6", "MIT · 미리보기와 시뮬레이터의 화면"},
@@ -133,6 +133,45 @@ static void drawAbout(ImGuiViewport* vp) {
         if (lineButton("닫기", ImVec2(px(120), px(34)), 1) || ImGui::IsKeyPressed(ImGuiKey_Escape) || ImGui::IsKeyPressed(ImGuiKey_Enter)) ImGui::CloseCurrentPopup();
         ImGui::SetCursorScreenPos(ImVec2(R - px(120) - px(10) - px(170), by));
         if (lineButton("라이선스 전문 보기", ImVec2(px(170), px(34)))) platformOpenNotices();
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar(2);
+}
+
+// 단축키: 도움말 메뉴에서 연다
+static void drawKeys(ImGuiViewport* vp) {
+    if (g.openKeys) { g.openKeys = false; ImGui::OpenPopup("##keys"); }
+    static const char* keys[][2] = {
+        {"Space + 드래그", "화면 이동"}, {"휠", "확대/축소"}, {"0", "화면에 맞추기"}, {"G", "격자 스냅"}, {"P", "픽셀 미리보기"},
+        {"T", "어니언 스킨"}, {"N", "위젯 번호 표시"}, {"눈금자 드래그", "안내선"}, {"F5", "시뮬레이터"}, {"Ctrl + E", "내보내기"},
+        {"Shift + 클릭", "다중 선택"}, {"빈 곳 드래그", "영역 선택"}, {"Ctrl + A", "모두 선택"}, {"Tab", "다음 위젯"}, {"Ctrl + C · V", "복사 · 붙여넣기"},
+        {"Shift + 드래그", "축 고정"}, {"Ctrl + 드래그", "스냅 끄기"}, {"Alt", "선택한 위젯 기준 거리 측정"}, {"L", "잠금"}, {"Ctrl+Shift+N", "템플릿에서 시작"}};
+    const int n = (int)(sizeof keys / sizeof keys[0]), half = (n + 1) / 2;
+    const ImVec2 es(std::min(px(680), vp->Size.x - px(80)), px(96) + half * px(30) + px(84));
+    ImGui::SetNextWindowPos(vp->Pos + vp->Size * 0.5f, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(es);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.f);
+    if (ImGui::BeginPopupModal("##keys", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+        dl->AddRectFilled(wp, wp + ws, col::sheet);
+        dl->AddRect(ImFloor(wp + ImVec2(px(10), px(10))), ImFloor(wp + ws - ImVec2(px(10), px(10))), col::ink);
+        const float L = wp.x + px(32), R = wp.x + ws.x - px(32);
+        float y = wp.y + px(28);
+        textAt(dl, F.head, 26, ImVec2(L, y), col::ink, "단축키", 8.f);
+        y += px(46);
+        hline(dl, L, R, y, col::ink);
+        y += px(14);
+        const float colW = (R - L - px(32)) * 0.5f;
+        for (int i = 0; i < n; i++) {
+            const float x = L + (i / half) * (colW + px(32)), ry = y + (i % half) * px(30);
+            textAt(dl, F.mono, 12, ImVec2(x, ry + px(4)), col::ink, keys[i][0]);
+            textAt(dl, F.ui, 15, ImVec2(x + px(128), ry + px(1)), col::ink2, keys[i][1]);
+            hline(dl, x, x + colW, ry + px(25), col::hair);
+        }
+        ImGui::SetCursorScreenPos(ImVec2(R - px(120), wp.y + ws.y - px(64)));
+        if (lineButton("닫기", ImVec2(px(120), px(34)), 1) || ImGui::IsKeyPressed(ImGuiKey_Escape) || ImGui::IsKeyPressed(ImGuiKey_Enter)) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
     ImGui::PopStyleVar(2);
@@ -176,13 +215,13 @@ static void drawFontPicker(ImGuiViewport* vp) {
         // 견본 글자가 바뀌면 다시 그린다
         ImGui::SetCursorScreenPos(ImVec2(L + px(110), T - px(2)));
         pushFont(F.ui, 15);
-        fieldText("##q", &query, px(170), "이름 찾기");
+        fieldText("##q", &query, px(170), "이름 검색");
         ImGui::SetCursorScreenPos(ImVec2(L + px(300), T - px(2)));
-        fieldText("##t", &text, px(240), "견본 글자");
+        fieldText("##t", &text, px(240), "미리보기 텍스트");
         ImGui::PopFont();
         ImGui::SetCursorScreenPos(ImVec2(L + px(560), T));
         toggleField("##ko", &onlyKo);
-        textAt(dl, F.ui, 15, ImVec2(L + px(598), T + px(4)), col::ink2, "한글 되는 것만");
+        textAt(dl, F.ui, 15, ImVec2(L + px(598), T + px(4)), col::ink2, "한글 지원 글꼴만");
         {
             ImVec2 cp(wp.x + ws.x - px(52), wp.y + px(22));
             ImGui::SetCursorScreenPos(cp);
@@ -279,10 +318,10 @@ static void drawFontPicker(ImGuiViewport* vp) {
         // 아래
         const float by = wp.y + ws.y - px(66);
         hline(dl, L, R, by - px(10), col::ink);
-        snprintf(b, sizeof b, "%d개  ·  도면에는 쓴 글자의 윤곽만 담깁니다. 배포할 때는 글꼴의 사용 조건을 확인하세요.", (int)shown.size());
+        snprintf(b, sizeof b, "%d개  ·  도면에는 사용한 글자의 윤곽만 저장됩니다. 배포할 때는 글꼴의 사용 조건을 확인하세요.", (int)shown.size());
         textAt(dl, F.ui, 14, ImVec2(L, by + px(8)), col::ink2, ellipsize(F.ui, 14, b, R - L - px(170)).c_str());
         ImGui::SetCursorScreenPos(ImVec2(R - px(150), by));
-        if (lineButton("이 글꼴 쓰기", ImVec2(px(150), px(34)), sel >= 0 ? 1 : 2)) start = true;
+        if (lineButton("이 글꼴 사용", ImVec2(px(150), px(34)), sel >= 0 ? 1 : 2)) start = true;
         if (ImGui::IsKeyPressed(ImGuiKey_Enter) && sel >= 0) start = true;
         if (start && sel >= 0 && sel < (int)fonts.size()) {
             if (Widget* w = findWidget(curScreen(), g.fontFor)) {
@@ -357,7 +396,7 @@ static void drawStandards(ImGuiViewport* vp) {
         char b[160];
         const float L = wp.x + padX, T = wp.y + px(26), R = wp.x + ws.x - padX;
         textAt(dl, F.head, 26, ImVec2(L, T - px(8)), col::ink, "템플릿", 7.f);
-        snprintf(b, sizeof b, "기준 도면에서 시작합니다  ·  %d장", n);
+        snprintf(b, sizeof b, "템플릿 도면으로 시작합니다  ·  %d개", n);
         textAt(dl, F.ui, 15, ImVec2(L + px(124), T + px(5)), col::ink2, b);
         {
             ImVec2 cp(wp.x + ws.x - px(54), wp.y + px(22));
@@ -464,7 +503,7 @@ void drawModals() {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         int errors = 0, advice = 0;
         for (auto& is : g.issues) (is.error ? errors : advice)++;
-        snprintf(b, sizeof b, "오류 %d · 권고 %d", errors, advice);
+        snprintf(b, sizeof b, "오류 %d · 경고 %d", errors, advice);
         {
             char t[160];
             snprintf(t, sizeof t, "%s  ·  %s", curScreen().name.c_str(), b);
@@ -538,6 +577,8 @@ void drawModals() {
     drawStandards(vp);
     drawFontPicker(vp);
     drawAbout(vp);
+    drawKeys(vp);
+    drawStock(vp);
     drawTranslations(vp);
 
     // 저장 확인

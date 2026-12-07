@@ -1,0 +1,89 @@
+# 부품표 접고 펴기(파일 트리처럼)와 위젯 목록의 묶음
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 6
+add label lbl_title - 20 16 120 24
+add container cont_wifi - 20 50 220 110
+add label lbl_wifi cont_wifi 0 0 80 20
+add textarea ta_ssid cont_wifi 0 30 180 36
+add container cont_in cont_wifi 100 0 60 24
+add label lbl_deep cont_in 0 0 30 16
+add checkbox cb_update - 260 50 120 30
+add button btn_back - 260 200 100 40
+wait 8
+select lbl_title
+wait 4
+expect folded:cont_wifi 0
+
+# cont_wifi 앞의 세모를 누르면 접힌다. 고른 위젯은 그대로다
+move 46 475
+wait 2
+down 0
+wait 1
+up 0
+wait 4
+expect folded:cont_wifi 1
+expect sel lbl_title
+
+# 안의 네 줄이 사라져 바로 아래 줄이 cb_update다
+move 120 501
+wait 2
+down 0
+wait 1
+up 0
+wait 4
+expect sel cb_update
+
+# 접힌 안쪽의 위젯을 고르면 그 줄이 보이게 펴진다
+select lbl_deep
+wait 4
+expect folded:cont_wifi 0
+
+# 안쪽 컨테이너만 접기: lbl_deep 줄이 사라지고 그 자리에 cb_update
+move 66 553
+wait 2
+down 0
+wait 1
+up 0
+wait 4
+expect folded:cont_in 1
+expect folded:cont_wifi 0
+move 120 579
+wait 2
+down 0
+wait 1
+up 0
+wait 4
+expect sel cb_update
+
+# 다시 누르면 펴진다
+move 66 553
+wait 2
+down 0
+wait 1
+up 0
+wait 4
+expect folded:cont_in 0
+
+# 위젯 묶음: "입력" 탭을 누르면 판이 그 묶음으로 바뀌고 첫 칸이 스위치다
+expect armed -1
+move 101 117
+wait 2
+down 0
+wait 1
+up 0
+wait 4
+move 59 170
+wait 2
+down 0
+wait 1
+up 0
+wait 4
+expect armed 3
+keydown esc
+keyup esc
+wait 3
+expect armed -1

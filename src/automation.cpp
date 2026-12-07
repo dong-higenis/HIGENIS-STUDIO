@@ -7,6 +7,7 @@
 #include "image.h"
 #include "lvhost.h"
 #include "platform.h"
+#include "stock.h"
 #include "ui.h"
 #include "win32host.h"
 
@@ -101,6 +102,8 @@ std::string queryState(std::string key) {
     else if (key == "sheet") got = curScreen().name;
     else if (key == "next") got = curScreen().next + "/" + std::to_string(curScreen().nextMs);
     else if (key == "widgets") got = std::to_string(curScreen().widgets.size());
+    else if (key == "editstate") got = std::to_string(g.editState);   // 스타일 패널에서 고른 상태
+    else if (key == "editpart") got = partName(g.editPart);
     else if (key == "armed") got = std::to_string(g.armed);
     else if (key == "drag") got = std::to_string((int)g.drag);
     else if (key == "popup") got = std::to_string(ImGui::GetCurrentContext()->OpenPopupStack.Size);
@@ -140,6 +143,7 @@ std::string queryState(std::string key) {
     else if (key == "align") got = std::to_string(w->align);
     else if (key == "hidden") got = w->hidden ? "1" : "0";
     else if (key == "locked") got = w->locked ? "1" : "0";
+    else if (key == "folded") got = std::find(g.bomFolded.begin(), g.bomFolded.end(), w->id) != g.bomFolded.end() ? "1" : "0";   // 부품표에서 접혔는가
     else if (key == "objtext") got = lvhost::objText(w->id);
     else if (key == "objvalue") got = std::to_string(lvhost::objValue(w->id));
     else if (key == "objhidden") got = lvhost::objHidden(w->id) ? "1" : "0";
@@ -316,7 +320,7 @@ void addMotionCmd(Arg c, Arg a) {
     if (mi.amountKo) m.amount = std::clamp(m.amount, mi.amountMin, mi.amountMax);
     m.repeat = rep != 0;
     w->motions.push_back(m);
-    commit(w->name + " 움직임 " + mi.ko);
+    commit(w->name + " 애니메이션 " + mi.ko);
 }
 
 // 움직임 지우기: delmotion 위젯 번호(1부터, 패널의 순서)|all
@@ -329,13 +333,13 @@ void delMotionCmd(Arg c, Arg a) {
     if (!strcmp(which, "all")) {
         if (w->motions.empty()) return;
         w->motions.clear();
-        commit(w->name + " 움직임 모두 삭제");
+        commit(w->name + " 애니메이션 모두 삭제");
         return;
     }
     const int i = atoi(which);
     if (i < 1 || i > (int)w->motions.size()) { g_cmdErr = "delmotion " + w->name + " 1-" + std::to_string(w->motions.size()) + " or all"; return; }
     w->motions.erase(w->motions.begin() + (i - 1));
-    commit(w->name + " 움직임 삭제");
+    commit(w->name + " 애니메이션 삭제");
 }
 
 // 명령 한 줄 실행(재생·에이전트 공용). 모르는 명령이면 false
@@ -381,7 +385,7 @@ bool runCommand(const std::string& c, const std::string& a) {
         }},
         {"settext", [](Arg c, Arg a) {   // settext 위젯 글자
             size_t q = a.find(' ');
-            for (auto& w : curScreen().widgets) if (w.name == a.substr(0, q)) { w.text = a.substr(q + 1); commit(w.name + " 글자"); }
+            for (auto& w : curScreen().widgets) if (w.name == a.substr(0, q)) { w.text = a.substr(q + 1); commit(w.name + " 텍스트"); }
         }},
         {"addevent", [](Arg c, Arg a) {   // addevent 위젯 사건 동작 대상 값  (대상: 위젯 이름이나 변수 이름, 없으면 -)
             char n[64] = "", ev[32] = "", ac[32] = "", tg[64] = "", sn[64] = ""; int val = 0;
@@ -514,6 +518,15 @@ bool runCommand(const std::string& c, const std::string& a) {
         {"addstandard", [](Arg c, Arg a) { addStandardSheet(atoi(a.c_str())); }},
         {"openstd", [](Arg c, Arg a) { g.openStd = true; }},
         {"openabout", [](Arg c, Arg a) { g.openAbout = true; }},
+        {"openkeys", [](Arg c, Arg a) { g.openKeys = true; }},
+        {"openstock", [](Arg c, Arg a) { int gr = 0, th = 0; sscanf(a.c_str(), "%d %d", &gr, &th); g.stockGroup = gr; g.stockTheme = th; g.openStock = true; }},   // openstock 묶음 테마
+        {"stock", [](Arg c, Arg a) { int k = 0, th = 0; sscanf(a.c_str(), "%d %d", &k, &th); insertStockByKey(k, th); }},   // stock 종류 테마: 지금 시트에 넣는다
+        {"stockdump", [](Arg c, Arg a) {   // stockdump 종류 테마 W H 파일: 스톡 그림의 픽셀(BGRA)을 그대로 저장
+            int k = 0, t = 0, w = 0, h = 0, used = 0;
+            sscanf(a.c_str(), "%d %d %d %d %n", &k, &t, &w, &h, &used);
+            const std::vector<uint32_t> px = k >= 300 ? stock::renderIcon(k - 300, w, 0x2A2926) : k >= 200 ? stock::renderNeedle(k - 200, t, w, h) : stock::render(k, t, w, h);   // 200+ 바늘, 300+ 아이콘
+            if (FILE* f = _wfopen(utf8ToWide(atScript(a.substr(used))).c_str(), L"wb")) { fwrite(px.data(), 4, px.size(), f); fclose(f); }
+        }},
         {"openfonts", [](Arg c, Arg a) { g.openFonts = true; g.fontFor = g.sel; g.fontState = ST_DEFAULT; }},
         {"stamp", [](Arg c, Arg a) { g.stampT = g.now; }},
         {"scale", [](Arg c, Arg a) { setScale(atoi(a.c_str()), canvasCenter()); }},

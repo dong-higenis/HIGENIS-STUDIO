@@ -36,6 +36,12 @@ void higenis_span_done(lv_obj_t * group);
 /* 스케일(lv_scale) 섹션: min~max 범위의 눈금·라벨·메인 선을 rgb 색으로. 스타일은 스케일가 지워질 때 함께 풀린다 */
 void higenis_scale_section(lv_obj_t * scale, int32_t min, int32_t max, uint32_t rgb);
 
+#if LV_USE_OBSERVER
+/* 스케일 바늘을 변수(lv_subject_t)에 묶는다: 변수 값이 바뀌면 바늘이 따라 움직인다.
+ * needle: 스케일 안의 선(lv_line) 또는 오른쪽을 향한 이미지(lv_image). len: 선 바늘의 길이, 이미지 바늘이면 0 */
+void higenis_scale_bind_needle(lv_obj_t * scale, lv_obj_t * needle, int32_t len, lv_subject_t * subject);
+#endif
+
 /* 캘린더: header 0 없음, 1 화살표, 2 드롭다운. 오늘 날짜와 처음 보일 달 */
 void higenis_calendar_setup(lv_obj_t * cal, int header, uint32_t year, uint32_t month, uint32_t day);
 void higenis_calendar_korean(lv_obj_t * cal);   /* 요일을 일 월 화 수 목 금 토로 */

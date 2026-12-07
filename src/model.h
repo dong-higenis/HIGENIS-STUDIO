@@ -19,6 +19,7 @@ enum class WType : int {
     Calendar,      // 캘린더: text 오늘 날짜("2026-12-02"), text2 강조 날짜들, x2.calHeader 0 없음·1 화살표·2 드롭다운, checked 한글 요일
     Canvas,        // 캔버스: color 바탕색(그리기는 사용자 코드)
     ImageButton,   // 이미지 버튼: text 평소 그림, text2 눌린 그림(비면 평소 그림), minv 맞추기
+    // 스케일의 text: 이미지 바늘의 이미지 이름(비면 선 바늘). x2.tabSize 바늘 두께, x2.pivotX 회전축(길이의 %)
     Line,          // 선: text2 점("0,50 40,10"), color 선 색, value 두께, checked 둥근 끝
     List,          // 목록: text2 항목(한 줄에 하나, "# "로 시작하면 소제목, 맨 앞 기호는 아이콘)
     Menu, MenuPage,// 메뉴: text 첫 화면 제목, checked 사이드바, x2.tabSize 헤더 높이. 메뉴 페이지: text 제목(메뉴에만 놓인다)
@@ -193,6 +194,7 @@ struct ImageFx {
 struct Extra {
     int longMode = 0;                 // 라벨 롱 모드: 0 줄바꿈(WRAP), 1 말줄임(DOTS), 2 순환 스크롤(SCROLL_CIRCULAR), 3 자르기(CLIP), 4 스크롤(SCROLL)
     int fx = 0, fxSize = 2, fxDx = 1, fxDy = 2, fxColor = 0x000000, fxOpa = 220;   // 글자 꾸밈
+    int group = 0;                    // 컨테이너: 묶음. 도면에서 안의 위젯을 클릭하면 이 컨테이너가 선택되어 통째로 움직인다(더블클릭하면 안으로)
     int flex = 0;                     // 컨테이너 레이아웃: 0 없음, Flex 1 ROW, 2 COLUMN, 3 ROW_WRAP, 4 COLUMN_WRAP, 5 Grid(열은 text2, 행은 text3)
     int flexRev = 0;                  // Flex: 반대 방향(_REVERSE)
     int flexTrack = 0;                // Flex 줄바꿈: 트랙 정렬(0 교차 축 정렬과 같게, 1부터 START CENTER END SPACE_BETWEEN SPACE_EVENLY SPACE_AROUND)
@@ -476,6 +478,8 @@ const char* const* koDayNames();                                         // 일 
 // 그림: 이미지·애니 이미지·이미지 버튼이 쓰는 도면 그림 이름과, 그 하나를 이미지 위젯처럼 본 것(크기·맞추기 같게)
 std::vector<std::string> imageNames(const Widget& w);
 Widget imageProxy(const Widget& w, const std::string& name);
+// 스케일의 이미지 바늘(text가 이미지 이름): 길이 L, 두께 T(x2.tabSize), 회전축까지의 거리 p0(길이의 x2.pivotX %). 끝은 반지름의 90%에 닿는다
+void needleSize(const Widget& w, int& L, int& T, int& p0);
 bool usesImage(const Widget& w, const std::string& name);
 Widget bgImageProxy(const std::string& name);       // 배경 이미지(스타일)를 원래 크기의 이미지처럼
 std::vector<std::string> styleImages(const StyleSet& s);   // 스타일이 쓰는 그림 이름

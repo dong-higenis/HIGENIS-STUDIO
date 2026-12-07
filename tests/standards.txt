@@ -221,7 +221,7 @@ standard 0
 wait 8
 select btn_comfort
 wait 4
-move 1482 384
+move 1482 416
 wait 2
 down 0
 wait 1
@@ -229,7 +229,7 @@ up 0
 wait 3
 wait 4
 expect popup 1
-move 1169 427
+move 1169 459
 wait 2
 down 0
 wait 1
@@ -239,14 +239,14 @@ wait 4
 expect popup 0
 expect text:btn_comfort  쾌적
 expect note btn_comfort 기호
-move 1482 384
+move 1482 416
 wait 2
 down 0
 wait 1
 up 0
 wait 3
 wait 4
-move 1233 427
+move 1233 459
 wait 2
 down 0
 wait 1
@@ -254,14 +254,14 @@ up 0
 wait 3
 wait 4
 expect text:btn_comfort  쾌적
-move 1482 384
+move 1482 416
 wait 2
 down 0
 wait 1
 up 0
 wait 3
 wait 4
-move 1182 620
+move 1182 652
 wait 2
 down 0
 wait 1
@@ -278,7 +278,7 @@ expect text:btn_comfort  쾌적
 select arc_target
 wait 4
 expect checked:arc_target 0
-move 1323 454
+move 1323 486
 wait 2
 down 0
 wait 1
@@ -300,7 +300,7 @@ wait 8
 expect popup 0
 expect round 1
 expect res 360x360
-move 1323 545
+move 1323 370
 wait 2
 down 0
 wait 1

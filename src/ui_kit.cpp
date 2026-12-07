@@ -4,6 +4,7 @@
 #include "docio.h"
 #include "lvhost.h"
 #include "platform.h"
+#include "stock.h"
 
 #include <cmath>
 #include <cstdio>
@@ -76,6 +77,7 @@ void uiInit(float dpi, const std::string& assets) {
     c.FontLoader = vellumFontLoader();
     F.head = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(krLight.data(), (int)krLight.size(), 16.f, &c);
     ImGui::GetIO().FontDefault = F.ui;
+    stock::setFont(utf8ToWide(dir + "Montserrat-Medium.ttf"));   // 스톡 시계 판의 숫자
     styleImGui();
 }
 

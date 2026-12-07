@@ -36,7 +36,11 @@ void tooltip(const char* text, const char* shortcut) {
 // 섹션 머리: "01 치수" 가는 한글, 넓은 자간, 흑연 실선
 // fold: 머리를 누르면 접고 편다. 접힌 섹션은 숨은선(점선)으로 그린다. 반환: 펼쳐져 있는가
 static ImGuiStorage s_folded;   // 창 + 섹션 → 접힘 (프로그램을 켜 둔 동안)
-bool sectionHeader(const char* num, const char* title, const char* aside, bool fold, const char* tip) {
+static ImGuiID foldKey(const char* num, const char* title) {
+    return ImHashStr(title, 0, ImHashStr(num ? num : "", 0, ImGui::GetCurrentWindow()->ID));
+}
+void sectionUnfold(const char* num, const char* title) { s_folded.SetBool(foldKey(num, title), false); }
+bool sectionHeader(const char* num, const char* title, const char* aside, bool fold, const char* tip, bool startFolded) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 p = ImGui::GetCursorScreenPos();
     float w = ImGui::GetContentRegionAvail().x;
@@ -44,8 +48,8 @@ bool sectionHeader(const char* num, const char* title, const char* aside, bool f
     const float base = p.y + px(20);   // 공통 글줄
     bool open = true, hv = false;
     if (fold) {
-        const ImGuiID key = ImHashStr(title, 0, ImHashStr(num ? num : "", 0, ImGui::GetCurrentWindow()->ID));
-        open = !s_folded.GetBool(key, false);
+        const ImGuiID key = foldKey(num, title);
+        open = !s_folded.GetBool(key, startFolded);   // startFolded: 고급 섹션은 접힌 채로 시작한다
         ImGui::PushID(title);
         ImGui::SetNextItemAllowOverlap();   // 머리 위에 놓인 링크(스타일 연결 등)가 먼저 눌린다
         if (ImGui::InvisibleButton("##fold", ImVec2(w, open ? h + px(6) : h))) { open = !open; s_folded.SetBool(key, !open); }
@@ -81,6 +85,47 @@ bool sectionHeader(const char* num, const char* title, const char* aside, bool f
     return open;
 }
 
+// 섹션 머리 오른쪽의 개수와 + 단추(머리의 접기 단추 위에 겹쳐 놓는다). 빈 섹션은 머리 한 줄만 남고, 추가는 여기서 한다
+bool headerPlus(const char* id, ImVec2 hp, float W, const char* count, const char* tip) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 back = ImGui::GetCursorScreenPos();
+    const float s = px(22);
+    const ImVec2 a = ImFloor(ImVec2(hp.x + W - s, hp.y + px(3)));
+    ImGui::SetCursorScreenPos(a);
+    const bool hit = ImGui::InvisibleButton(id, ImVec2(s, s));
+    const bool hv = ImGui::IsItemHovered();
+    if (hv) { dl->AddRectFilled(a, a + ImVec2(s, s), col::press); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
+    const ImVec2 c = a + ImVec2(s, s) * 0.5f;
+    dl->AddLine(c - ImVec2(px(5), 0), c + ImVec2(px(5), 0), hv ? col::ink : col::ink2, 1.3f);
+    dl->AddLine(c - ImVec2(0, px(5)), c + ImVec2(0, px(5)), hv ? col::ink : col::ink2, 1.3f);
+    tooltip(tip);
+    if (count) textAt(dl, F.ui, 14, ImVec2(a.x - px(8) - textW(F.ui, 14, count), hp.y + px(6)), col::ink3, count);
+    ImGui::SetCursorScreenPos(back);
+    return hit;
+}
+
+// 설명이 달린 목록 줄(comboField 안에서): 이름(진하게) · 한 줄 설명(흐리게), mark면 오른쪽에 빨간 점.
+// 낱말만으로는 뜻을 알 수 없는 선택지(상태, 파트, 동작 종류 등)에 쓴다
+bool describedItem(const char* name, const char* what, bool mark, bool selected) {
+    const ImVec2 rp = ImGui::GetCursorScreenPos();
+    ImGui::PushID(name);
+    const bool hit = ImGui::Selectable("##pick", selected, 0, ImVec2(0, px(20)));   // 폭 0: 목록의 안쪽 폭만큼(다른 목록과 같다)
+    ImGui::PopID();
+    ImDrawList* pd = ImGui::GetWindowDrawList();
+    const float nw = textW(F.med, 15, name);
+    textAt(pd, F.med, 15, rp + ImVec2(px(2), px(0)), col::ink, name);
+    textAt(pd, F.ui, 14, rp + ImVec2(px(2) + nw + px(10), px(1)), col::ink3, what);
+    if (mark) pd->AddCircleFilled(ImVec2(ImGui::GetItemRectMax().x - px(8), rp.y + px(10)), px(2.5f), col::red);
+    return hit;
+}
+// 목록의 폭을 가장 긴 줄(이름 + 설명 + 빨간 점)에 맞춰 미리 잡는다. 첫 줄을 그리기 전에 부른다
+void describedItemsWidth(const char* const* names, const char* const* whats, int n) {
+    float w = 0;
+    for (int k = 0; k < n; k++) w = std::max(w, textW(F.med, 15, names[k]) + textW(F.ui, 14, whats[k]));
+    ImGui::Dummy(ImVec2(w + px(40), 0));
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y);   // 폭만 잡고 줄은 차지하지 않는다
+}
+
 // 필드 이름: 왼쪽 열. mark = 기본값을 덮어쓴 속성(빨간 표시)
 void fieldLabel(const char* label, bool mark) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -110,11 +155,12 @@ int scrubInt(const char* id, const char* label, int* v, int vmin, int vmax, floa
 
     if (editing == gid) {
         editFrame = ImGui::GetFrameCount();
+        dl->AddRectFilled(ImVec2(p.x + lw, p.y + px(1)), ImVec2(p.x + width, p.y + h), col::wellHi);
         ImGui::SetCursorScreenPos(ImVec2(p.x + lw, p.y));
         ImGui::SetNextItemWidth(width - lw);
         if (!focusSet) { ImGui::SetKeyboardFocusHere(); focusSet = true; }
         pushFont(F.mono, 13);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(2), px(5)));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(3), px(5)));
         bool enter = ImGui::InputText("##edit", buf, sizeof buf,
                                       ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CharsScientific |
                                           ImGuiInputTextFlags_AutoSelectAll);
@@ -160,11 +206,12 @@ int scrubInt(const char* id, const char* label, int* v, int vmin, int vmax, floa
     }
     // 그리기
     ImU32 lc = dim ? col::ink3 : col::ink2;
+    if (hov || act) dl->AddRectFilled(ImVec2(p.x + lw, p.y + px(1)), ImVec2(p.x + width, p.y + h), col::well);   // 올리면 값 칸이 밝아진다(평소에는 밑줄만)
     if (lw > 0) textAt(dl, F.med, 14, ImVec2(p.x, p.y + px(5)), lc, label);
     char vb[32];
     snprintf(vb, sizeof vb, "%d", *v);
     float vw = textW(F.mono, 13, vb);
-    textAt(dl, F.mono, 13, ImVec2(p.x + width - vw - px(2), p.y + px(5)), dim ? col::ink3 : col::ink, vb);
+    textAt(dl, F.mono, 13, ImVec2(p.x + width - vw - px(3), p.y + px(5)), dim ? col::ink3 : col::ink, vb);
     ImU32 uc = act ? col::red : hov ? col::ink2 : col::hair2;
     dl->AddLine(ImVec2(p.x, p.y + h - 0.5f), ImVec2(p.x + width, p.y + h - 0.5f), uc);
     if (hov || act) {
@@ -261,11 +308,13 @@ bool toggleField(const char* id, bool* v) {
     bool hov = ImGui::IsItemHovered();
     if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     ImVec2 a = ImFloor(ImVec2(p.x, p.y + (h - th) * 0.5f)), b = a + ImVec2(tw, th);
-    dl->AddRect(a, b, hov ? col::ink : col::ink2);
+    // 켜짐은 트랙을 흑연으로 채우고 노브를 오른쪽에, 꺼짐은 빈 트랙에 테두리 노브를 왼쪽에: 한눈에 갈린다
+    if (*v) dl->AddRectFilled(a, b, hov ? col::ink2 : col::ink);
+    else dl->AddRect(a, b, hov ? col::ink : col::ink2);
     float k = th - px(4);
     float kx = *v ? b.x - px(2) - k : a.x + px(2);
     kx = floorf(kx);
-    if (*v) dl->AddRectFilled(ImVec2(kx, a.y + px(2)), ImVec2(kx + k, a.y + px(2) + k), col::ink);
+    if (*v) dl->AddRectFilled(ImVec2(kx, a.y + px(2)), ImVec2(kx + k, a.y + px(2) + k), col::wellHi);
     else dl->AddRect(ImVec2(kx, a.y + px(2)), ImVec2(kx + k, a.y + px(2) + k), col::ink2);
     return r;
 }
@@ -311,14 +360,15 @@ static void underline(bool active) {
 
 int fieldText(const char* id, std::string* s, float width, const char* hint) {
     ImGui::SetNextItemWidth(width);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(2), px(5)));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0, 0, 0, 0));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(3), px(5)));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, v4(col::well));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, v4(col::wellHi));
     ImGui::PushStyleColor(ImGuiCol_TextDisabled, ImGui::ColorConvertU32ToFloat4(col::ink3));
     bool edited = hint ? ImGui::InputTextWithHint(id, hint, s) : ImGui::InputText(id, s);
     int r = ImGui::IsItemDeactivatedAfterEdit() ? 2 : edited ? 1 : 0;
     underline(ImGui::IsItemActive());
-    ImGui::PopStyleColor(3);
+    ImGui::PopStyleColor(4);
     ImGui::PopStyleVar();
     return r;
 }
@@ -343,10 +393,12 @@ void endComboField() {
 }
 bool comboField(const char* id, const char* preview, float width) {
     ImGui::SetNextItemWidth(width);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(2), px(5)));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(3), px(5)));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(12), px(10)));
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, v4(col::well));
     // 펼친 목록: 뒤의 내용과 섞이지 않게 흰 종이에 검은 테두리 (창 안에서 테두리를 꺼 둔 경우에도)
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.f);
     ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(1.f, 0.995f, 0.98f, 1.f));
@@ -363,7 +415,7 @@ bool comboField(const char* id, const char* preview, float width) {
         dl->AddTriangleFilled(t + ImVec2(-px(3.5f), -px(1.5f)), t + ImVec2(px(3.5f), -px(1.5f)), t + ImVec2(0, px(2.5f)), hv ? col::ink : col::ink2);
         if (hv) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleColor(4);
     ImGui::PopStyleVar(2);
     if (open) {   // 목록 줄 사이를 넉넉히, 글자는 테두리에서 조금 떨어지게 (endComboField에서 푼다)
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(8), px(10)));

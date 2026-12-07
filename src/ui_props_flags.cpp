@@ -1,4 +1,4 @@
-// 06 플래그·상태: LVGL 객체 플래그, 시작 상태, 상태 조건(변수), 스크롤, 최소·최대 크기
+// 06 고급(플래그·상태): LVGL 객체 플래그, 시작 상태, 상태 조건(변수), 스크롤, 최소·최대 크기
 #include "ui.h"
 #include "lvhost.h"
 #include "ui_props.h"
@@ -23,7 +23,14 @@ void groupTitle(const char* t, float W) {
 }
 
 // 켬·끔 칸 하나: 작은 체크 상자와 LVGL 이름(칸 전체를 누른다). changed: 기본값을 바꿈(빨간 글자)
-bool flagCell(const char* id, const LvName& n, bool* v, bool changed, float w) {
+// 칸에 보이는 한글 이름(순서는 kObjFlags·kObjStates와 같다). LVGL 이름은 풍선 도움말에
+const char* const kFlagLabel[] = {"클릭 가능", "클릭 시 포커스", "체크 가능", "스크롤 가능", "스크롤 탄성", "스크롤 관성", "한 항목씩 스크롤",
+                                  "가로 스크롤 전달", "세로 스크롤 전달", "포커스 시 스크롤", "방향키로 스크롤", "스냅 대상", "누름 유지",
+                                  "이벤트 버블링", "제스처 버블링", "정밀 터치 판정", "레이아웃 제외", "플로팅", "넘침 표시",
+                                  "사용자 1", "사용자 2", "사용자 3", "사용자 4"};
+const char* const kStateLabel[] = {"체크됨", "비활성", "포커스", "키 포커스", "편집", "호버", "눌림", "스크롤", "사용자 1", "사용자 2", "사용자 3", "사용자 4"};
+
+bool flagCell(const char* id, const LvName& n, const char* label, bool* v, bool changed, float w) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float h = px(24), box = px(11);
@@ -33,14 +40,16 @@ bool flagCell(const char* id, const LvName& n, bool* v, bool changed, float w) {
     if (hv) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         dl->AddRectFilled(p, p + ImVec2(w, h), alpha(col::hover, 0.7f));
-        tooltip(n.ko);
+        char tip[200];
+        snprintf(tip, sizeof tip, "%s — %s", n.name, n.ko);
+        tooltip(tip);
     }
     const ImVec2 a = ImFloor(ImVec2(p.x + px(1), p.y + (h - box) * 0.5f));
     dl->AddRect(a, a + ImVec2(box, box), hv ? col::ink : col::ink2);
     if (*v) dl->AddRectFilled(a + ImVec2(px(3), px(3)), a + ImVec2(box - px(3), box - px(3)), changed ? col::red : col::ink);
     const float tx = px(1) + box + px(5);
-    const std::string s = ellipsize(F.mono, 11, n.name, w - tx);
-    textAt(dl, F.mono, 11, p + ImVec2(tx, px(6)), changed ? col::red : *v ? col::ink : col::ink2, s.c_str());
+    const std::string s = ellipsize(F.ui, 14, label, w - tx);
+    textAt(dl, F.ui, 14, p + ImVec2(tx, px(3)), changed ? col::red : *v ? col::ink : col::ink2, s.c_str());
     return r;
 }
 
@@ -65,7 +74,7 @@ void flagGrid(Widget& w, float W) {
         bool v = ((w.x2.flagsOn & bit) || def) && !(w.x2.flagsOff & bit);
         if (i % 2) ImGui::SameLine(0, px(6));
         ImGui::PushID(i);
-        if (flagCell("##f", kObjFlags[i], &v, v != def, cw)) {
+        if (flagCell("##f", kObjFlags[i], i < (int)(sizeof kFlagLabel / sizeof kFlagLabel[0]) ? kFlagLabel[i] : kObjFlags[i].name, &v, v != def, cw)) {
             w.x2.flagsOn &= ~bit;
             w.x2.flagsOff &= ~bit;
             if (v != def) (v ? w.x2.flagsOn : w.x2.flagsOff) |= bit;
@@ -84,7 +93,7 @@ void stateGrid(Widget& w, float W) {
         bool v = (w.x2.states & bit) != 0;
         if (k++ % 2) ImGui::SameLine(0, px(6));
         ImGui::PushID(100 + i);
-        if (flagCell("##s", kObjStates[i], &v, v, cw)) {
+        if (flagCell("##s", kObjStates[i], i < (int)(sizeof kStateLabel / sizeof kStateLabel[0]) ? kStateLabel[i] : kObjStates[i].name, &v, v, cw)) {
             w.x2.states = v ? (w.x2.states | bit) : (w.x2.states & ~bit);
             commit(w.name + " " + kObjStates[i].name + (v ? " 켬" : " 끔"));
         }
@@ -136,7 +145,7 @@ void conditionRows(Widget& w) {
 void limitRows(Widget& w, float W) {
     const float half = (W - px(16)) * 0.5f;
     struct F2 { const char* id; const char* label; int* v; const char* note; };
-    const F2 rows[4] = {{"##minw", "최소 W", &w.x2.minW, "최소 폭"}, {"##maxw", "최대 W", &w.x2.maxW, "최대 폭"},
+    const F2 rows[4] = {{"##minw", "최소 W", &w.x2.minW, "최소 너비"}, {"##maxw", "최대 W", &w.x2.maxW, "최대 너비"},
                         {"##minh", "최소 H", &w.x2.minH, "최소 높이"}, {"##maxh", "최대 H", &w.x2.maxH, "최대 높이"}};
     for (int i = 0; i < 4; i++) {
         if (i % 2) ImGui::SameLine(0, px(16));
@@ -155,12 +164,13 @@ void propsFlags(Widget& w, float W) {
             (w.x2.minW != 0) + (w.x2.maxW != 0) + (w.x2.minH != 0) + (w.x2.maxH != 0);
     for (const StateBind& b : w.sb) n += !b.var.empty();
     char aside[32];
-    snprintf(aside, sizeof aside, "%d개 바꿈", n);
-    if (!sectionHeader("06", "플래그·상태", n ? aside : "LVGL 기본", true, "LVGL 객체 플래그와 상태, 스크롤, 최소·최대 크기. 빨간 글자: 기본값을 바꾼 것")) return;
+    snprintf(aside, sizeof aside, "%d개 변경", n);
+    // 처음 쓰는 사람은 몰라도 되는 설정이라 접힌 채로 시작한다
+    if (!sectionHeader("06", "고급", n ? aside : nullptr, true, "LVGL 플래그, 시작 상태, 스크롤, 크기 제한. 보통은 그대로 둡니다. 빨간 글자: 기본값을 바꾼 것", true)) return;
     groupTitle("플래그", W);
     flagGrid(w, W);
     gap(6);
-    groupTitle("상태", W);
+    groupTitle("시작 상태", W);
     stateGrid(w, W);
     gap(6);
     groupTitle("상태 조건", W);

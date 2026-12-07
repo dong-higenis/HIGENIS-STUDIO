@@ -1,0 +1,49 @@
+# 시트 속성: 섹션 머리의 + 단추와 해상도 프리셋
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 8
+expect sel -
+expect vars -
+expect res 480x272
+
+# 변수 머리의 +: 변수가 하나 생긴다
+move 1488 486
+wait 2
+down 0
+wait 1
+up 0
+wait 6
+expect vars value
+undo
+wait 6
+expect vars -
+
+# 해상도 칸 오른쪽의 프리셋 목록에서 800 × 480
+move 1483 344
+wait 2
+down 0
+wait 1
+up 0
+wait 6
+expect popup 1
+move 1440 467
+wait 2
+down 0
+wait 1
+up 0
+wait 6
+expect popup 0
+expect res 800x480
+expect note 해상도 800 × 480
+
+# 단축키는 도움말 창으로 옮겼다
+openkeys
+wait 6
+expect popup 1
+keydown esc
+keyup esc
+wait 6
+expect popup 0

@@ -21,6 +21,8 @@ constexpr ImU32 hair = IM_COL32(0xCF, 0xC9, 0xBB, 255);     // 가는 선
 constexpr ImU32 hair2 = IM_COL32(0xB3, 0xAC, 0x9D, 255);    // 조금 진한 선
 constexpr ImU32 hover = IM_COL32(0xE3, 0xDE, 0xD2, 255);
 constexpr ImU32 press = IM_COL32(0xD8, 0xD2, 0xC4, 255);
+constexpr ImU32 well = IM_COL32(0xF4, 0xF1, 0xE9, 255);     // 입력 칸에 마우스를 올렸을 때의 바탕(평소에는 밑줄만)
+constexpr ImU32 wellHi = IM_COL32(0xFC, 0xFA, 0xF5, 255);   // 고치는 중
 constexpr ImU32 red = IM_COL32(0xC8, 0x37, 0x2D, 255);      // 빨간 연필: 선택·치수·주의
 constexpr ImU32 redWash = IM_COL32(0xC8, 0x37, 0x2D, 26);
 constexpr ImU32 blue = IM_COL32(0x6F, 0xA8, 0xDC, 255);     // 무사진 청색: 가이드·스냅
@@ -71,6 +73,7 @@ struct App {
     std::vector<Widget> multi0;  // 함께 옮기는 위젯의 처음 모습
     int flexTarget = 0, flexMode = 0;   // 배치 안에서 끌 때 끼울 자리(그 위젯의 앞 0 / 뒤 1)
     int gridCol = -1, gridRow = -1;     // Grid 안에서 끌 때 놓을 셀
+    int groupEnter = 0;      // 묶음을 더블클릭했을 때 그 자리의 안쪽 위젯(끌지 않고 떼면 고른다)
     int marqClick = 0;       // 영역 선택을 시작한 곳의 위젯(움직이지 않고 떼면 그것을 고른다)
     bool marqAdd = false;    // Shift: 지금 선택에 더하기
     bool guideV = false;     // 끄는 안내선이 세로선인가
@@ -87,6 +90,7 @@ struct App {
     // 화면 상태
     bool needsBuild = true;
     int focusName = 0;
+    std::vector<int> bomFolded;  // 부품표에서 접어 둔 위젯(안에 든 줄을 감춘다). 보기 상태라 도면에 저장하지 않는다
     int inlineEdit = 0;          // 도면 위에서 바로 글자를 고치는 위젯
     bool inlineFocus = false;
     std::string inlineBuf;
@@ -100,6 +104,9 @@ struct App {
     std::vector<GenFile> gen;
     int genTab = 0;
     bool openAbout = false;      // 프로그램 정보
+    bool openKeys = false;       // 단축키 창
+    bool openStock = false;      // 스톡 에셋 창
+    int stockTheme = 0, stockGroup = 0, stockSel = 0;   // 스톡 창에서 고른 테마·종류 묶음·종류
     bool openTr = false;         // 번역 표
     ImVec2 ctxDev{0, 0};         // 오른쪽 클릭한 자리(장치 좌표)
     int lang = 0;                // 미리 보는 언어(doc.langs 번호)
@@ -198,6 +205,8 @@ struct Standard;
 const std::vector<Standard>& standards();
 void regenerateExport();         // 내보낼 파일을 다시 만든다(g.genMode)
 void drawExportDialog(ImGuiViewport* vp);
+void drawStock(ImGuiViewport* vp);            // 스톡 에셋 창 (ui_stock.cpp)
+void insertStockByKey(int kind, int theme);   // 스톡을 지금 시트에 넣는다
 // 그림·배경 (editor.cpp)
 void sizeToImage(Widget& w, const ImageAsset& a, double maxFrac);
 void importImage(Widget& w);     // 파일을 골라 그림 위젯에 넣는다
@@ -227,7 +236,8 @@ void pasteClip();
 bool clipEmpty();
 bool moveSubtree(Screen& s, int id, int target, int mode);  // 0 앞, 1 뒤, 2 안으로
 extern const float kScales[];
-extern const char* kScaleTxt[];
+extern const char* kScaleTxt[];   // 표제란의 척도 표기("3 : 2")
+extern const char* kScalePct[];   // 막대와 메뉴의 배율 표기("150%")
 extern const int kScaleCount;
 
 // ── 제도 도구 / 컨트롤 ──
@@ -250,7 +260,11 @@ void  dimV(ImDrawList* dl, float y1, float y2, float x, float extFrom, const cha
 void  revisionCloud(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 c, float r, float th);
 void  stamp(ImDrawList* dl, ImVec2 center, float r, const char* top, const char* bottom, float angle, float a);
 
-bool  sectionHeader(const char* num, const char* title, const char* aside = nullptr, bool fold = true, const char* tip = nullptr);   // 펼쳐져 있으면 true. tip: 머리에 올리면 보이는 한 줄
+bool  sectionHeader(const char* num, const char* title, const char* aside = nullptr, bool fold = true, const char* tip = nullptr, bool startFolded = false);   // 펼쳐져 있으면 true. tip: 머리에 올리면 보이는 한 줄
+void  sectionUnfold(const char* num, const char* title);   // 접힌 섹션을 편다(같은 창 안에서 부른다)
+bool  headerPlus(const char* id, ImVec2 hp, float W, const char* count, const char* tip);   // 섹션 머리 오른쪽의 개수와 + 단추. hp: sectionHeader를 부르기 전의 자리
+bool  describedItem(const char* name, const char* what, bool mark, bool selected);          // comboField 안의 줄: 이름 · 한 줄 설명
+void  describedItemsWidth(const char* const* names, const char* const* whats, int n);       // 그 목록의 폭을 미리 잡는다
 void  fieldLabel(const char* label, bool mark = false);
 int   scrubInt(const char* id, const char* label, int* v, int vmin, int vmax, float width, bool dim = false);
 bool  lineButton(const char* label, ImVec2 size, int kind = 0, const char* hint = nullptr);

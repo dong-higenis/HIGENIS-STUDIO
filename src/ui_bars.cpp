@@ -27,13 +27,13 @@ static void iconTurn(ImDrawList* dl, ImVec2 c, ImU32 col, bool redoIcon) {
 void drawScaleBox(float& rx, float cy) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     {
-        float w = textW(F.mono, 12, kScaleTxt[g.scaleIdx]) + px(26), h = px(22);
+        float w = textW(F.mono, 12, kScalePct[g.scaleIdx]) + px(26), h = px(22);
         ImVec2 a = ImFloor(ImVec2(rx - w, cy - h * 0.5f));
         ImGui::SetCursorScreenPos(a);
         if (ImGui::InvisibleButton("##scale", ImVec2(w, h))) ImGui::OpenPopup("##scalepop");
         bool hv = ImGui::IsItemHovered();
         if (hv) { dl->AddRectFilled(a, a + ImVec2(w, h), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
-        textAt(dl, F.mono, 12, a + ImVec2(px(8), px(4)), hv ? col::ink : col::ink2, kScaleTxt[g.scaleIdx]);
+        textAt(dl, F.mono, 12, a + ImVec2(px(8), px(4)), hv ? col::ink : col::ink2, kScalePct[g.scaleIdx]);
         ImVec2 t(a.x + w - px(11), a.y + h * 0.5f);
         dl->AddTriangleFilled(t + ImVec2(-px(3), -px(1.5f)), t + ImVec2(px(3), -px(1.5f)), t + ImVec2(0, px(2.5f)), hv ? col::ink : col::ink3);
         tooltip("배율 · 휠로도 바꿉니다");
@@ -44,7 +44,7 @@ void drawScaleBox(float& rx, float cy) {
             ImGui::Dummy(ImVec2(px(140), 0));
             pushFont(F.mono, 13);
             for (int i = 0; i < kScaleCount; i++)
-                if (ImGui::MenuItem(kScaleTxt[i], i == 1 ? "1" : nullptr, i == g.scaleIdx)) setScale(i, canvasCenter());
+                if (ImGui::MenuItem(kScalePct[i], i == 1 ? "1" : nullptr, i == g.scaleIdx)) setScale(i, canvasCenter());
             ImGui::PopFont();
             ImGui::Separator();
             pushFont(F.ui, 15);
@@ -101,7 +101,7 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         ImGui::Separator();
         if (ImGui::MenuItem("프로그램 정보…")) g.openAbout = true;
         ImGui::Separator();
-        if (ImGui::MenuItem("끝내기", "Alt+F4")) requestAction(1);
+        if (ImGui::MenuItem("종료", "Alt+F4")) requestAction(1);
         ImGui::PopFont();
         ImGui::EndPopup();
     }
@@ -123,10 +123,10 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         return open;
     };
     auto menuEnd = [] { ImGui::PopFont(); ImGui::EndPopup(); ImGui::PopStyleVar(2); };
-    if (menuButton("편집", "##edit", "되돌리기 · 복사 · 붙여넣기 · 정렬")) {
+    if (menuButton("편집", "##edit", "실행 취소 · 복사 · 붙여넣기 · 정렬")) {
         const bool any = !selection().empty();
-        if (ImGui::MenuItem("되돌리기", "Ctrl+Z", false, g.hist.canUndo())) undo();
-        if (ImGui::MenuItem("다시 진행", "Ctrl+Shift+Z", false, g.hist.canRedo())) redo();
+        if (ImGui::MenuItem("실행 취소", "Ctrl+Z", false, g.hist.canUndo())) undo();
+        if (ImGui::MenuItem("다시 실행", "Ctrl+Shift+Z", false, g.hist.canRedo())) redo();
         ImGui::Separator();
         if (ImGui::MenuItem("잘라내기", "Ctrl+X", false, any)) copySelected(true);
         if (ImGui::MenuItem("복사", "Ctrl+C", false, any)) copySelected(false);
@@ -135,8 +135,8 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         if (ImGui::MenuItem("삭제", "Del", false, any)) deleteSelected();
         ImGui::Separator();
         if (ImGui::MenuItem("모두 선택", "Ctrl+A", false, !curScreen().widgets.empty())) selectAll();
-        if (ImGui::MenuItem("숨기기 · 보이기", "H", false, any)) toggleHideSelected();
-        if (ImGui::MenuItem("잠그기 · 풀기", "L", false, any)) toggleLockSelected();
+        if (ImGui::MenuItem("숨기기 · 표시", "H", false, any)) toggleHideSelected();
+        if (ImGui::MenuItem("잠금 · 잠금 해제", "L", false, any)) toggleLockSelected();
         if (ImGui::BeginMenu("정렬", any)) {
             for (int op = 0; op < AO_COUNT; op++) {
                 if (op == AO_DIST_H || op == AO_SAME_W) ImGui::Separator();
@@ -145,6 +145,7 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
             ImGui::EndMenu();
         }
         ImGui::Separator();
+        if (ImGui::MenuItem("스톡 에셋…")) g.openStock = true;
         if (ImGui::MenuItem("히스토리…")) g.openRevs = true;
         menuEnd();
     }
@@ -153,15 +154,15 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         if (ImGui::BeginMenu("배율")) {
             pushFont(F.mono, 13);
             for (int i = 0; i < kScaleCount; i++)
-                if (ImGui::MenuItem(kScaleTxt[i], i == 1 ? "1" : nullptr, i == g.scaleIdx)) setScale(i, canvasCenter());
+                if (ImGui::MenuItem(kScalePct[i], i == 1 ? "1" : nullptr, i == g.scaleIdx)) setScale(i, canvasCenter());
             ImGui::PopFont();
             ImGui::EndMenu();
         }
         ImGui::Separator();
-        if (ImGui::MenuItem("격자에 맞춰 붙이기", "G", g.snapGrid)) g.snapGrid = !g.snapGrid;
-        if (ImGui::MenuItem("장치 픽셀 그대로", "P", g.pixelView)) g.pixelView = !g.pixelView;
+        if (ImGui::MenuItem("격자에 스냅", "G", g.snapGrid)) g.snapGrid = !g.snapGrid;
+        if (ImGui::MenuItem("픽셀 미리보기", "P", g.pixelView)) g.pixelView = !g.pixelView;
         if (ImGui::MenuItem("어니언 스킨", "T", g.trace)) toggleTrace();
-        if (ImGui::MenuItem("위젯 번호 모두 보기", "N", g.balloons)) g.balloons = !g.balloons;
+        if (ImGui::MenuItem("위젯 번호 표시", "N", g.balloons)) g.balloons = !g.balloons;
         ImGui::Separator();
         if (ImGui::MenuItem("검사 결과…")) { g.openLint = true; g.lintAnchor = ImVec2(ImGui::GetMainViewport()->Size.x - px(18), ImGui::GetMainViewport()->Size.y - px(34)); }
         if (ImGui::MenuItem("번역 표…", nullptr, false, g.doc.langs.size() > 1)) g.openTr = true;
@@ -170,7 +171,7 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         menuEnd();
     }
     if (menuButton("도움말", "##help", "단축키 · 프로그램 정보")) {
-        if (ImGui::MenuItem("단축키 보기")) { selectWidget(0); g.flashSheetT = g.now; showToast("오른쪽 시트 설정 맨 아래 '단축키'에 있습니다"); }
+        if (ImGui::MenuItem("단축키…")) g.openKeys = true;
         if (ImGui::MenuItem("에이전트 파이프 이름 복사")) {
             const std::string pn = platformAgentPipe();
             if (pn.empty()) showToast("에이전트 파이프가 꺼져 있습니다");
@@ -189,7 +190,7 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
     ImGui::SetCursorScreenPos(ImVec2(x, p.y + px(8)));
     ImGui::InvisibleButton("##proj", ImVec2(pw + px(14), sz.y - px(16)));
     if (ImGui::IsItemClicked()) { selectWidget(0); g.flashSheetT = g.now; }
-    tooltip(g.dirty ? "저장하지 않은 변경 사항 있음 · 눌러서 도면 설정" : "눌러서 도면 설정", g.dirty ? "Ctrl+S" : nullptr);
+    tooltip(g.dirty ? "저장하지 않은 변경 사항 있음 · 클릭하면 도면 설정" : "클릭하면 도면 설정", g.dirty ? "Ctrl+S" : nullptr);
     if (g.dirty) dl->AddCircleFilled(ImVec2(x + pw + px(7), cy - px(4)), px(3), col::red);
     x += pw + px(30);
 
@@ -201,7 +202,7 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
     rx -= px(132) + px(8);
     ImGui::SetCursorScreenPos(ImVec2(rx - px(136), p.y + px(8)));
     if (lineButton("시뮬레이터", ImVec2(px(136), sz.y - px(16)), 0, "F5")) simToggle();
-    tooltip("실제로 눌러 보기");
+    tooltip("장치처럼 동작시켜 보기");
     rx -= px(136) + px(14);
     for (int k = 0; k < 2; k++) {
         bool isRedo = k == 0;
@@ -215,8 +216,8 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         ImGui::PopID();
         if (hv && en) { dl->AddRectFilled(a, a + ImVec2(s, s), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
         iconTurn(dl, a + ImVec2(s, s) * 0.5f + ImVec2(0, px(1)), en ? (hv ? col::ink : col::ink2) : col::hair2, isRedo);
-        if (isRedo) tooltip("다시 진행", "Ctrl+Shift+Z");
-        else tooltip("되돌리기", "Ctrl+Z");
+        if (isRedo) tooltip("다시 실행", "Ctrl+Shift+Z");
+        else tooltip("실행 취소", "Ctrl+Z");
         rx -= s + px(2);
     }
     rx -= px(12);
@@ -237,7 +238,7 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         const float sx = a.x + lw + px(15);
         dl->AddLine(ImVec2(sx, a.y + px(5)), ImVec2(sx, a.y + h - px(5)), col::hair2);
         textAt(dl, F.mono, 12, ImVec2(sx + px(7), a.y + px(5)), c, rv.c_str());
-        tooltip("실행 취소 기록 전체 보기 · 눌러서 그 시점으로");
+        tooltip("실행 취소 기록 전체 보기 · 클릭해서 그 시점으로");
         rx = a.x - px(16);
     }
     // 에이전트가 파이프로 고치고 있다: 고친 것은 히스토리에 그대로 남는다.
@@ -252,7 +253,7 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         textAt(dl, F.ui, 14, ImVec2(a.x + px(14), a.y), alpha(col::ink, k), t);
         ImGui::SetCursorScreenPos(a);
         ImGui::InvisibleButton("##agent", ImVec2(tw + px(14), px(18)));
-        tooltip("다른 프로그램이 파이프로 이 도면을 고치고 있습니다. 고친 것은 히스토리로 되돌릴 수 있습니다.");
+        tooltip("다른 프로그램이 파이프로 이 도면을 수정하고 있습니다. 변경 사항은 히스토리에서 되돌릴 수 있습니다.");
         rx = a.x - px(16);
     }
     hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::ink);
@@ -322,7 +323,7 @@ void drawSheetBar(ImVec2 p, ImVec2 sz) {
                 }
                 ImGui::PopStyleVar(2);
                 if (hv) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                tooltip("두 번 눌러 이름 바꾸기 · 오른쪽 클릭 메뉴", "Ctrl+Tab");
+                tooltip("더블클릭해서 이름 바꾸기 · 오른쪽 클릭 메뉴", "Ctrl+Tab");
                 if (hv && !on) dl->AddRectFilled(a + ImVec2(0, px(6)), b - ImVec2(0, px(6)), col::hover);
                 textAt(dl, F.mono, 11, ImVec2(x + px(12), cy - px(6)), on ? col::red : col::ink3, num);
                 textAt(dl, F.med, 15, ImVec2(x + px(12) + nw + px(6), cy - px(10)), on || hv ? col::ink : col::ink2,
@@ -409,7 +410,7 @@ void drawStatus(ImVec2 p, ImVec2 sz) {
     dl->AddLine(ImVec2(x, p.y + px(6)), ImVec2(x, p.y + sz.y - px(6)), col::hair2);
     x += px(12);
     if (!g.extra.empty()) {
-        snprintf(b, sizeof b, "위젯 %d개 선택  ·  Shift+클릭으로 더하거나 빼기", (int)selection().size());
+        snprintf(b, sizeof b, "위젯 %d개 선택  ·  Shift+클릭으로 추가/제외", (int)selection().size());
         textAt(dl, F.ui, 14, ImVec2(x, ty), col::ink, b);
     } else if (Widget* w = selWidget()) {
         auto it = lvhost::coords().find(w->id);
@@ -430,7 +431,7 @@ void drawStatus(ImVec2 p, ImVec2 sz) {
     float rx = p.x + sz.x - px(12);
     {
         if (errors) snprintf(b, sizeof b, "검사 오류 %d", errors);
-        else if (advice) snprintf(b, sizeof b, "검사 통과 · 권고 %d", advice);
+        else if (advice) snprintf(b, sizeof b, "검사 통과 · 경고 %d", advice);
         else snprintf(b, sizeof b, "검사 통과");
         float w = textW(F.med, 14, b) + px(16);
         ImVec2 a(rx - w, p.y + px(3));
@@ -446,7 +447,7 @@ void drawStatus(ImVec2 p, ImVec2 sz) {
         snprintf(b, sizeof b, "격자 %d", g.grid);
         float w = textW(F.ui, 14, "번호") + px(22);
         ImGui::SetCursorScreenPos(ImVec2(rx - w, p.y + px(3)));
-        if (statusToggle("##bal", "번호", g.balloons, "위젯 번호를 모두 보기", "N")) g.balloons = !g.balloons;
+        if (statusToggle("##bal", "번호", g.balloons, "모든 위젯의 번호 표시", "N")) g.balloons = !g.balloons;
         rx -= w + px(4);
         w = textW(F.ui, 14, "어니언 스킨") + px(22);
         ImGui::SetCursorScreenPos(ImVec2(rx - w, p.y + px(3)));
@@ -454,21 +455,21 @@ void drawStatus(ImVec2 p, ImVec2 sz) {
         rx -= w + px(4);
         w = textW(F.ui, 14, "픽셀") + px(22);
         ImGui::SetCursorScreenPos(ImVec2(rx - w, p.y + px(3)));
-        if (statusToggle("##pixel", "픽셀", g.pixelView, "장치에 찍힐 픽셀을 그대로 키워 보기", "P")) g.pixelView = !g.pixelView;
+        if (statusToggle("##pixel", "픽셀", g.pixelView, "장치에 표시될 픽셀을 그대로 확대해서 보기", "P")) g.pixelView = !g.pixelView;
         rx -= w + px(4);
         w = textW(F.ui, 14, b) + px(22);
         ImGui::SetCursorScreenPos(ImVec2(rx - w, p.y + px(3)));
-        if (statusToggle("##grid", b, g.snapGrid, "격자에 맞춰 붙이기", "G")) g.snapGrid = !g.snapGrid;
+        if (statusToggle("##grid", b, g.snapGrid, "격자에 스냅", "G")) g.snapGrid = !g.snapGrid;
         rx -= w + px(14);
     }
     // 가운데: 지금 할 수 있는 일
     const char* hint;
-    if (g.drag == Drag::Move) hint = "Shift 한 축으로 · Ctrl 스냅 끄기";
+    if (g.drag == Drag::Move) hint = "Shift 축 고정 · Ctrl 스냅 끄기";
     else if (g.drag == Drag::Resize) hint = "Shift 비율 유지 · Ctrl 스냅 끄기";
-    else if (g.drag == Drag::Create || g.armed >= 0) hint = "끌어서 크기 정하기 · 누르면 기본 크기 · Shift 도구 유지 · Esc 취소";
+    else if (g.drag == Drag::Create || g.armed >= 0) hint = "드래그해서 크기 지정 · 클릭하면 기본 크기 · Shift 도구 유지 · Esc 취소";
     else if (g.drag == Drag::Template) hint = "시트에 놓으면 추가 · 컨테이너 위에 놓으면 안으로";
-    else if (g.sel) hint = "Alt 거리 재기 · 방향키 1px · Shift+방향키 10px · Del 삭제";
-    else hint = "위젯을 누르거나 위젯 목록에서 끌어 놓으세요 · Space+끌기 이동 · 휠 확대·축소";
+    else if (g.sel) hint = "Alt 거리 측정 · 방향키 1px · Shift+방향키 10px · Del 삭제";
+    else hint = "위젯을 클릭하거나 위젯 목록에서 드래그하세요 · Space+드래그 화면 이동 · 휠 확대/축소";
     float hw = textW(F.ui, 14, hint);
     if (x + textW(F.ui, 14, "                                        ") < rx - hw)
         textAt(dl, F.ui, 14, ImVec2(rx - hw, ty), col::ink3, hint);

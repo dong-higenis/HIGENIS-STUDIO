@@ -298,6 +298,7 @@ void resetTo(const Document& d, const std::wstring& path, const char* note) {
     g.screen = 0;
     g.sel = 0;
     g.armed = -1;
+    g.bomFolded.clear();
     g.editState = ST_DEFAULT;
     g.hist.reset(g.doc, 0, 0, note);
     g.dirty = false;
@@ -448,8 +449,8 @@ static bool setImage(Widget& w, const std::wstring& path) {
     w.text = a->name;
     w.text2.clear();
     if (fresh) sizeToImage(w, *a, 0.6);
-    commit(w.name + " 그림 " + a->file);
-    showToast("그림 " + a->file + " · " + std::to_string(a->w) + " × " + std::to_string(a->h));
+    commit(w.name + " 이미지 " + a->file);
+    showToast("이미지 " + a->file + " · " + std::to_string(a->w) + " × " + std::to_string(a->h));
     return true;
 }
 
@@ -483,7 +484,7 @@ void applyBackdrop(int k) {
     w.locked = true;
     w.hidden = false;
     g.needsBuild = true;
-    commit(std::string("배경 그림 ") + backdrop::name(k));
+    commit(std::string("배경 이미지 ") + backdrop::name(k));
 }
 
 void removeBackdrop() {
@@ -491,7 +492,7 @@ void removeBackdrop() {
     if (const int id = backdropWidget(s)) {
         deleteWidget(s, id);
         g.needsBuild = true;
-        commit("배경 그림 지우기");
+        commit("배경 이미지 제거");
     }
 }
 
@@ -553,8 +554,8 @@ void dropFile(const std::wstring& path, ImVec2 m) {
     w.y = ImClamp((int)lroundf(dev.y - w.h * 0.5f), 0, std::max(0, g.doc.resH - w.h));
     g.sel = id;
     g.editState = ST_DEFAULT;
-    commit(w.name + " 그림 " + a->file);
-    showToast("그림 " + a->file + " · " + std::to_string(a->w) + " × " + std::to_string(a->h));
+    commit(w.name + " 이미지 " + a->file);
+    showToast("이미지 " + a->file + " · " + std::to_string(a->w) + " × " + std::to_string(a->h));
 }
 
 void deleteSelected() {

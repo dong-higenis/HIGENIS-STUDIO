@@ -118,7 +118,7 @@ void alignSelection(int op) {
         if (pinned(*w)) { locked++; continue; }
         items.push_back({w, *r});
     }
-    if (items.empty()) { if (locked) showToast("잠긴 위젯은 옮기지 않습니다"); return; }
+    if (items.empty()) { if (locked) showToast("잠긴 위젯은 이동하지 않습니다"); return; }
     const int total = (int)items.size() + locked;
     // 기준: 하나면 부모의 안쪽, 여럿이면 모두를 감싸는 상자(잠긴 것도 기준에는 넣는다)
     Rect box;
@@ -214,7 +214,7 @@ void toggleLockSelected() {
     for (int id : ids)
         if (Widget* w = findWidget(s, id)) w->locked = v;
     std::string note = ids.size() == 1 ? first->name : "위젯 " + std::to_string(ids.size()) + "개";
-    commit(note + (v ? " 잠금" : " 잠금 풀기"));
+    commit(note + (v ? " 잠금" : " 잠금 해제"));
 }
 
 void toggleHideSelected() {
@@ -238,7 +238,7 @@ void nudgeSelected(int dx, int dy) {
     for (int id : roots)
         if (Widget* w = findWidget(s, id))
             if (!w->locked) { w->x += dx; w->y += dy; moved++; one = w; }
-    if (!moved) { showToast("잠긴 위젯은 옮기지 않습니다"); return; }
+    if (!moved) { showToast("잠긴 위젯은 이동하지 않습니다"); return; }
     char b[96];
     if (moved == 1) snprintf(b, sizeof b, "%s 이동 → %d, %d", one->name.c_str(), one->x, one->y);
     else snprintf(b, sizeof b, "위젯 %d개 이동", moved);

@@ -8,15 +8,15 @@ select tv_main
 wait 6
 expect index:tab_1 17
 # Tab 1 행을 Tab 3 아래로 끈다
-move 1260 467
+move 1260 499
 wait 3
 down 0
 wait 2
-move 1260 480
+move 1260 512
 wait 2
-move 1260 515
+move 1260 547
 wait 2
-move 1260 524
+move 1260 556
 wait 3
 up 0
 wait 4
@@ -26,7 +26,7 @@ expect note 탭 Tab 1 순서 변경
 # 탭 페이지 설정: 다음 ›
 select tab_2
 wait 5
-move 1418 277
+move 1418 309
 wait 3
 down 0
 up 0
@@ -62,12 +62,12 @@ keydown enter
 keyup enter
 wait 4
 expect text:lbl_room 안방
-expect note lbl_room 글자
+expect note lbl_room 텍스트
 
 # 부품표: 행에 올리면 나오는 숨기기·잠금이 한 번에 눌린다
-move 100 612
+move 100 448
 wait 3
-move 222 612
+move 222 448
 wait 3
 down 0
 wait 2
@@ -79,7 +79,7 @@ wait 2
 up 0
 wait 4
 expect hidden:lbl_room 0
-move 180 612
+move 180 448
 wait 3
 down 0
 wait 2

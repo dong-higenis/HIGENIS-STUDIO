@@ -33,7 +33,9 @@ void Frame::press() {
         g.guideIdx = -1;
         g.create0 = md;
     } else if (canvasHover && !g.sim && ImGui::IsMouseClicked(0) && g.drag == Drag::None) {
-        const int hit = g.armed >= 0 ? 0 : hitTest(md, false);
+        const int rawHit = g.armed >= 0 ? 0 : hitTest(md, false);
+        const int hit = groupHit(rawHit, false);   // 묶음 안의 위젯은 묶음으로(통째로 옮긴다)
+        g.groupEnter = ImGui::IsMouseDoubleClicked(0) && rawHit != hit ? rawHit : 0;   // 더블클릭: 끌지 않고 떼면 안의 위젯을 고른다
         const Widget* hw = hit ? findWidget(s, hit) : nullptr;
         if (g.armed >= 0) {
             g.drag = Drag::Create;
@@ -92,13 +94,17 @@ void Frame::press() {
             g.moved = false;
         }
     }
-    if (canvasHover && ImGui::IsMouseDoubleClicked(0) && g.sel && g.armed < 0 && !multi) {
+    if (g.groupEnter && ImGui::IsMouseReleased(0)) {   // 묶음 안으로 들어가기
+        if (!g.moved && findWidget(s, g.groupEnter)) setSelection({g.groupEnter});
+        g.groupEnter = 0;
+    }
+    if (canvasHover && ImGui::IsMouseDoubleClicked(0) && g.sel && g.armed < 0 && !multi && !g.groupEnter) {
         const Widget* dw = selWidget();
         if (dw && !g.sim && inlineEditable(*dw)) { g.inlineEdit = dw->id; g.inlineFocus = true; g.inlineBuf = *langText(*selWidget(), &selWidget()->text); }
         else g.focusName = g.sel;
     }
     if (canvasHover && !g.sim && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && g.drag == Drag::None) {
-        int hit = hitTest(md, false);
+        int hit = groupHit(hitTest(md, false), false);
         if (!isSelected(hit)) setSelection({hit});
         g.ctxDev = md;
         ImGui::OpenPopup("##ctx");
@@ -431,7 +437,7 @@ void Frame::afterDrag() {
     }
     if (g.drag == Drag::None && !g.sim && (onTopRuler || onLeftRuler)) {
         ImGui::SetMouseCursor(onLeftRuler ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS);
-        tooltip(onLeftRuler ? "끌어서 세로 안내선 만들기" : "끌어서 가로 안내선 만들기");
+        tooltip(onLeftRuler ? "드래그해서 세로 안내선 만들기" : "드래그해서 가로 안내선 만들기");
     }
     if (g.drag == Drag::Create) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
 }

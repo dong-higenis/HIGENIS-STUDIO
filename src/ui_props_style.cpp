@@ -107,7 +107,7 @@ static void styleRow(Widget& w, int st, int p, int part) {
                 if (ImGui::Selectable((f->name + (f->file ? "" : "  (이 PC에 없음)") + "##d" + std::to_string(f->id)).c_str(), f->id == ff)) set(f->id, f->name);
             }
             ImGui::Separator();
-            if (ImGui::Selectable("PC 글꼴에서 고르기…")) { g.openFonts = true; g.fontFor = w.id; g.fontState = st; }
+            if (ImGui::Selectable("PC 글꼴에서 선택…")) { g.openFonts = true; g.fontFor = w.id; g.fontState = st; }
             if (ImGui::Selectable("글꼴 파일 불러오기…")) {
                 std::wstring path;
                 if (platformOpenFont(path)) {
@@ -166,7 +166,7 @@ static void styleRow(Widget& w, int st, int p, int part) {
             if (ImGui::Selectable("없음", cur.empty()) && !cur.empty()) { w.style.unset(st, p, part); commit(b + std::string(" 없음")); }
             for (const auto& a : g.doc.images)
                 if (ImGui::Selectable(a->name.c_str(), a->name == cur) && a->name != cur) { w.style.setStr(st, p, a->name, part); commit(std::string(b) + " " + a->name); }
-            if (g.doc.images.empty()) ImGui::TextDisabled("도면에 그림이 없습니다");
+            if (g.doc.images.empty()) ImGui::TextDisabled("도면에 이미지가 없습니다");
             endComboField();
         }
         ImGui::PopFont();
@@ -204,7 +204,7 @@ static void drawSharedStyleLink(Widget& w, ImVec2 hp, float hw) {
     char b[128];
     if (diffs < 0) snprintf(b, sizeof b, "공유 스타일 없음");
     else if (diffs == 0) snprintf(b, sizeof b, "스타일 %s", w.styleName.c_str());
-    else snprintf(b, sizeof b, "스타일 %s · 고침 %d", w.styleName.c_str(), diffs);
+    else snprintf(b, sizeof b, "스타일 %s · 변경 %d", w.styleName.c_str(), diffs);
     const float aw = textW(F.ui, 14, b) + px(14);
     const ImVec2 a(hp.x + hw - aw, hp.y + px(3));
     ImGui::SetCursorScreenPos(a);
@@ -215,7 +215,7 @@ static void drawSharedStyleLink(Widget& w, ImVec2 hp, float hw) {
     textAt(dl, F.ui, 14, a + ImVec2(0, px(3)), hv ? col::ink : c, b);
     const ImVec2 t(a.x + aw - px(5), a.y + px(12));
     dl->AddTriangleFilled(t + ImVec2(-px(3), -px(1.5f)), t + ImVec2(px(3), -px(1.5f)), t + ImVec2(0, px(2.5f)), hv ? col::ink : col::ink3);
-    tooltip("공유 스타일: 여러 위젯이 같은 모양을 씁니다");
+    tooltip("공유 스타일: 여러 위젯이 같은 스타일을 사용합니다");
     ImGui::SetNextWindowPos(ImVec2(a.x + aw, a.y + px(24)), ImGuiCond_Always, ImVec2(1.f, 0.f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(14), px(10)));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(12), px(7)));
@@ -227,7 +227,7 @@ static void drawSharedStyleLink(Widget& w, ImVec2 hp, float hw) {
             if (ImGui::MenuItem(st.name.c_str(), b, st.name == w.styleName)) { linkStyle(g.doc, w, st.name); commit(w.name + " 스타일 " + st.name); }
         }
         if (!g.doc.styles.empty()) ImGui::Separator();
-        if (ImGui::MenuItem("지금 모양으로 새 스타일")) {
+        if (ImGui::MenuItem("현재 스타일로 새 공유 스타일")) {
             SharedStyle s;
             s.name = uniqueStyleName(g.doc, std::string(typeInfo(w.type).abbr) + "_style");
             s.v = w.style;
@@ -237,14 +237,14 @@ static void drawSharedStyleLink(Widget& w, ImVec2 hp, float hw) {
         }
         if (diffs > 0) {
             snprintf(b, sizeof b, "%d곳", styleUsers(g.doc, w.styleName));
-            if (ImGui::MenuItem("고친 것을 스타일에 반영", b)) {
+            if (ImGui::MenuItem("변경 사항을 스타일에 반영", b)) {
                 const int n = pushStyle(g.doc, w);
                 commit(w.name + " → 스타일 " + w.styleName);
                 showToast("스타일 " + w.styleName + " · 다른 위젯 " + std::to_string(n) + "개에 반영");
             }
-            if (ImGui::MenuItem("스타일대로 되돌리기")) { revertToStyle(g.doc, w); commit(w.name + " 스타일대로"); }
+            if (ImGui::MenuItem("스타일 값으로 되돌리기")) { revertToStyle(g.doc, w); commit(w.name + " 스타일 값으로"); }
         }
-        if (diffs >= 0 && ImGui::MenuItem("연결 끊기")) { w.styleName.clear(); commit(w.name + " 스타일 끊기"); }
+        if (diffs >= 0 && ImGui::MenuItem("연결 해제")) { w.styleName.clear(); commit(w.name + " 스타일 연결 해제"); }
         ImGui::PopFont();
         ImGui::EndPopup();
     }
@@ -254,11 +254,11 @@ static void drawSharedStyleLink(Widget& w, ImVec2 hp, float hw) {
 
 // 속성 묶음
 struct StyleGroup { const char* title; std::vector<int> props; };
-static const StyleGroup kText = {"글자", {SP_FACE, SP_TEXT_FONT, SP_TEXT_COLOR, SP_TEXT_OPA, SP_TALIGN, SP_LETTER, SP_LINE, SP_DECOR}};
-static const StyleGroup kBack = {"바탕", {SP_BG_COLOR, SP_BG_OPA, SP_GRAD_DIR, SP_GRAD_COLOR, SP_RADIUS, SP_PAD, SP_SHADOW}};
+static const StyleGroup kText = {"텍스트", {SP_FACE, SP_TEXT_FONT, SP_TEXT_COLOR, SP_TEXT_OPA, SP_TALIGN, SP_LETTER, SP_LINE, SP_DECOR}};
+static const StyleGroup kBack = {"배경", {SP_BG_COLOR, SP_BG_OPA, SP_GRAD_DIR, SP_GRAD_COLOR, SP_RADIUS, SP_PAD, SP_SHADOW}};
 static const StyleGroup kLine = {"테두리", {SP_BORDER_COLOR, SP_BORDER_WIDTH}};
-static const StyleGroup kPic = {"그림", {SP_IMG_OPA, SP_IMG_TINT, SP_IMG_TINT_OPA}};
-static const StyleGroup kArc = {"호", {SP_ARC_COLOR, SP_ARC_WIDTH}};
+static const StyleGroup kPic = {"이미지", {SP_IMG_OPA, SP_IMG_TINT, SP_IMG_TINT_OPA}};
+static const StyleGroup kArc = {"아크", {SP_ARC_COLOR, SP_ARC_WIDTH}};
 static const StyleGroup kAll = {"전체", {SP_OPA}};
 // 속성 더 보기
 static const StyleGroup kMore[] = {
@@ -268,7 +268,7 @@ static const StyleGroup kMore[] = {
     {"테두리·아웃라인", {SP_BORDER_OPA, SP_BORDER_SIDE, SP_BORDER_POST, SP_OUTLINE_WIDTH, SP_OUTLINE_COLOR, SP_OUTLINE_OPA, SP_OUTLINE_PAD}},
     {"그림자", {SP_SHADOW_OFS_X, SP_SHADOW_OFS_Y, SP_SHADOW_SPREAD, SP_SHADOW_COLOR, SP_SHADOW_OPA}},
     {"라인", {SP_LINE_WIDTH, SP_LINE_DASH_WIDTH, SP_LINE_DASH_GAP, SP_LINE_ROUNDED, SP_LINE_COLOR, SP_LINE_OPA}},
-    {"호 끝", {SP_ARC_ROUNDED, SP_ARC_OPA}},
+    {"아크 끝", {SP_ARC_ROUNDED, SP_ARC_OPA}},
     {"변형", {SP_TR_WIDTH, SP_TR_HEIGHT, SP_TRANSLATE_X, SP_TRANSLATE_Y, SP_TR_SCALE_X, SP_TR_SCALE_Y, SP_TR_ROTATION, SP_TR_PIVOT_X, SP_TR_PIVOT_Y,
              SP_TR_SKEW_X, SP_TR_SKEW_Y}},
     {"기타", {SP_CLIP_CORNER, SP_OPA_LAYERED, SP_COLOR_FILTER_OPA, SP_BLEND_MODE, SP_BASE_DIR, SP_ANIM_DURATION, SP_TRANSITION}},
@@ -281,7 +281,7 @@ static void groupTitle(ImDrawList* dl, const char* title, float W) {
     ImGui::Dummy(ImVec2(W, px(26)));
 }
 
-// 03 스타일: 상태 탭, 파트·다른 상태, 속성 묶음
+// 03 스타일: 파트·상태 고르기, 속성 묶음
 void propsStyle(Widget& w, float W) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     char b[160];
@@ -289,60 +289,54 @@ void propsStyle(Widget& w, float W) {
     {
         const ImVec2 hp = ImGui::GetCursorScreenPos();
         const float hw = ImGui::GetContentRegionAvail().x;
-        styleOpen = sectionHeader("03", "스타일", nullptr, true, "빨간 표시: 테마 값을 덮어쓴 속성");
+        styleOpen = sectionHeader("03", "스타일", nullptr, true, "빨간 표시: 테마 기본값을 재정의한 속성");
         drawSharedStyleLink(w, hp, hw);
     }
     if (!styleOpen) return;
     if (!partShown(g.editPart, w.type)) g.editPart = PT_MAIN;
     const int part = g.editPart;
-    {   // 상태 탭(앞의 다섯)
-        const char* states[ST_TABS];
-        bool marks[ST_TABS];
-        for (int i = 0; i < ST_TABS; i++) { states[i] = stateKo(i); marks[i] = w.style.any(part, i); }
-        int tab = g.editState < ST_TABS ? g.editState : -1;
-        if (segTabs("##states", states, ST_TABS, &tab, marks) && tab >= 0) { g.editState = tab; g.needsBuild = true; }
-    }
-    gap(4);
-    {   // 파트와 다른 상태
-        const float half = (W - px(8)) * 0.5f;
-        pushFont(F.ui, 15);
-        int nparts = 0;
-        for (int k = 0; k < PT_COUNT; k++) nparts += partShown(k, w.type);
-        snprintf(b, sizeof b, "파트 %s", partName(part));
-        if (nparts > 1) {
-            if (comboField("##part", b, half)) {
-                for (int k = 0; k < PT_COUNT; k++) {
-                    if (!partShown(k, w.type)) continue;
-                    bool any = false;
-                    for (int s2 = 0; s2 < ST_COUNT; s2++) any = any || w.style.any(k, s2);
-                    char it[64];
-                    snprintf(it, sizeof it, "%s%s", partName(k), any ? "  ●" : "");
-                    if (ImGui::Selectable(it, k == part)) g.editPart = k;
-                }
-                endComboField();
-            }
-            tooltip("LVGL 파트: 위젯의 부분마다 따로 꾸밉니다 (MAIN 바탕, INDICATOR 값, KNOB 손잡이, ITEMS 항목 …)");
-        } else {
-            const ImVec2 tp = ImGui::GetCursorScreenPos();
-            textAt(dl, F.ui, 15, tp + ImVec2(0, px(4)), col::ink3, b);
-            ImGui::Dummy(ImVec2(half, px(26)));
-        }
-        ImGui::SameLine(0, px(8));
-        const char* more = g.editState >= ST_TABS ? stateKo(g.editState) : "다른 상태";
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(g.editState >= ST_TABS ? col::ink : col::ink3));
-        const bool open = comboField("##morestate", more, half);
-        ImGui::PopStyleColor();
-        if (open) {
-            for (int k = ST_TABS; k < ST_COUNT; k++) {
-                char it[64];
-                snprintf(it, sizeof it, "%s%s", stateKo(k), w.style.any(part, k) ? "  ●" : "");
-                if (ImGui::Selectable(it, k == g.editState)) { g.editState = k; g.needsBuild = true; }
+    // 어디를(파트), 언제(상태) 꾸미는지 고른다. 다른 칸처럼 왼쪽에 이름, 오른쪽에 값. 목록의 줄마다 한 줄 설명이 붙는다
+    static const char* const kPartWhat[PT_COUNT] = {"위젯 전체", "값을 나타내는 부분", "손잡이", "선택된 항목", "항목(버튼·셀·눈금)", "스크롤바", "커서"};
+    static const char* const kStateWhat[ST_COUNT] = {"평소 모양", "누르고 있는 동안", "켜졌거나 선택된 상태", "입력 대상으로 선택된 상태", "사용할 수 없는 상태",
+                                                     "마우스 포인터가 올라간 상태", "키보드·엔코더로 포커스된 상태", "엔코더로 값을 바꾸는 중", "스크롤하는 중",
+                                                     "코드에서 직접 켜는 상태", "코드에서 직접 켜는 상태", "코드에서 직접 켜는 상태", "코드에서 직접 켜는 상태"};
+    pushFont(F.ui, 15);
+    int nparts = 0;
+    for (int k = 0; k < PT_COUNT; k++) nparts += partShown(k, w.type);
+    if (nparts > 1) {   // 파트가 MAIN뿐인 위젯은 고를 것이 없으니 줄을 두지 않는다
+        fieldLabel("파트", part != PT_MAIN);
+        tooltip("위젯의 어느 부분을 꾸밀지 고릅니다 (LVGL 파트)");
+        snprintf(b, sizeof b, "%s · %s", partName(part), kPartWhat[part]);
+        if (comboField("##part", b, ImGui::GetContentRegionAvail().x)) {
+            const char* pn[PT_COUNT];
+            for (int k = 0; k < PT_COUNT; k++) pn[k] = partName(k);
+            describedItemsWidth(pn, kPartWhat, PT_COUNT);
+            for (int k = 0; k < PT_COUNT; k++) {
+                if (!partShown(k, w.type)) continue;
+                bool any = false;
+                for (int s2 = 0; s2 < ST_COUNT; s2++) any = any || w.style.any(k, s2);
+                if (describedItem(partName(k), kPartWhat[k], any, k == part)) g.editPart = k;
             }
             endComboField();
         }
-        tooltip("호버·키 포커스·편집·스크롤·USER_1~4 상태");
-        ImGui::PopFont();
     }
+    {
+        bool others = false;   // 기본 말고 다른 상태에 정한 값이 있는가
+        for (int k = 1; k < ST_COUNT; k++) others = others || w.style.any(part, k);
+        fieldLabel("상태", g.editState != ST_DEFAULT || others);
+        tooltip("위젯이 어떤 상태일 때의 스타일인지 고릅니다 (LVGL 상태). 빨간 점: 값을 정해 둔 상태");
+        if (comboField("##state", stateKo(g.editState), ImGui::GetContentRegionAvail().x)) {
+            const char* sn[ST_COUNT];
+            for (int k = 0; k < ST_COUNT; k++) sn[k] = stateKo(k);
+            describedItemsWidth(sn, kStateWhat, ST_COUNT);
+            for (int k = 0; k < ST_COUNT; k++) {
+                if (k == ST_TABS) ImGui::Separator();   // 자주 쓰는 다섯 뒤에 나머지
+                if (describedItem(stateKo(k), kStateWhat[k], w.style.any(part, k), k == g.editState)) { g.editState = k; g.needsBuild = true; }
+            }
+            endComboField();
+        }
+    }
+    ImGui::PopFont();
     gap(4);
     const int st = g.editState;
     auto shown = [&](int p) { return stylePartShown(p, w.type, part) || w.style.has(st, p, part); };
@@ -369,7 +363,7 @@ void propsStyle(Widget& w, float W) {
     int setMore = 0;
     for (const StyleGroup& gr : kMore) for (int p : gr.props) setMore += w.style.has(st, p, part);
     {
-        snprintf(b, sizeof b, g.styleMore ? "속성 접기" : setMore ? "속성 더 보기 · %d개 정함" : "속성 더 보기", setMore);
+        snprintf(b, sizeof b, g.styleMore ? "속성 접기" : setMore ? "속성 더 보기 · %d개 설정됨" : "속성 더 보기", setMore);
         const ImVec2 lp = ImGui::GetCursorScreenPos();
         const float lw = textW(F.ui, 14, b) + px(16);
         if (ImGui::InvisibleButton("##more", ImVec2(lw, px(24)))) g.styleMore = !g.styleMore;

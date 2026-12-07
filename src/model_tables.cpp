@@ -67,7 +67,7 @@ int typeFromKey(const char* key) {
     return -1;
 }
 
-static const char* kStateKo[ST_COUNT] = {"기본", "눌림", "체크", "포커스", "비활성", "호버", "키 포커스", "편집", "스크롤", "USER_1", "USER_2", "USER_3", "USER_4"};
+static const char* kStateKo[ST_COUNT] = {"기본", "눌림", "체크됨", "포커스", "비활성", "호버", "키 포커스", "편집", "스크롤", "USER_1", "USER_2", "USER_3", "USER_4"};
 
 static const char* kStateLv[ST_COUNT] = {"LV_STATE_DEFAULT", "LV_STATE_PRESSED", "LV_STATE_CHECKED", "LV_STATE_FOCUSED", "LV_STATE_DISABLED",
                                          "LV_STATE_HOVERED", "LV_STATE_FOCUS_KEY", "LV_STATE_EDITED", "LV_STATE_SCROLLED",
@@ -124,22 +124,22 @@ static const StylePropInfo kProps[] = {
     {"border_color", "테두리 색", true, 0, 0xFFFFFF, SK_COLOR},
     {"border_width", "테두리 두께", false, 0, 32},
     {"radius", "모서리 반경", false, 0, 999},
-    {"text_color", "글자색", true, 0, 0xFFFFFF, SK_COLOR},
-    {"text_font", "글자 크기", false, 10, 48, SK_FONT},
-    {"pad_all", "안쪽 여백", false, 0, 128},
+    {"text_color", "텍스트 색", true, 0, 0xFFFFFF, SK_COLOR},
+    {"text_font", "글꼴 크기", false, 10, 48, SK_FONT},
+    {"pad_all", "패딩", false, 0, 128},
     {"shadow_width", "그림자", false, 0, 64},
-    {"arc_color", "호 바탕색", true, 0, 0xFFFFFF, SK_COLOR},
-    {"arc_width", "호 두께", false, 1, 80},
+    {"arc_color", "아크 색", true, 0, 0xFFFFFF, SK_COLOR},
+    {"arc_width", "아크 두께", false, 1, 80},
     {"opa", "전체 불투명도", false, 0, 255, SK_PCT},
-    {"text_opa", "글자 불투명도", false, 0, 255, SK_PCT},
+    {"text_opa", "텍스트 불투명도", false, 0, 255, SK_PCT},
     {"font_face", "글꼴", false, 0, 9999, SK_FACE},
-    {"letter_space", "글자 사이", false, -8, 60},
-    {"line_space", "줄 사이", false, -20, 80},
+    {"letter_space", "자간", false, -8, 60},
+    {"line_space", "행간", false, -20, 80},
     {"text_align", "정렬", false, 0, 3, SK_ALIGN},
     {"text_decor", "밑줄·취소선", false, 0, 3, SK_DECOR},
-    {"image_opa", "그림 불투명도", false, 0, 255, SK_PCT},
-    {"image_tint", "물들일 색", true, 0, 0xFFFFFF, SK_COLOR},
-    {"image_tint_opa", "물들이기", false, 0, 255, SK_PCT},
+    {"image_opa", "이미지 불투명도", false, 0, 255, SK_PCT},
+    {"image_tint", "리컬러 색", true, 0, 0xFFFFFF, SK_COLOR},
+    {"image_tint_opa", "리컬러 강도", false, 0, 255, SK_PCT},
     {"bg_grad_color", "끝 색", true, 0, 0xFFFFFF, SK_COLOR},
     {"bg_grad_dir", "그라데이션", false, 0, 2, SK_GRAD},
     // 패딩·마진
@@ -169,7 +169,7 @@ static const StylePropInfo kProps[] = {
     {"line_rounded", "라인 둥근 끝", false, 0, 1, SK_BOOL}, {"line_color", "라인 색", true, 0, 0xFFFFFF, SK_COLOR},
     {"line_opa", "라인 불투명도", false, 0, 255, SK_PCT},
     // 호
-    {"arc_rounded", "호 둥근 끝", false, 0, 1, SK_BOOL}, {"arc_opa", "호 불투명도", false, 0, 255, SK_PCT},
+    {"arc_rounded", "아크 둥근 끝", false, 0, 1, SK_BOOL}, {"arc_opa", "아크 불투명도", false, 0, 255, SK_PCT},
     // 변형
     {"transform_width", "변형 폭", false, -400, 400}, {"transform_height", "변형 높이", false, -400, 400},
     {"translate_x", "이동 X", false, -2000, 2000}, {"translate_y", "이동 Y", false, -2000, 2000},
@@ -180,7 +180,7 @@ static const StylePropInfo kProps[] = {
     // 기타
     {"clip_corner", "모서리 자르기", false, 0, 1, SK_BOOL}, {"opa_layered", "레이어 불투명도", false, 0, 255, SK_PCT},
     {"color_filter_opa", "어둡게(컬러 필터)", false, 0, 255, SK_PCT}, {"blend_mode", "블렌드 모드", false, 0, 3, SK_ENUM, kBlend, 4},
-    {"base_dir", "기본 방향", false, 0, 2, SK_ENUM, kBaseDir, 3}, {"anim_duration", "애니메이션 시간", false, 0, 10000, SK_MS},
+    {"base_dir", "텍스트 방향", false, 0, 2, SK_ENUM, kBaseDir, 3}, {"anim_duration", "애니메이션 시간", false, 0, 10000, SK_MS},
     {"transition", "트랜지션", false, 0, 5000, SK_MS},
 };
 static_assert(sizeof kProps / sizeof kProps[0] == SP_COUNT, "kProps");
@@ -244,7 +244,7 @@ const ExtraField kExtraFields[] = {
     XF("long", longMode, 0, 4), XF("fx", fx, 0, 3), XF("fx_size", fxSize, 1, 12), XF("fx_dx", fxDx, -20, 20), XF("fx_dy", fxDy, -20, 20), XF("fx_color", fxColor, 0, 0xFFFFFF), XF("fx_opa", fxOpa, 0, 255),
     XF("focus_x", img.focusX, 0, 100), XF("focus_y", img.focusY, 0, 100), XF("blur", img.blur, 0, 40), XF("bright", img.bright, -100, 100), XF("sat", img.sat, -100, 100),
     XF("shade", img.shade, 0, 100), XF("shade_dir", img.shadeDir, 0, 2), XF("crisp", img.crisp, 0, 1), XF("cut", img.cut, 0, 100),
-    XF("flex", flex, 0, 5), XF("flex_rev", flexRev, 0, 1), XF("flex_track", flexTrack, 0, 6), XF("new_track", newTrack, 0, 1),
+    XF("group", group, 0, 1), XF("flex", flex, 0, 5), XF("flex_rev", flexRev, 0, 1), XF("flex_track", flexTrack, 0, 6), XF("new_track", newTrack, 0, 1),
     XF("grid_col_align", gridColAlign, 0, 5), XF("grid_row_align", gridRowAlign, 0, 5), XF("cell_col", cellCol, 0, 63), XF("cell_row", cellRow, 0, 63),
     XF("cell_col_span", cellColSpan, 1, 64), XF("cell_row_span", cellRowSpan, 1, 64), XF("cell_x", cellX, 0, 3), XF("cell_y", cellY, 0, 3), XF("flex_main", flexMain, 0, 5), XF("flex_cross", flexCross, 0, 2), XF("flex_gap", flexGap, 0, 400), XF("grow", grow, 0, 20),
     XF("tab_pos", tabPos, 0, 4), XF("tab_size", tabSize, 0, 200),
@@ -325,22 +325,22 @@ const char* sboSym(int op) { return kSboSym[std::clamp(op, 0, SBO_COUNT - 1)]; }
 
 // ───────────────────────── 움직임 ─────────────────────────
 static const MotionInfo kMotions[MO_COUNT] = {
-    {"fade_in", "나타나기", "HIGENIS_MO_FADE_IN", true, false, false, false, nullptr, 0, 0, 0, 500, ME_OUT},
-    {"slide_in", "밀려오기", "HIGENIS_MO_SLIDE_IN", true, false, false, true, "거리 px", 1, 800, 40, 600, ME_OUT},
-    {"grow", "커지기", "HIGENIS_MO_GROW", true, false, false, false, "시작 크기 %", 0, 99, 60, 500, ME_OVERSHOOT},
-    {"wipe", "펼치기", "HIGENIS_MO_WIPE", true, false, false, true, nullptr, 0, 0, 0, 700, ME_IN_OUT},
-    {"type", "글자 치기", "HIGENIS_MO_TYPE", true, false, false, false, nullptr, 0, 0, 0, 1200, ME_LINEAR},
-    {"fade_out", "사라지기", "HIGENIS_MO_FADE_OUT", false, true, false, false, nullptr, 0, 0, 0, 400, ME_IN_OUT},
-    {"slide_out", "밀려나기", "HIGENIS_MO_SLIDE_OUT", false, true, false, true, "거리 px", 1, 800, 40, 500, ME_IN_OUT},
-    {"shrink", "작아지기", "HIGENIS_MO_SHRINK", false, true, false, false, "끝 크기 %", 0, 99, 60, 400, ME_IN_OUT},
-    {"pulse", "두근두근", "HIGENIS_MO_PULSE", false, false, true, false, "부푸는 %", 1, 50, 6, 700, ME_IN_OUT},
-    {"blink", "깜빡이기", "HIGENIS_MO_BLINK", false, false, true, false, nullptr, 0, 0, 0, 1000, ME_LINEAR},
-    {"spin", "돌기", "HIGENIS_MO_SPIN", false, false, true, false, "각도 °", 1, 3600, 360, 2000, ME_LINEAR},
+    {"fade_in", "페이드 인", "HIGENIS_MO_FADE_IN", true, false, false, false, nullptr, 0, 0, 0, 500, ME_OUT},
+    {"slide_in", "슬라이드 인", "HIGENIS_MO_SLIDE_IN", true, false, false, true, "거리 px", 1, 800, 40, 600, ME_OUT},
+    {"grow", "스케일 인", "HIGENIS_MO_GROW", true, false, false, false, "시작 크기 %", 0, 99, 60, 500, ME_OVERSHOOT},
+    {"wipe", "와이프", "HIGENIS_MO_WIPE", true, false, false, true, nullptr, 0, 0, 0, 700, ME_IN_OUT},
+    {"type", "타이핑", "HIGENIS_MO_TYPE", true, false, false, false, nullptr, 0, 0, 0, 1200, ME_LINEAR},
+    {"fade_out", "페이드 아웃", "HIGENIS_MO_FADE_OUT", false, true, false, false, nullptr, 0, 0, 0, 400, ME_IN_OUT},
+    {"slide_out", "슬라이드 아웃", "HIGENIS_MO_SLIDE_OUT", false, true, false, true, "거리 px", 1, 800, 40, 500, ME_IN_OUT},
+    {"shrink", "스케일 아웃", "HIGENIS_MO_SHRINK", false, true, false, false, "끝 크기 %", 0, 99, 60, 400, ME_IN_OUT},
+    {"pulse", "펄스", "HIGENIS_MO_PULSE", false, false, true, false, "확대 %", 1, 50, 6, 700, ME_IN_OUT},
+    {"blink", "깜빡임", "HIGENIS_MO_BLINK", false, false, true, false, nullptr, 0, 0, 0, 1000, ME_LINEAR},
+    {"spin", "회전", "HIGENIS_MO_SPIN", false, false, true, false, "각도 °", 1, 3600, 360, 2000, ME_LINEAR},
 };
 
 const MotionInfo& motionInfo(int k) { return kMotions[std::clamp(k, 0, MO_COUNT - 1)]; }
 
-static const char* kEaseKo[ME_COUNT] = {"일정하게", "부드럽게 멈춤", "부드럽게 출발·멈춤", "살짝 넘쳤다 제자리", "통통 튀기"};
+static const char* kEaseKo[ME_COUNT] = {"Linear", "Ease out", "Ease in-out", "Overshoot", "Bounce"};
 
 static const char* kEaseKey[ME_COUNT] = {"linear", "out", "in_out", "overshoot", "bounce"};
 
@@ -407,7 +407,7 @@ const SymbolInfo kSymbols[] = {
     {"LV_SYMBOL_LOOP", 0xF079, "반복"}, {"LV_SYMBOL_PLAY", 0xF04B, "재생"}, {"LV_SYMBOL_PAUSE", 0xF04C, "일시 정지"},
     {"LV_SYMBOL_STOP", 0xF04D, "정지"}, {"LV_SYMBOL_PREV", 0xF048, "이전"}, {"LV_SYMBOL_NEXT", 0xF051, "다음"},
     {"LV_SYMBOL_EJECT", 0xF052, "꺼내기"}, {"LV_SYMBOL_SHUFFLE", 0xF074, "섞기"}, {"LV_SYMBOL_AUDIO", 0xF001, "음악"},
-    {"LV_SYMBOL_VIDEO", 0xF008, "영상"}, {"LV_SYMBOL_IMAGE", 0xF03E, "그림"}, {"LV_SYMBOL_MUTE", 0xF026, "음소거"},
+    {"LV_SYMBOL_VIDEO", 0xF008, "영상"}, {"LV_SYMBOL_IMAGE", 0xF03E, "이미지"}, {"LV_SYMBOL_MUTE", 0xF026, "음소거"},
     {"LV_SYMBOL_VOLUME_MID", 0xF027, "음량 중간"}, {"LV_SYMBOL_VOLUME_MAX", 0xF028, "음량 크게"}, {"LV_SYMBOL_BELL", 0xF0F3, "알림"},
     {"LV_SYMBOL_CALL", 0xF095, "전화"}, {"LV_SYMBOL_ENVELOPE", 0xF0E0, "편지"}, {"LV_SYMBOL_WIFI", 0xF1EB, "와이파이"},
     {"LV_SYMBOL_BLUETOOTH", 0xF293, "블루투스"}, {"LV_SYMBOL_USB", 0xF287, "USB"}, {"LV_SYMBOL_GPS", 0xF124, "위치"},
@@ -435,11 +435,11 @@ static const char* kEvLv[] = {"LV_EVENT_CLICKED", "LV_EVENT_PRESSED", "LV_EVENT_
 static const char* kEvKey[] = {"clicked", "pressed", "released", "long_pressed", "value_changed",
                                "focused", "defocused"};
 
-static const char* kEvKo[] = {"클릭", "누름", "뗌", "길게 누름", "값 변경", "포커스", "포커스 해제"};
+static const char* kEvKo[] = {"CLICKED", "PRESSED", "RELEASED", "LONG_PRESSED", "VALUE_CHANGED", "FOCUSED", "DEFOCUSED"};   // LVGL 이벤트 이름 그대로
 
 const char* eventLv(int e) { return kEvLv[e]; }
 
-static const char* kTrKo[TR_COUNT] = {"없음", "나타나기", "밀기 ←", "밀기 →", "밀기 ↑", "밀기 ↓", "덮기 ←", "덮기 →", "덮기 ↑", "덮기 ↓"};
+static const char* kTrKo[TR_COUNT] = {"없음", "페이드 인", "슬라이드 ←", "슬라이드 →", "슬라이드 ↑", "슬라이드 ↓", "오버레이 ←", "오버레이 →", "오버레이 ↑", "오버레이 ↓"};
 
 static const char* kTrKey[TR_COUNT] = {"none", "fade", "move_left", "move_right", "move_top", "move_bottom", "over_left", "over_right", "over_top", "over_bottom"};
 
@@ -453,8 +453,8 @@ const char* transKey(int t) { return kTrKey[std::clamp(t, 0, TR_COUNT - 1)]; }
 
 const char* transLv(int t) { return kTrLv[std::clamp(t, 0, TR_COUNT - 1)]; }
 
-static const char* kActKo[ACT_COUNT] = {"없음", "보이기", "숨기기", "보이기·숨기기 바꾸기", "켜기", "끄기", "켜기·끄기 바꾸기", "값 정하기", "값 더하기",
-                                        "변수 정하기", "변수 더하기", "변수 0·1 바꾸기", "스타일 붙이기", "스타일 떼기", "색 테마 바꾸기"};
+static const char* kActKo[ACT_COUNT] = {"없음", "표시", "숨기기", "표시/숨기기 토글", "체크", "체크 해제", "체크 토글", "값 설정", "값 증감",
+                                        "변수 설정", "변수 증감", "변수 토글 (0↔1)", "스타일 추가", "스타일 제거", "색 테마 변경"};
 
 static const char* kActKey[ACT_COUNT] = {"none", "show", "hide", "toggle_show", "check", "uncheck", "toggle_check", "set_value", "add_value",
                                          "var_set", "var_add", "var_toggle", "style_add", "style_remove", "theme"};

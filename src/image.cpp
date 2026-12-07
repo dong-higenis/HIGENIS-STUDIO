@@ -224,7 +224,7 @@ std::shared_ptr<const ImageAsset> load(const std::wstring& path, const Document&
     std::string name = base;
     for (int i = 2; find(d, name); i++) name = base + "_" + std::to_string(i);
     auto a = fromBytes(std::move(b), name, file);
-    if (!a) err = "그림 파일이 아니거나 지원하지 않는 형식입니다 (PNG·JPG·BMP·GIF)";
+    if (!a) err = "이미지 파일이 아니거나 지원하지 않는 형식입니다 (PNG·JPG·BMP·GIF)";
     return a;
 }
 

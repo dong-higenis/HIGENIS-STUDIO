@@ -13,6 +13,7 @@
 
 const float kScales[] = {0.5f, 1.f, 1.5f, 2.f, 3.f, 4.f, 6.f, 8.f};
 const char* kScaleTxt[] = {"1 : 2", "1 : 1", "3 : 2", "2 : 1", "3 : 1", "4 : 1", "6 : 1", "8 : 1"};
+const char* kScalePct[] = {"50%", "100%", "150%", "200%", "300%", "400%", "600%", "800%"};
 const int kScaleCount = 8;
 
 namespace canvas {
@@ -75,6 +76,19 @@ int hitTest(ImVec2 d, bool containersOnly) {
         if (d.x >= r.x1 && d.x < r.x2 + 1 && d.y >= r.y1 && d.y < r.y2 + 1) return w.id;
     }
     return 0;
+}
+
+// 묶음(x2.group인 컨테이너) 안의 위젯을 클릭했을 때 고를 것.
+// 처음에는 가장 바깥 묶음을 고르고(통째로 옮긴다), 더블클릭하거나 이미 그 안의 위젯을 고른 상태면 안의 위젯을 고른다
+int groupHit(int hit, bool enter) {
+    Screen& s = curScreen();
+    int root = 0;
+    for (const Widget* w = findWidget(s, hit); w; w = findWidget(s, w->parent))
+        if (w->x2.group && w->type == WType::Container) root = w->id;
+    if (!root || root == hit || enter) return hit;
+    for (const Widget* w = findWidget(s, g.sel); w && w->id != root; w = findWidget(s, w->parent))
+        if (w->parent == root || [&] { for (const Widget* p = findWidget(s, w->parent); p; p = findWidget(s, p->parent)) if (p->id == root) return true; return false; }()) return hit;   // 이미 안에 들어와 있다
+    return root;
 }
 
 // ── 스냅 ──
@@ -176,7 +190,7 @@ void drawInlineEdit(ImDrawList* dl) {
         if (*t != g.inlineBuf) {
             *t = g.inlineBuf;
             g.needsBuild = true;
-            commit(w->name + " 글자");
+            commit(w->name + " 텍스트");
         }
     }
     g.inlineEdit = 0;
@@ -230,7 +244,7 @@ void Frame::hoverTargets() {
         setScale(g.scaleIdx + (io.MouseWheel > 0 ? 1 : -1), m);
 
     // 호버
-    g.hover = (canvasHover && g.drag == Drag::None && !g.sim) ? hitTest(md, false) : 0;
+    g.hover = (canvasHover && g.drag == Drag::None && !g.sim) ? groupHit(hitTest(md, false), false) : 0;
 
     // 선택 손잡이
     selR = g.sel ? rectOf(g.sel) : nullptr;
@@ -295,8 +309,8 @@ void Frame::contextMenu() {
             if (ImGui::MenuItem("붙여넣기", "Ctrl+V", false, !clipEmpty())) pasteClip();
             if (ImGui::MenuItem("복제", "Ctrl+D")) duplicateSelected();
             ImGui::Separator();
-            if (ImGui::MenuItem(w->hidden ? "보이기" : "숨기기", "H")) toggleHideSelected();
-            if (ImGui::MenuItem(w->locked ? "잠금 풀기" : "잠그기", "L")) toggleLockSelected();
+            if (ImGui::MenuItem(w->hidden ? "표시" : "숨기기", "H")) toggleHideSelected();
+            if (ImGui::MenuItem(w->locked ? "잠금 해제" : "잠금", "L")) toggleLockSelected();
             compMenuItems(g.ctxDev);
             if (ImGui::BeginMenu("정렬")) {
                 for (int op = 0; op < AO_COUNT; op++) {
@@ -322,10 +336,11 @@ void Frame::contextMenu() {
             compMenuItems(g.ctxDev);
             ImGui::Separator();
             const bool anyGuide = !g.doc.guidesV.empty() || !g.doc.guidesH.empty();
-            if (ImGui::MenuItem("안내선 모두 지우기", nullptr, false, anyGuide)) {
+            if (ImGui::MenuItem("스톡 에셋…")) g.openStock = true;
+            if (ImGui::MenuItem("안내선 모두 삭제", nullptr, false, anyGuide)) {
                 g.doc.guidesV.clear();
                 g.doc.guidesH.clear();
-                commit("안내선 모두 지우기");
+                commit("안내선 모두 삭제");
             }
             ImGui::PopFont();
         }

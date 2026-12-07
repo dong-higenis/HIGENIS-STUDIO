@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-void platformUploadCanvas(const uint32_t* bgra, int w, int h, int prescale, int slot = 0);   // 0 화면, 1 비침, 2 표준도 견본, 3 그림 견본, 4 글꼴 견본
+void platformUploadCanvas(const uint32_t* bgra, int w, int h, int prescale, int slot = 0);   // 0 화면, 1 비침, 2 표준도 견본, 3 그림 견본, 4 글꼴 견본, 5 스톡 견본
 void* platformCanvasTexture(int slot = 0);
 std::wstring platformAssetsDir();
 void platformSetTitle(const std::wstring& t);

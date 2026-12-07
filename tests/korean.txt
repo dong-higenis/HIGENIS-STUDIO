@@ -5,7 +5,7 @@ expect ime 0
 select lbl_title
 wait 3
 expect ime 0
-move 1350 415
+move 1350 447
 wait 2
 down 0
 wait 1
@@ -39,7 +39,7 @@ click 720 730
 wait 5
 expect sel -
 expect ime 0
-expect note lbl_title 글자
+expect note lbl_title 텍스트
 expect dirty 1
 keydown g
 keyup g

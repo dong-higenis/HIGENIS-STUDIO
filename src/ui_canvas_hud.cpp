@@ -168,7 +168,7 @@ void drawRevTable(ImDrawList* dl, ImVec2 p, float W, int rows) {
         textAt(dl, F.ui, 14, ImVec2(p.x + c1 + px(6), y + px(2)), nc, note.c_str());
         dl->PopClipRect();
         textAt(dl, F.mono, 11, ImVec2(q.x - c3 + px(6), y + px(4)), alpha(col::ink3, a), r.time.c_str());
-        if (hv && !cur) tooltip(future ? "이 시점으로 다시 진행" : "이 시점으로 되돌아가기");
+        if (hv && !cur) tooltip(future ? "이 시점으로 다시 실행" : "이 시점으로 되돌아가기");
         y += rowH;
         if (i < first + show - 1) hline(dl, p.x + 1, q.x - 1, y, alpha(col::hair, a));
     }
@@ -255,7 +255,7 @@ void drawTitleBlock(ImDrawList* dl, ImVec2 p, float W, bool mini) {
         stamp(dl, sc, px(15), "검", nullptr, -0.2f, a);
         if (advice) {
             char b[16];
-            snprintf(b, sizeof b, "권고 %d", advice);
+            snprintf(b, sizeof b, "경고 %d", advice);
             textAt(dl, F.ui, 12, ImVec2(c3a + px(7), y2 + px(20)), alpha(col::ink2, a), b);
         }
     } else {

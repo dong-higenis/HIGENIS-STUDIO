@@ -159,7 +159,7 @@ static bool drawBoard() {
                 }
             }
         } else if (g.doc.resW != g.doc.resH && (g.doc.resW > g.doc.resH) != ((bd.rotation & 1) != 0))
-            warn(g.doc.resW > g.doc.resH ? "가로 도면입니다. 방향 1이나 3을 고르세요." : "세로 도면입니다. 방향 0이나 2를 고르세요.");
+            warn(g.doc.resW > g.doc.resH ? "가로 도면입니다. 방향 1이나 3을 선택하세요." : "세로 도면입니다. 방향 0이나 2를 선택하세요.");
         if (bd.driver == 0) noteText("칩과 핀은 TFT_eSPI의 User_Setup.h를 따릅니다.");
         if (bd.driver == 1 || bd.driver == 2) {
             pins("SCK", &bd.sck, "MOSI", &bd.mosi);
@@ -185,10 +185,10 @@ static bool drawBoard() {
             pins("SCK", &bd.tsck, "MOSI", &bd.tmosi);
             pins("MISO", &bd.tmiso, nullptr, nullptr);
             const float w = (W - px(16)) * 0.5f;
-            if (scrubInt("##tx0", "X 처음", &bd.tx0, 0, 4095, w) == 2) done("보정");
+            if (scrubInt("##tx0", "X 시작", &bd.tx0, 0, 4095, w) == 2) done("보정");
             ImGui::SameLine(0, px(16));
             if (scrubInt("##tx1", "X 끝", &bd.tx1, 0, 4095, w) == 2) done("보정");
-            if (scrubInt("##ty0", "Y 처음", &bd.ty0, 0, 4095, w) == 2) done("보정");
+            if (scrubInt("##ty0", "Y 시작", &bd.ty0, 0, 4095, w) == 2) done("보정");
             ImGui::SameLine(0, px(16));
             if (scrubInt("##ty1", "Y 끝", &bd.ty1, 0, 4095, w) == 2) done("보정");
             flag("X·Y 바꿈", &bd.tswap);
@@ -216,7 +216,7 @@ static bool drawBoard() {
     }
     gap(12);
     const bool need = usesSd(g.doc);
-    if (sectionHeader("04", "SD 카드", need ? "그림이 씀" : bd.sd ? "씀" : "안 씀")) {
+    if (sectionHeader("04", "SD 카드", need ? "이미지에 사용" : bd.sd ? "씀" : "안 씀")) {
         if (!need) flag("카드 쓰기", &bd.sd);
         if (need || bd.sd) {
             combo("연결", &bd.sdmmc, 2, [](int i) { return i ? "SDMMC 4비트 (ESP32-P4·S3)" : "SPI"; });
@@ -257,7 +257,7 @@ static bool drawBoard() {
                 seg(fp.fonts + fp.builtin, col::ink2);
                 dl->AddRect(p, p + ImVec2(W, h), col::hair2);
                 ImGui::Dummy(ImVec2(W, h + px(4)));
-                snprintf(hb, sizeof hb, "LVGL·보드 %d KB · 그림 %d KB · 글꼴 %d KB", fp.base / 1024, fp.images / 1024, (fp.fonts + fp.builtin) / 1024);
+                snprintf(hb, sizeof hb, "LVGL·보드 %d KB · 이미지 %d KB · 글꼴 %d KB", fp.base / 1024, fp.images / 1024, (fp.fonts + fp.builtin) / 1024);
                 noteText(hb);
                 snprintf(hb, sizeof hb, " · 앱 칸 %.1f MB의 약 %d%%", fp.appMax / 1048576.0, (int)(100.0 * fp.total / fp.appMax + 0.5));
                 noteText((std::string(fp.p4 ? "" : "ESP32라면 ") + "도구 > Partition Scheme > " + fp.scheme + hb).c_str());
@@ -377,7 +377,7 @@ void drawExportDialog(ImGuiViewport* vp) {
             if (shownOf != (const void*)gf.text.data() || shownLen != gf.text.size()) {   // 그림 배열처럼 긴 것은 앞부분만
                 shownOf = gf.text.data();
                 shownLen = gf.text.size();
-                if (gf.binary) shown = "이진 파일 " + std::to_string(gf.text.size()) + " 바이트\n\nLVGL 그림 파일(.bin)입니다.\nSD 카드의 " + gf.name.substr(2) + " 에 두세요.";
+                if (gf.binary) shown = "이진 파일 " + std::to_string(gf.text.size()) + " 바이트\n\nLVGL 이미지 파일(.bin)입니다.\nSD 카드의 " + gf.name.substr(2) + " 에 두세요.";
                 else shown = gf.text.size() > 120000 ? gf.text.substr(0, 4000) + "\n… 이하 생략" : gf.text;
             }
             drawCodeView(shown, ImVec2(wp.x + ws.x - px(32) - codeX - (boardW > 0 ? boardW + px(18) : 0.f), wp.y + ws.y - bottomH - top - px(8)));

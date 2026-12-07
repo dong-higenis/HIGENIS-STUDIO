@@ -1,0 +1,78 @@
+# 속성 패널 위의 섹션 바로가기: 아이콘을 누르면 그 섹션이 패널 맨 위로 온다
+wait 5
+standard 0
+wait 8
+select btn_comfort
+wait 5
+expect events:btn_comfort 1
+
+# 이벤트: 화면 아래에 있던 "+ 이벤트 추가"가 위로 올라와 눌린다
+move 1323 64
+wait 2
+down
+up
+wait 6
+move 1250 738
+wait 2
+down
+up
+wait 4
+expect events:btn_comfort 2
+expect note btn_comfort 이벤트 추가
+
+# 치수로 돌아가면 X 칸이 제자리에 있다(끌어서 +10)
+move 1221 64
+wait 2
+down
+up
+wait 6
+expect xy:btn_comfort 260,118
+move 1290 230
+wait 2
+down
+wait 2
+move 1320 230
+wait 2
+up
+wait 4
+expect xy:btn_comfort 270,118
+
+# 스타일의 파트·상태 목록: 아크는 파트가 여럿이라 파트 줄이 있고, 상태 목록에서 눌림을 고른다
+select arc_target
+wait 6
+expect editstate 0
+expect editpart MAIN
+move 1289 64
+wait 2
+down 0
+wait 1
+up 0
+wait 8
+move 1400 172
+wait 2
+down 0
+wait 1
+up 0
+wait 6
+expect popup 1
+move 1300 235
+wait 2
+down 0
+wait 1
+up 0
+wait 6
+expect popup 0
+expect editstate 1
+move 1400 142
+wait 2
+down 0
+wait 1
+up 0
+wait 6
+move 1300 205
+wait 2
+down 0
+wait 1
+up 0
+wait 6
+expect editpart INDICATOR

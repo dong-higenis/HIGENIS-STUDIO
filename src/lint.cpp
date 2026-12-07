@@ -30,7 +30,7 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
                 if (!src->empty())
                     for (size_t i = 1; i < d.langs.size(); i++)
                         if (i - 1 >= w.tr.size() || w.tr[i - 1].empty()) { out.push_back({w.id, false, "번역 없음: " + d.langs[i]}); break; }
-        if (!w.bind.empty() && !findVar(d, w.bind)) out.push_back({w.id, true, "없는 변수 " + w.bind + "에 묶임"});
+        if (!w.bind.empty() && !findVar(d, w.bind)) out.push_back({w.id, true, "없는 변수 " + w.bind + "에 바인딩됨"});
         for (int k = 0; k < SB_COUNT; k++)
             if (!w.sb[k].var.empty() && !findVar(d, w.sb[k].var)) out.push_back({w.id, true, std::string(sbLv(k)) + " 조건: 없는 변수 " + w.sb[k].var});
         for (auto& e : w.events) {
@@ -70,10 +70,10 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
             int missing = 0;
             const std::vector<std::string> names = imageNames(w);
             for (const std::string& n : names) missing += !image::find(d, n);
-            if (names.empty() || (w.type == WType::ImageButton && w.text.empty())) out.push_back({w.id, false, "그림이 없음 — 설정에서 그림을 고르세요"});
-            else if (missing) out.push_back({w.id, true, "도면에 없는 그림 " + std::to_string(missing) + "개"});
+            if (names.empty() || (w.type == WType::ImageButton && w.text.empty())) out.push_back({w.id, false, "이미지가 없음 — 설정에서 이미지를 선택하세요"});
+            else if (missing) out.push_back({w.id, true, "도면에 없는 이미지 " + std::to_string(missing) + "개"});
             const int kb = (int)names.size() * std::max(1, w.w) * std::max(1, w.h) * (d.depth == 16 ? 2 : 4) / 1024;
-            if (kb > 512) out.push_back({w.id, false, "그림들이 플래시 " + std::to_string(kb) + " KB를 차지함"});
+            if (kb > 512) out.push_back({w.id, false, "이미지들이 플래시 " + std::to_string(kb) + " KB를 차지함"});
         }
         if (w.type == WType::Canvas && !w.hidden) {
             const int kb = std::max(1, w.w) * std::max(1, w.h) * (d.depth == 16 ? 2 : 4) / 1024;
@@ -91,12 +91,12 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
         }
         if (w.type == WType::Image && !w.hidden) {
             const bool have = image::find(d, w.text) != nullptr;
-            if (!have && w.text.empty() && w.text2.empty()) out.push_back({w.id, false, "그림이 없음 — 파일을 끌어다 놓거나 불러오세요"});
+            if (!have && w.text.empty() && w.text2.empty()) out.push_back({w.id, false, "이미지가 없음 — 파일을 드래그하거나 불러오세요"});
             if (have && !image::onSd(w)) {
                 int iw, ih;
                 image::size(d, w, iw, ih);
                 const int kb = iw * ih * (d.depth == 16 ? 2 : 4) / 1024;
-                if (kb > 512) out.push_back({w.id, false, "그림이 플래시 " + std::to_string(kb) + " KB를 차지함 — SD 카드에 두는 것도 좋음"});
+                if (kb > 512) out.push_back({w.id, false, "이미지가 플래시 " + std::to_string(kb) + " KB를 차지함 — SD 카드에 두는 것도 좋음"});
             }
         }
         int fsz, fid;
@@ -109,7 +109,7 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
         }
         if (w.type == WType::Label && !w.hidden && r && w.x2.fx < 2) {   // 그림 위 글자가 읽히는가
             const double share = image::hardToRead(d, s, w, coords, (uint32_t)view.styleValue(w.id, SP_TEXT_COLOR));
-            if (share > 0.18) out.push_back({w.id, false, "그림 위 글자의 " + std::to_string((int)(share * 100)) + "%가 잘 안 보임 — 글자 꾸밈이나 그늘을 써 보세요"});
+            if (share > 0.18) out.push_back({w.id, false, "이미지 위 글자의 " + std::to_string((int)(share * 100)) + "%가 잘 안 보임 — 텍스트 효과나 음영을 사용해 보세요"});
         }
         std::string missing;
         std::set<uint32_t> seen;

@@ -10,7 +10,7 @@ expect widgets 13
 expect sel img_1
 expect image:img_1 photo.jpg 320x240
 expect wh:img_1 218,163
-expect note img_1 그림 photo.jpg
+expect note img_1 이미지 photo.jpg
 expect errors 0
 expect fit:img_1 0
 expect place:img_1 0
@@ -33,29 +33,29 @@ select img_1
 wait 4
 shot @tmp_imt_1.png
 wait 1
-move 1364 520
+move 1364 552
 wait 2
 down 0
 wait 1
 up 0
 wait 5
 expect fit:img_1 1
-expect note img_1 맞추기 맞춤
-move 1450 520
+expect note img_1 맞춤 방식 맞춤
+move 1450 552
 wait 2
 down 0
 wait 1
 up 0
 wait 5
 expect fit:img_1 3
-move 1386 694
+move 1386 726
 wait 2
 down 0
 wait 1
 up 0
 wait 5
 expect place:img_1 1
-expect note img_1 보관 SD 카드
+expect note img_1 저장 위치 SD 카드
 drop 1000 300 @img/로고.png
 wait 6
 expect images 2

@@ -3,19 +3,19 @@ select btn_start
 wait 3
 
 expect sel btn_start
-move 1290 198
+move 1290 230
 wait 2
 down 0
 wait 1
-move 1300 198
+move 1300 230
 wait 1
-move 1320 198
+move 1320 230
 wait 2
 up 0
 wait 3
 expect xy:btn_start 366,212
 expect note btn_start X 366
-move 1290 226
+move 1290 258
 wait 2
 down 0
 wait 1
@@ -30,7 +30,7 @@ keyup enter
 wait 3
 
 expect wh:btn_start 120,40
-move 1400 385
+move 1400 417
 wait 2
 down 0
 wait 1
@@ -50,8 +50,8 @@ keyup enter
 wait 3
 
 expect text:btn_start 켜기
-expect note btn_start 글자
-move 1255 294
+expect note btn_start 텍스트
+move 1255 326
 wait 2
 down 0
 wait 1
@@ -60,14 +60,12 @@ wait 3
 
 expect align:btn_start 8
 expect abs:btn_start 366,212,120,40
-move 1269 493
-wait 2
-down 0
-wait 1
-up 0
+# 눌림 상태의 배경색(상태 목록은 nav.txt에서 눌러 본다)
+state 1
+wait 4
 wait 3
 
-move 1400 864
+move 1400 856
 wait 2
 down 0
 wait 1
@@ -75,11 +73,11 @@ up 0
 wait 3
 
 expect popup 1
-move 1300 557
+move 1300 589
 wait 1
 down 0
 wait 1
-move 1390 607
+move 1390 639
 wait 2
 up 0
 wait 3

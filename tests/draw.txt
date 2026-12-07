@@ -1,5 +1,5 @@
 wait 5
-move 201 133
+move 201 170
 wait 2
 down 0
 wait 1
@@ -21,11 +21,11 @@ expect armed -1
 expect sel btn_1
 expect wh:btn_1 96,32
 expect xy:btn_1 40,224
-move 57 133
+move 57 170
 wait 2
 down 0
 wait 1
-move 80 160
+move 80 197
 wait 1
 dev 300 100
 wait 2
@@ -33,11 +33,18 @@ up 0
 wait 3
 expect sel obj_1
 expect widgets 14
-move 201 313
+# LED는 "표시" 묶음에 있다: 탭을 눌러 바꾼다
+move 158 117
 wait 2
 down 0
 wait 1
-move 220 330
+up 0
+wait 4
+move 201 170
+wait 2
+down 0
+wait 1
+move 220 187
 wait 1
 dev 300 100
 wait 2

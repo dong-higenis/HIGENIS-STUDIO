@@ -147,7 +147,7 @@ static int colorBoard(int* rgb) {
         for (auto& c : g.doc.colors) if (np < 40) pal[np++] = c.rgb & 0xFFFFFF;
         row("팔레트", pal, np);
     }
-    row("이 도면에 쓴 색", used, nu);
+    row("이 도면에서 사용한 색", used, nu);
     static const int lv[] = {0xF44336, 0xE91E63, 0x9C27B0, 0x673AB7, 0x3F51B5, 0x2196F3, 0x03A9F4, 0x00BCD4, 0x009688, 0x4CAF50,
                              0x8BC34A, 0xCDDC39, 0xFFEB3B, 0xFFC107, 0xFF9800, 0xFF5722, 0x795548, 0x607D8B, 0x9E9E9E, 0xFFFFFF};
     row("LVGL 팔레트", lv, 20);

@@ -116,11 +116,26 @@ void higenis_fx(lv_obj_t * label, int kind, int size, int dx, int dy, uint32_t r
 
 /* ───────────────────────── 움직임 ───────────────────────── */
 
+/* 위젯 하나에 건 움직임들. 숨었다가 다시 보일 때(higenis_show) 처음부터 다시 하려고 기억해 둔다.
+ * lv_anim의 var는 이 목록이다. 그래서 이 위젯의 움직임만 골라 지울 수 있고, 위젯 자체에 걸린 LVGL 애니메이션(스피너 등)은 건드리지 않는다. */
 typedef struct {
-    int kind, dir, amount;
-    lv_opa_t base_opa;      /* 움직이기 전의 불투명도 */
+    int kind, ease, dir, amount, repeat;
+    uint32_t delay, dur;
+} mo_spec_t;
+
+typedef struct {
+    lv_obj_t * obj;
+    mo_spec_t * specs;
+    uint32_t count;
+    lv_opa_t base_opa;      /* 움직이기 전의 모습 */
+    int32_t base_tx, base_ty, base_sx, base_sy, base_rot;
     char * text;            /* 글자 치기: 전체 글 */
     uint32_t chars;         /* 글자 수(UTF-8) */
+} mo_list_t;
+
+typedef struct {
+    mo_list_t * list;
+    int kind, dir, amount;
     bool hid;               /* 펼치기: 너무 얇아 잠시 감췄다 */
 } motion_t;
 
@@ -133,7 +148,7 @@ static lv_opa_t mo_opa(const motion_t * m, int32_t v)
 {
     if (v < 0) v = 0;
     if (v > MO_FULL) v = MO_FULL;
-    return (lv_opa_t)((int32_t)m->base_opa * v / MO_FULL);
+    return (lv_opa_t)((int32_t)m->list->base_opa * v / MO_FULL);
 }
 
 static void mo_translate(lv_obj_t * obj, int dir, int32_t d)
@@ -166,7 +181,8 @@ static uint32_t mo_bytes(const char * t, uint32_t n)
 static void mo_exec(lv_anim_t * a, int32_t v)
 {
     motion_t * m = (motion_t *)lv_anim_get_user_data(a);
-    lv_obj_t * obj = (lv_obj_t *)a->var;
+    mo_list_t * l = m->list;
+    lv_obj_t * obj = l->obj;
     switch (m->kind) {
     case HIGENIS_MO_FADE_IN: lv_obj_set_style_opa(obj, mo_opa(m, v), 0); break;
     case HIGENIS_MO_FADE_OUT: lv_obj_set_style_opa(obj, mo_opa(m, MO_FULL - v), 0); break;
@@ -193,24 +209,25 @@ static void mo_exec(lv_anim_t * a, int32_t v)
             s = MO_MIN_SCALE;
             if (!m->hid) { lv_obj_set_style_opa(obj, LV_OPA_TRANSP, 0); m->hid = true; }
         }
-        else if (m->hid) { lv_obj_set_style_opa(obj, m->base_opa, 0); m->hid = false; }
+        else if (m->hid) { lv_obj_set_style_opa(obj, l->base_opa, 0); m->hid = false; }
         if (m->dir == HIGENIS_DIR_LEFT || m->dir == HIGENIS_DIR_RIGHT) lv_obj_set_style_transform_scale_x(obj, s, 0);
         else lv_obj_set_style_transform_scale_y(obj, s, 0);
         break;
     }
     case HIGENIS_MO_TYPE: {
-        int32_t n = (int32_t)m->chars * v / MO_FULL;
+        if (l->text == NULL) break;
+        int32_t n = (int32_t)l->chars * v / MO_FULL;
         if (n < 0) n = 0;
-        if (n > (int32_t)m->chars) n = (int32_t)m->chars;
-        const uint32_t len = mo_bytes(m->text, (uint32_t)n);
-        const char keep = m->text[len];
-        m->text[len] = 0;
-        if (strcmp(lv_label_get_text(obj), m->text) != 0) lv_label_set_text(obj, m->text);
-        m->text[len] = keep;
+        if (n > (int32_t)l->chars) n = (int32_t)l->chars;
+        const uint32_t len = mo_bytes(l->text, (uint32_t)n);
+        const char keep = l->text[len];
+        l->text[len] = 0;
+        if (strcmp(lv_label_get_text(obj), l->text) != 0) lv_label_set_text(obj, l->text);
+        l->text[len] = keep;
         break;
     }
     case HIGENIS_MO_PULSE: mo_scale(obj, 100 * MO_FULL + m->amount * v); break;
-    case HIGENIS_MO_BLINK: lv_obj_set_style_opa(obj, (v < MO_FULL / 2 || v >= MO_FULL) ? m->base_opa : LV_OPA_TRANSP, 0); break;
+    case HIGENIS_MO_BLINK: lv_obj_set_style_opa(obj, (v < MO_FULL / 2 || v >= MO_FULL) ? l->base_opa : LV_OPA_TRANSP, 0); break;
     case HIGENIS_MO_SPIN: lv_obj_set_style_transform_rotation(obj, (int32_t)m->amount * 10 * v / MO_FULL, 0); break;
     default: break;
     }
@@ -219,53 +236,67 @@ static void mo_exec(lv_anim_t * a, int32_t v)
 static void mo_deleted(lv_anim_t * a)
 {
     motion_t * m = (motion_t *)lv_anim_get_user_data(a);
-    if (m == NULL) return;
-    if (m->text) lv_free(m->text);
-    lv_free(m);
+    if (m) lv_free(m);
 }
 
-void higenis_motion(lv_obj_t * obj, int kind, uint32_t delay, uint32_t dur, int ease, int dir, int amount, int repeat)
+/* 위젯이 지워지면 움직임도 멈추고 목록을 버린다 */
+static void mo_obj_deleted(lv_event_t * e)
 {
-    if (obj == NULL) return;
-    if (kind == HIGENIS_MO_TYPE && !lv_obj_check_type(obj, &lv_label_class)) return;
+    mo_list_t * l = (mo_list_t *)lv_event_get_user_data(e);
+    lv_anim_delete(l, NULL);
+    if (l->specs) lv_free(l->specs);
+    if (l->text) lv_free(l->text);
+    lv_free(l);
+}
+
+static mo_list_t * mo_list_of(lv_obj_t * obj)
+{
+    const uint32_t n = lv_obj_get_event_count(obj);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_event_dsc_t * d = lv_obj_get_event_dsc(obj, i);
+        if (d && lv_event_dsc_get_cb(d) == mo_obj_deleted) return (mo_list_t *)lv_event_dsc_get_user_data(d);
+    }
+    return NULL;
+}
+
+/* obj나 그 부모 가운데 숨은 것이 있는가 */
+static bool mo_hidden(lv_obj_t * obj)
+{
+    for (; obj; obj = lv_obj_get_parent(obj))
+        if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return true;
+    return false;
+}
+
+static void mo_start(mo_list_t * l, const mo_spec_t * s)
+{
+    lv_obj_t * obj = l->obj;
     motion_t * m = (motion_t *)lv_malloc(sizeof(motion_t));
     if (m == NULL) return;
     lv_memzero(m, sizeof(motion_t));
-    m->kind = kind;
-    m->dir = dir;
-    m->amount = amount;
-    /* 앞서 건 움직임이 불투명도를 이미 바꿨을 수 있으니 그것이 기억한 값을 쓴다 */
-    m->base_opa = lv_obj_get_style_opa(obj, LV_PART_MAIN);
-    lv_anim_t * prev = lv_anim_get(obj, NULL);
-    if (prev && prev->custom_exec_cb == mo_exec && lv_anim_get_user_data(prev)) m->base_opa = ((motion_t *)lv_anim_get_user_data(prev))->base_opa;
-    if (kind == HIGENIS_MO_TYPE) {
-        const char * t = lv_label_get_text(obj);
-        const uint32_t len = (uint32_t)lv_strlen(t);
-        m->text = (char *)lv_malloc(len + 1);
-        if (m->text == NULL) { lv_free(m); return; }
-        lv_memcpy(m->text, t, len + 1);
-        for (uint32_t i = 0; i < len; i++) if ((t[i] & 0xC0) != 0x80) m->chars++;
-    }
+    m->list = l;
+    m->kind = s->kind;
+    m->dir = s->dir;
+    m->amount = s->amount;
     /* 크기와 회전은 가운데를, 펼치기는 시작하는 쪽을 축으로 */
-    if (kind == HIGENIS_MO_GROW || kind == HIGENIS_MO_SHRINK || kind == HIGENIS_MO_PULSE || kind == HIGENIS_MO_SPIN) {
+    if (s->kind == HIGENIS_MO_GROW || s->kind == HIGENIS_MO_SHRINK || s->kind == HIGENIS_MO_PULSE || s->kind == HIGENIS_MO_SPIN) {
         lv_obj_set_style_transform_pivot_x(obj, lv_pct(50), 0);
         lv_obj_set_style_transform_pivot_y(obj, lv_pct(50), 0);
     }
-    if (kind == HIGENIS_MO_WIPE) {
-        lv_obj_set_style_transform_pivot_x(obj, dir == HIGENIS_DIR_RIGHT ? lv_pct(100) : 0, 0);
-        lv_obj_set_style_transform_pivot_y(obj, dir == HIGENIS_DIR_DOWN ? lv_pct(100) : 0, 0);
+    if (s->kind == HIGENIS_MO_WIPE) {
+        lv_obj_set_style_transform_pivot_x(obj, s->dir == HIGENIS_DIR_RIGHT ? lv_pct(100) : 0, 0);
+        lv_obj_set_style_transform_pivot_y(obj, s->dir == HIGENIS_DIR_DOWN ? lv_pct(100) : 0, 0);
     }
 
     lv_anim_t a;
     lv_anim_init(&a);
-    lv_anim_set_var(&a, obj);
+    lv_anim_set_var(&a, l);
     lv_anim_set_custom_exec_cb(&a, mo_exec);
     lv_anim_set_user_data(&a, m);
     lv_anim_set_deleted_cb(&a, mo_deleted);
     lv_anim_set_values(&a, 0, MO_FULL);
-    lv_anim_set_duration(&a, dur ? dur : 1);
-    lv_anim_set_delay(&a, delay);
-    switch (ease) {
+    lv_anim_set_duration(&a, s->dur ? s->dur : 1);
+    lv_anim_set_delay(&a, s->delay);
+    switch (s->ease) {
     case HIGENIS_EASE_OUT: lv_anim_set_path_cb(&a, lv_anim_path_ease_out); break;
     case HIGENIS_EASE_IN_OUT: lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out); break;
     case HIGENIS_EASE_OVERSHOOT: lv_anim_set_path_cb(&a, lv_anim_path_overshoot); break;
@@ -273,31 +304,121 @@ void higenis_motion(lv_obj_t * obj, int kind, uint32_t delay, uint32_t dur, int 
     default: lv_anim_set_path_cb(&a, lv_anim_path_linear); break;
     }
     /* 들어오는 움직임만 기다리는 동안 첫 모습(숨김)을 미리 보인다 */
-    const bool enter = kind <= HIGENIS_MO_TYPE;
+    const bool enter = s->kind <= HIGENIS_MO_TYPE;
     lv_anim_set_early_apply(&a, enter);
-    if (repeat) {
+    if (s->repeat) {
         lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
-        if (kind != HIGENIS_MO_SPIN && kind != HIGENIS_MO_BLINK) {
+        if (s->kind != HIGENIS_MO_SPIN && s->kind != HIGENIS_MO_BLINK) {
 #if LVGL_VERSION_MAJOR > 9 || (LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR >= 3)
-            lv_anim_set_reverse_duration(&a, dur);
+            lv_anim_set_reverse_duration(&a, s->dur);
 #elif LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR == 2
-            lv_anim_set_playback_duration(&a, dur);
+            lv_anim_set_playback_duration(&a, s->dur);
 #else
-            lv_anim_set_playback_time(&a, dur);
+            lv_anim_set_playback_time(&a, s->dur);
 #endif
         }
     }
-    else if (kind == HIGENIS_MO_PULSE) {
+    else if (s->kind == HIGENIS_MO_PULSE) {
         /* 한 번이면 부풀었다가 돌아온다 */
 #if LVGL_VERSION_MAJOR > 9 || (LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR >= 3)
-        lv_anim_set_reverse_duration(&a, dur);
+        lv_anim_set_reverse_duration(&a, s->dur);
 #elif LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR == 2
-        lv_anim_set_playback_duration(&a, dur);
+        lv_anim_set_playback_duration(&a, s->dur);
 #else
-        lv_anim_set_playback_time(&a, dur);
+        lv_anim_set_playback_time(&a, s->dur);
 #endif
     }
     lv_anim_start(&a);
+}
+
+void higenis_motion(lv_obj_t * obj, int kind, uint32_t delay, uint32_t dur, int ease, int dir, int amount, int repeat)
+{
+    if (obj == NULL) return;
+    if (kind == HIGENIS_MO_TYPE && !lv_obj_check_type(obj, &lv_label_class)) return;
+    mo_list_t * l = mo_list_of(obj);
+    if (l == NULL) {   /* 처음 거는 움직임: 움직이기 전의 모습을 기억한다 */
+        l = (mo_list_t *)lv_malloc(sizeof(mo_list_t));
+        if (l == NULL) return;
+        lv_memzero(l, sizeof(mo_list_t));
+        l->obj = obj;
+        l->base_opa = lv_obj_get_style_opa(obj, LV_PART_MAIN);
+        l->base_tx = lv_obj_get_style_translate_x(obj, LV_PART_MAIN);
+        l->base_ty = lv_obj_get_style_translate_y(obj, LV_PART_MAIN);
+        l->base_sx = lv_obj_get_style_transform_scale_x(obj, LV_PART_MAIN);
+        l->base_sy = lv_obj_get_style_transform_scale_y(obj, LV_PART_MAIN);
+        l->base_rot = lv_obj_get_style_transform_rotation(obj, LV_PART_MAIN);
+        lv_obj_add_event_cb(obj, mo_obj_deleted, LV_EVENT_DELETE, l);
+    }
+    if (kind == HIGENIS_MO_TYPE && l->text == NULL) {
+        const char * t = lv_label_get_text(obj);
+        const uint32_t len = (uint32_t)lv_strlen(t);
+        l->text = (char *)lv_malloc(len + 1);
+        if (l->text == NULL) return;
+        lv_memcpy(l->text, t, len + 1);
+        for (uint32_t i = 0; i < len; i++) if ((t[i] & 0xC0) != 0x80) l->chars++;
+    }
+    mo_spec_t * specs = (mo_spec_t *)lv_realloc(l->specs, sizeof(mo_spec_t) * (l->count + 1));
+    if (specs == NULL) return;
+    l->specs = specs;
+    mo_spec_t * s = &specs[l->count++];
+    s->kind = kind;
+    s->delay = delay;
+    s->dur = dur;
+    s->ease = ease;
+    s->dir = dir;
+    s->amount = amount;
+    s->repeat = repeat;
+    /* 숨어 있으면 보일 때(higenis_show) 시작한다 */
+    if (!mo_hidden(obj)) mo_start(l, s);
+}
+
+/* 하던 움직임을 지우고 움직이기 전 모습으로 돌린 뒤 처음부터 */
+static void mo_replay(mo_list_t * l)
+{
+    lv_obj_t * obj = l->obj;
+    lv_anim_delete(l, NULL);
+    bool opa = false, move = false, scale = false, rot = false;
+    for (uint32_t i = 0; i < l->count; i++) {
+        const int k = l->specs[i].kind;
+        if (k != HIGENIS_MO_TYPE && k != HIGENIS_MO_PULSE && k != HIGENIS_MO_SPIN) opa = true;
+        if (k == HIGENIS_MO_SLIDE_IN || k == HIGENIS_MO_SLIDE_OUT) move = true;
+        if (k == HIGENIS_MO_GROW || k == HIGENIS_MO_SHRINK || k == HIGENIS_MO_PULSE || k == HIGENIS_MO_WIPE) scale = true;
+        if (k == HIGENIS_MO_SPIN) rot = true;
+    }
+    if (opa) lv_obj_set_style_opa(obj, l->base_opa, 0);
+    if (move) {
+        lv_obj_set_style_translate_x(obj, l->base_tx, 0);
+        lv_obj_set_style_translate_y(obj, l->base_ty, 0);
+    }
+    if (scale) {
+        lv_obj_set_style_transform_scale_x(obj, l->base_sx, 0);
+        lv_obj_set_style_transform_scale_y(obj, l->base_sy, 0);
+    }
+    if (rot) lv_obj_set_style_transform_rotation(obj, l->base_rot, 0);
+    if (l->text && strcmp(lv_label_get_text(obj), l->text) != 0) lv_label_set_text(obj, l->text);
+    for (uint32_t i = 0; i < l->count; i++) mo_start(l, &l->specs[i]);
+}
+
+static void mo_replay_tree(lv_obj_t * obj)
+{
+    if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return;   /* 숨은 가지는 그것이 보일 때 */
+    mo_list_t * l = mo_list_of(obj);
+    if (l) mo_replay(l);
+    const uint32_t n = lv_obj_get_child_count(obj);
+    for (uint32_t i = 0; i < n; i++) mo_replay_tree(lv_obj_get_child(obj, (int32_t)i));
+}
+
+void higenis_show(lv_obj_t * obj)
+{
+    if (obj == NULL || !lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return;
+    lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    if (!mo_hidden(obj)) mo_replay_tree(obj);
+}
+
+void higenis_motion_stop(lv_obj_t * obj)
+{
+    mo_list_t * l = obj ? mo_list_of(obj) : NULL;
+    if (l) lv_anim_delete(l, NULL);
 }
 
 /* 다음 화면으로 넘어가기 */

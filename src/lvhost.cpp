@@ -146,7 +146,7 @@ void build(const Document& d, int si, int previewId, int previewState) {
             g_tickOffset += (uint32_t)std::min(step, left);
             lv_anim_refr_now();
         }
-        for (auto& [id, o] : g_objs) lv_anim_delete(o, nullptr);
+        for (auto& [id, o] : g_objs) { higenis_motion_stop(o); lv_anim_delete(o, nullptr); }
         lv_obj_update_layout(scr);
     }
 

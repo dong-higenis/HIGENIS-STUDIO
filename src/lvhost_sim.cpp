@@ -116,14 +116,17 @@ std::string runAction(const EventBind& b) {
             bool changed = false;
             int32_t v = 0;
             switch (b.act) {
-            case ACT_SHOW:
-                lv_obj_remove_flag(t, LV_OBJ_FLAG_HIDDEN);
+            case ACT_SHOW:   // 숨었다가 보이면 움직임을 처음부터
+                higenis_show(t);
                 if (tw->type == WType::Modal) lv_obj_move_foreground(t);
                 break;
             case ACT_HIDE: lv_obj_add_flag(t, LV_OBJ_FLAG_HIDDEN); break;
             case ACT_STYLE_ADD: addHostStyle(t, b.var); note += " " + b.var; break;
             case ACT_STYLE_REMOVE: removeHostStyle(t, b.var); note += " " + b.var; break;
-            case ACT_TOGGLE_SHOW: lv_obj_set_flag(t, LV_OBJ_FLAG_HIDDEN, !lv_obj_has_flag(t, LV_OBJ_FLAG_HIDDEN)); break;
+            case ACT_TOGGLE_SHOW:
+                if (!lv_obj_has_flag(t, LV_OBJ_FLAG_HIDDEN)) lv_obj_add_flag(t, LV_OBJ_FLAG_HIDDEN);
+                else higenis_show(t);
+                break;
             case ACT_CHECK: lv_obj_add_state(t, LV_STATE_CHECKED); changed = true; break;
             case ACT_UNCHECK: lv_obj_remove_state(t, LV_STATE_CHECKED); changed = true; break;
             case ACT_TOGGLE_CHECK: lv_obj_set_state(t, LV_STATE_CHECKED, !lv_obj_has_state(t, LV_STATE_CHECKED)); changed = true; break;

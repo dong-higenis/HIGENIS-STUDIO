@@ -42,7 +42,14 @@ addevent btn_comfort clicked show mdl_info 0
 wait 4
 expect errors 0
 
+# 모달에 나타나기: 열 때마다 처음부터 움직인다
+expect gencode:higenis_show( 0
+addmotion mdl_info fade_in 0 1000 linear
+wait 4
+expect motions:mdl_info 1
+
 # 내보낸 코드
+expect gencode:higenis_show( 1
 expect gencode:lv_tabview_add_tab( 1
 expect gencode:modal_outside_cb 1
 expect gencode:lv_obj_move_foreground( 1

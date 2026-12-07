@@ -244,16 +244,25 @@ void SheetWriter::actions() {
             const std::string t = var(tw->id), n = std::to_string(e.val);
             std::string body;
             bool changed = false;
+            // 대상이나 그 안 위젯에 움직임이 있으면 보일 때마다 처음부터(higenis_show)
+            bool moves = false;
+            for (auto& o : s.widgets) {
+                bool applies = false;
+                for (auto& m : o.motions) if (motionApplies(m.kind, o.type)) applies = true;
+                for (const Widget* p = applies ? &o : nullptr; p && !moves; p = p->parent ? findWidget(s, p->parent) : nullptr)
+                    if (p->id == tw->id) moves = true;
+            }
             switch (e.act) {
             case ACT_SHOW:
-                body = "    lv_obj_remove_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n";
+                body = moves ? "    higenis_show(" + t + "); /* 보이게 하고 움직임을 처음부터 */\n" : "    lv_obj_remove_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n";
                 if (tw->type == WType::Modal) body += "    lv_obj_move_foreground(" + t + "); /* 모달은 맨 위에 */\n";
                 break;
             case ACT_HIDE: body = "    lv_obj_add_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n"; break;
             case ACT_STYLE_ADD: if (findStyle(d, e.var)) body = "    ui_style_add_" + e.var + "(" + t + ");\n"; break;
             case ACT_STYLE_REMOVE: if (findStyle(d, e.var)) body = "    ui_style_remove_" + e.var + "(" + t + ");\n"; break;
             case ACT_TOGGLE_SHOW:   // LVGL 9.1부터 있는 함수만
-                body = "    if (lv_obj_has_flag(" + t + ", LV_OBJ_FLAG_HIDDEN)) lv_obj_remove_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n    else lv_obj_add_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n";
+                body = "    if (lv_obj_has_flag(" + t + ", LV_OBJ_FLAG_HIDDEN)) " + (moves ? "higenis_show(" + t + ");" : "lv_obj_remove_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);") +
+                       "\n    else lv_obj_add_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n";
                 break;
             case ACT_CHECK: body = "    lv_obj_add_state(" + t + ", LV_STATE_CHECKED);\n"; changed = true; break;
             case ACT_UNCHECK: body = "    lv_obj_remove_state(" + t + ", LV_STATE_CHECKED);\n"; changed = true; break;

@@ -240,7 +240,7 @@ struct Extra {
 };
 struct ExtraField { const char* key; int& (*get)(Extra&); int minv, maxv; };
 
-// 움직임: 시트가 뜬 때부터 delay ms 뒤에 dur ms 동안. 미리보기(도면)는 움직임 없이 놓인 모습, 시운전과 내보낸 코드에서 움직인다
+// 움직임: 시트가 뜬 때(숨어 있던 위젯은 '보이기'로 나타난 때)부터 delay ms 뒤에 dur ms 동안. 미리보기(도면)는 움직임 없이 놓인 모습, 시운전과 내보낸 코드에서 움직인다
 enum MotionKind { MO_FADE_IN, MO_SLIDE_IN, MO_GROW, MO_WIPE, MO_TYPE, MO_FADE_OUT, MO_SLIDE_OUT, MO_SHRINK,
                   MO_PULSE, MO_BLINK, MO_SPIN, MO_COUNT };
 enum MotionEase { ME_LINEAR, ME_OUT, ME_IN_OUT, ME_OVERSHOOT, ME_BOUNCE, ME_COUNT };

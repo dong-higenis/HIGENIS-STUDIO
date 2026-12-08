@@ -482,9 +482,9 @@ bool runCommand(const std::string& c, const std::string& a) {
             switchScreen((int)g.doc.screens.size() - 1);
             commit(a + " 시트 추가");
         }},
-        {"keep", [](Arg c, Arg a) {   // keep 1|0  지금 시트: 떠날 때 삭제하지 않음
+        {"keep", [](Arg c, Arg a) {   // keep 1|0  지금 시트: 언로드 시 삭제하지 않음
             curScreen().keep = atoi(a.c_str()) != 0;
-            commit("떠날 때 삭제");
+            commit("언로드 시 삭제");
         }},
         {"setanim", [](Arg c, Arg a) {   // setanim 위젯 효과 ms  (첫 이벤트)
             char n[64] = "", k[32] = ""; int ms = 300; sscanf(a.c_str(), "%63s %31s %d", n, k, &ms);

@@ -1,4 +1,4 @@
-# 이벤트와 동작: 이벤트 종류(거르는 이벤트 포함), 새 동작, 이전 시트, 떠날 때 삭제, 시트 이벤트, 전환 지연
+# 이벤트와 동작: 이벤트 종류(거르는 이벤트 포함), 새 동작, 이전 시트, 언로드 시 삭제, 시트 이벤트, 전환 지연
 wait 5
 keydown ctrl
 keydown n
@@ -54,7 +54,7 @@ addevent lbl_a double_clicked var_add count 100
 wait 4
 expect errors 0
 
-# 둘째 시트와 이전 시트, 떠날 때 삭제
+# 둘째 시트와 이전 시트, 언로드 시 삭제
 keep 1
 addevent btn_go clicked none - 0
 evset btn_go go setup
@@ -124,7 +124,7 @@ up 0
 wait 50
 expect simsheet setup
 expect simstack 1
-# 이전 시트: 떠날 때 삭제하지 않았으므로 바꾼 텍스트가 그대로. 다시 뜨면서 +10
+# 이전 시트: 언로드 시 삭제하지 않았으므로 바꾼 텍스트가 그대로. 다시 뜨면서 +10
 dev 70 30
 wait 2
 down 0

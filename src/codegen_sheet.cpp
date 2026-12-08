@@ -196,7 +196,7 @@ std::string SheetWriter::header() const {
     h += "#ifndef UI_" + upper(sn) + "_H\n#define UI_" + upper(sn) + "_H\n\n#include \"lvgl.h\"\n\n";
     h += "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n";
     h += "lv_obj_t * " + sn + "_create(void);\n";
-    if (s.keep) h += "lv_obj_t * " + sn + "_screen(void); /* 떠날 때 삭제하지 않는 시트: 남아 있으면 그대로, 없으면 만든다 */\n";
+    if (s.keep) h += "lv_obj_t * " + sn + "_screen(void); /* 언로드 시 삭제하지 않는 시트: 남아 있으면 그대로, 없으면 만든다 */\n";
     h += "\n";
     for (auto& w : s.widgets) h += "extern lv_obj_t * " + var(w.id) + ";\n";
     for (auto& w : s.widgets)
@@ -307,7 +307,7 @@ void SheetWriter::prologue() {
         c += "#if LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR < " + std::to_string(need) + "\n#error \"Higenis Studio: event " + needEv +
              " needs LVGL 9." + std::to_string(need) + " or later\"\n#endif\n\n";
     if (s.keep)
-        c += "/* 떠날 때 삭제하지 않는 시트: 처음 한 번 만들고 다시 올 때 그대로 띄운다 */\nstatic lv_obj_t * kept_scr;\n"
+        c += "/* 언로드 시 삭제하지 않는 시트: 처음 한 번 만들고 다시 올 때 그대로 띄운다 */\nstatic lv_obj_t * kept_scr;\n"
              "static void kept_scr_deleted(lv_event_t * e)\n{\n    if (kept_scr == lv_event_get_target(e)) kept_scr = NULL;\n}\n\n";
     for (auto& w : s.widgets) c += "lv_obj_t * " + var(w.id) + ";\n";
     for (auto& w : s.widgets)
@@ -336,7 +336,7 @@ void SheetWriter::callbacks() {
              "    } else if (code == LV_EVENT_DEFOCUSED || code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {\n"
              "        lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);\n"
              "    }\n}\n";
-    const std::string del = s.keep ? "false" : "true";   // 떠날 때 지금 화면을 지우는가(auto_del)
+    const std::string del = s.keep ? "false" : "true";   // 언로드할 때 지금 화면을 지우는가(auto_del)
     for (auto& g : goes) {
         const auto [t, anim, ms, delay] = g;
         const std::string args = std::string(transLv(anim)) + ", " + std::to_string(ms) + ", " + std::to_string(delay) + ", " + del + ");";
@@ -553,7 +553,7 @@ void SheetWriter::create() {
     if (langs) c += "    ui_lang_screen(" + sn + "_create); /* 언어를 바꾸면 이 화면을 다시 만든다 */\n";
     if (themesOn(d)) c += "    ui_theme_screen(" + sn + "_create); /* 색 테마를 바꾸면 이 화면을 다시 만든다 */\n";
     c += "    lv_obj_t * scr = lv_obj_create(NULL);\n";
-    if (s.keep) c += "    kept_scr = scr; /* 떠날 때 삭제하지 않는다 */\n    lv_obj_add_event_cb(scr, kept_scr_deleted, LV_EVENT_DELETE, NULL);\n";
+    if (s.keep) c += "    kept_scr = scr; /* 언로드 시 삭제하지 않는다 */\n    lv_obj_add_event_cb(scr, kept_scr_deleted, LV_EVENT_DELETE, NULL);\n";
     if (plan.base[si]) c += "    lv_obj_set_style_text_font(scr, &ui_font_14, 0);\n";
     if (s.bgSet) c += "    lv_obj_set_style_bg_color(scr, lv_color_hex(" + col(s.bg) + "), 0);\n";
 

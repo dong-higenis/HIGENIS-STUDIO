@@ -89,7 +89,7 @@ std::string pressedText(lv_obj_t* t) {
 
 void simLoad(int si, int anim = TR_NONE, int ms = 0, int delay = 0, bool push = false, bool fresh = false);
 struct Live { lv_obj_t* scr = nullptr; std::map<int, lv_obj_t*> objs; };
-std::map<int, Live> g_live;           // 살아 있는 시트: 지금 시트, 떠날 때 삭제하지 않는 시트, 전환 중에 떠나는 시트
+std::map<int, Live> g_live;           // 살아 있는 시트: 지금 시트, 언로드 시 삭제하지 않는 시트, 전환 중에 떠나는 시트
 std::vector<int> g_simStack;          // 이전 시트(화면 스택)
 // 이벤트 콜백의 user data: 시트 번호 << 20 | 위젯 id(0은 시트의 화면 객체)
 void* simTag(int sheet, int id) { return (void*)(intptr_t)(((intptr_t)sheet << 20) | (id & 0xFFFFF)); }
@@ -397,7 +397,7 @@ void liveDeleted(lv_event_t* e) {
     if (it != g_live.end() && it->second.scr == lv_event_get_target(e)) g_live.erase(it);
 }
 
-// 내보낸 코드와 같은 방식: 새로 만들어 띄우고(떠날 때 삭제하지 않는 시트는 남아 있으면 그대로) 지금 화면은 지운다(떠날 때 삭제하지 않으면 남긴다).
+// 내보낸 코드와 같은 방식: 새로 만들어 띄우고(언로드 시 삭제하지 않는 시트는 남아 있으면 그대로) 지금 화면은 지운다(언로드 시 삭제하지 않으면 남긴다).
 // push: 이전 시트로 돌아올 수 있게 지금 시트를 쌓는다. fresh: 남아 있어도 새로 만든다(색 테마)
 void simLoad(int si, int anim, int ms, int delay, bool push, bool fresh) {
     const int was = g_simScr;
@@ -483,7 +483,7 @@ void simStop() {
     lv_indev_read(g_indev);
     lv_indev_reset(g_indev, nullptr);
     lv_indev_enable(g_indev, false);
-    // 떠날 때 삭제하지 않아 남아 있는 시트를 치운다(지금 화면은 도면으로 돌아갈 때 지운다)
+    // 언로드 시 삭제하지 않아 남아 있는 시트를 치운다(지금 화면은 도면으로 돌아갈 때 지운다)
     std::vector<lv_obj_t*> dead;
     for (auto& [si, l] : g_live) if (l.scr && l.scr != g_scr) dead.push_back(l.scr);
     for (lv_obj_t* o : dead) lv_obj_delete(o);

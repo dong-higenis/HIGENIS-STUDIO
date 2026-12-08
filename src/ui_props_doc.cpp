@@ -779,10 +779,10 @@ void drawSheetProps() {
         }
         if (d.screens.size() > 1 || s.keep) {   // 다른 시트로 갈 때 이 시트를 지우는가(LVGL auto_del)
             gap(6);
-            fieldLabel("떠날 때 삭제", s.keep);
+            fieldLabel("언로드 시 삭제", s.keep);
             tooltip("끄면 처음 한 번만 만들고, 다시 올 때 그대로 띄웁니다 (값·스크롤 위치 유지, 메모리는 계속 씀)");
             bool del = !s.keep;
-            if (toggleField("##skeep", &del)) { s.keep = !del; commit(s.keep ? "떠날 때 삭제 안 함" : "떠날 때 삭제"); }
+            if (toggleField("##skeep", &del)) { s.keep = !del; commit(s.keep ? "언로드 시 삭제 안 함" : "언로드 시 삭제"); }
         }
         if (!s.events.empty()) {   // 시트(화면 객체)의 이벤트: SCREEN_LOADED, 스와이프 등. 머리의 +로 추가
             gap(6);

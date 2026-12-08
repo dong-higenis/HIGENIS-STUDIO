@@ -359,7 +359,7 @@ struct Screen {
     std::string next;                 // 저절로 넘어갈 시트(비면 없음)
     int nextMs = 0;                   // 뜬 뒤 몇 ms에
     int nextAnim = TR_NONE, nextAnimMs = 300;
-    bool keep = false;                // 떠날 때 삭제하지 않음(처음 한 번 만들고 그대로 다시 씀). LVGL auto_del의 반대
+    bool keep = false;                // 언로드 시 삭제하지 않음(처음 한 번 만들고 그대로 다시 씀). LVGL auto_del의 반대
     std::vector<EventBind> events;    // 시트(화면 객체)의 이벤트: SCREEN_LOADED, GESTURE …
     std::vector<Widget> widgets;      // 전위 순서(부모 → 하위 트리), 같은 부모 안에서는 z 순서
 };

@@ -103,7 +103,7 @@ wait 3
 
 expect popup 0
 expect sel btn_start
-move 1106 24
+move 1002 24
 wait 2
 down 0
 wait 1

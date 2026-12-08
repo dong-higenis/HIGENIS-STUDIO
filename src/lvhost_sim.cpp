@@ -2,6 +2,9 @@
 #include "lvhost_in.h"
 #include "higenis_fx.h"
 #include "expr.h"
+#include "higenis_logic.h"
+
+#include <list>
 
 #include <algorithm>
 #include <map>
@@ -262,6 +265,8 @@ std::string runAction(const EventBind& b, int si) {
     return note;
 }
 
+int lvEventValue(const char* lvName);
+
 // LVGL 이벤트가 이 이벤트인가: 같은 코드에 조건까지(GESTURE_LEFT, CHECKED는 내보낸 코드의 ev_ 콜백과 같은 조건)
 bool eventMatches(int code, lv_event_t* e) {
     const lv_event_code_t lc = lv_event_get_code(e);
@@ -276,7 +281,13 @@ bool eventMatches(int code, lv_event_t* e) {
                lv_obj_has_state((lv_obj_t*)lv_event_get_current_target(e), LV_STATE_CHECKED) == (code == EV_CHECKED);
     default: break;
     }
-    static std::map<std::string, int> lvCode;   // "LV_EVENT_CLICKED" → 값
+    const int v = lvEventValue(eventLv(code));
+    return v >= 0 && v == (int)lc;
+}
+
+// "LV_EVENT_CLICKED" → LVGL 값(없으면 -1)
+int lvEventValue(const char* lvName) {
+    static std::map<std::string, int> lvCode;
     if (lvCode.empty()) {
 #define EVC(n) lvCode["LV_EVENT_" #n] = LV_EVENT_##n;
         EVC(CLICKED) EVC(PRESSED) EVC(RELEASED) EVC(LONG_PRESSED) EVC(VALUE_CHANGED) EVC(FOCUSED) EVC(DEFOCUSED)
@@ -286,8 +297,8 @@ bool eventMatches(int code, lv_event_t* e) {
         EVC(SCREEN_LOAD_START) EVC(SCREEN_LOADED) EVC(SCREEN_UNLOAD_START) EVC(SCREEN_UNLOADED)
 #undef EVC
     }
-    auto it = lvCode.find(eventLv(code));
-    return it != lvCode.end() && it->second == (int)lc;
+    auto it = lvCode.find(lvName);
+    return it != lvCode.end() ? it->second : -1;
 }
 
 // 이벤트 로그에 남길 LVGL 이벤트(드문 것만. 그리기·크기 이벤트는 바인딩한 것만)
@@ -302,6 +313,142 @@ int logCode(lv_event_code_t lc) {
     case LV_EVENT_DEFOCUSED: return EV_DEFOCUSED;
     default: return -1;
     }
+}
+
+// 동작이 색 테마를 바꾸었으면 내보낸 코드처럼 지금 화면을 그 색으로 다시 만든다(변수 값은 그대로)
+bool simApplyTheme() {
+    if (g_simThemeNext < 0) return false;
+    g_simDoc = themedDoc(g_simRaw, g_simThemeNext);
+    g_simThemeNext = -1;
+    simLoad(g_simScr, TR_NONE, 0, 0, false, true);
+    return true;
+}
+
+// ───── 로직 플로우: 내보낸 코드와 같은 higenis_logic으로 돌리고, 노드가 하는 일만 여기서 한다 ─────
+struct SimFlow {
+    int sheet = 0;
+    std::vector<LogicNode> src;        // 시트의 노드(도면이 바뀌어도 안전하게 복사)
+    std::vector<higenis_logic_node_t> nodes;
+    std::vector<higenis_logic_link_t> links;
+    std::vector<int32_t> state;
+    higenis_logic_t flow{};
+};
+std::list<SimFlow> g_flows;            // 지운 화면의 콜백이 늦게 와도 안전하게 시뮬레이터가 끝날 때까지 둔다
+std::map<std::pair<int, int>, double> g_logicHit;   // (시트, 노드 id) → 마지막으로 실행한 시각
+
+void simGo(const std::string& go, int anim, int ms, int delay);
+
+int32_t simNodeFn(const higenis_logic_node_t* hn, lv_event_t* e) {
+    if (!g_simOn) return -1;
+    SimFlow* f = (SimFlow*)hn->user;
+    const LogicNode& n = f->src[(size_t)(hn - f->nodes.data())];
+    if (n.kind == LK_EVENT && e && !eventMatches(n.code, e)) return -1;
+    g_logicHit[{f->sheet, n.id}] = lvhost::simTime();
+    auto log = [&](const std::string& note) {
+        lvhost::SimEvent ev;
+        ev.t = lvhost::simTime();
+        ev.screen = f->sheet; ev.code = -2; ev.name = lkKo(n.kind); ev.act = note;
+        g_simLog.push_back(ev);
+        if (g_simLog.size() > 400) g_simLog.erase(g_simLog.begin(), g_simLog.begin() + 100);
+    };
+    std::string err;
+    expr::Value v{0, false};
+    switch (n.kind) {
+    case LK_EVENT: log(eventKo(n.code)); return 0;
+    case LK_TIMER: log(std::to_string(n.ms) + " ms"); return 0;
+    case LK_IF:
+        if (!expr::eval(n.expr, liveLookup(), v, err)) { log(n.expr + ": " + err); return -1; }
+        log(n.expr + (v.v != 0 ? " → 참" : " → 거짓"));
+        return v.v != 0 ? 0 : 1;
+    case LK_SWITCH:
+        for (size_t k = 0; k < n.cases.size(); k++)
+            if (expr::eval(n.cases[k], liveLookup(), v, err) && v.v != 0) { log(n.cases[k]); return (int32_t)k; }
+        log("그 외");
+        return (int32_t)n.cases.size();
+    case LK_LOOP:
+        if (!expr::eval(n.expr, liveLookup(), v, err)) { log(n.expr + ": " + err); return 0; }
+        log(std::to_string((int32_t)v.v) + "번");
+        return (int32_t)v.v;
+    case LK_ACTION: {
+        log(runAction(n.act, f->sheet));
+        simApplyTheme();
+        return 0;
+    }
+    case LK_GOTO:
+        if (f->sheet != g_simScr || n.act.go.empty()) return 0;
+        log(n.act.go == kGoBack ? std::string("← 이전 시트") : "시트 " + n.act.go);
+        simGo(n.act.go, n.act.anim, n.act.animMs, n.act.animDelay);
+        return 0;
+    case LK_DELAY: log(std::to_string(n.ms) + " ms 기다림"); return 0;
+    case LK_COUNTER: log(std::to_string(f->state[(size_t)(hn - f->nodes.data())] + 1) + "번째"); return 0;
+    case LK_CALL: log(n.text + "()"); return 0;
+    case LK_LOG: log(n.text); return 0;
+    default: return 0;
+    }
+}
+
+// 새로 만든 시트 화면에 로직 플로우를 건다(내보낸 코드의 logic_flow와 같은 표)
+void buildFlow(int si, lv_obj_t* scr, std::map<int, lv_obj_t*>& objs) {
+    const Screen& s = g_simDoc.screens[si];
+    if (s.nodes.empty()) return;
+    g_flows.emplace_back();
+    SimFlow& f = g_flows.back();
+    f.sheet = si;
+    f.src = s.nodes;
+    static const uint8_t kind[LK_COUNT] = {HIGENIS_LN_TRIGGER, HIGENIS_LN_TRIGGER, HIGENIS_LN_DO, HIGENIS_LN_DO, HIGENIS_LN_DELAY, HIGENIS_LN_LOOP,
+                                           HIGENIS_LN_COUNTER, HIGENIS_LN_DO, HIGENIS_LN_DO, HIGENIS_LN_DO, HIGENIS_LN_DO};
+    for (const LogicNode& n : s.nodes) {
+        higenis_logic_node_t hn{};
+        hn.kind = kind[std::clamp(n.kind, 0, LK_COUNT - 1)];
+        hn.outs = (uint8_t)logicOuts(n);
+        hn.link = (uint16_t)f.links.size();
+        for (const LogicLink& l : s.links) {
+            if (l.from != n.id) continue;
+            const int to = nodeIndex(s, l.to);
+            if (to < 0 || l.out < 0 || l.out >= logicOuts(n) || !lkHasInput(s.nodes[to].kind)) continue;
+            f.links.push_back({(uint8_t)l.out, (uint16_t)to});
+        }
+        hn.links = (uint16_t)(f.links.size() - hn.link);
+        hn.n = n.kind == LK_DELAY || n.kind == LK_COUNTER ? n.ms : 0;
+        hn.fn = simNodeFn;   // 지연·카운터도 불러서 실행한 것을 남긴다(내보낸 코드에서는 NULL)
+        if (n.kind == LK_LOOP) {
+            auto it = g_subj.find(n.var);
+            if (it != g_subj.end() && (g_kind[n.var] == VK_INT || g_kind[n.var] == VK_BOOL)) hn.subj = &it->second;
+        }
+        hn.user = &f;
+        f.nodes.push_back(hn);
+    }
+    if (f.links.empty()) f.links.push_back({0, 0});
+    f.state.assign(f.nodes.size(), 0);
+    f.flow = {f.nodes.data(), f.links.data(), (uint16_t)f.nodes.size(), f.state.data(), nullptr};
+    higenis_logic_attach(&f.flow, scr);
+    for (size_t i = 0; i < s.nodes.size(); i++) {
+        const LogicNode& n = s.nodes[i];
+        if (n.kind == LK_EVENT) {
+            lv_obj_t* o = scr;
+            if (n.widget) {
+                auto it = objs.find(n.widget);
+                if (it == objs.end()) continue;
+                o = it->second;
+            }
+            const int code = lvEventValue(eventLv(n.code));
+            if (code >= 0) higenis_logic_on(&f.flow, o, (lv_event_code_t)code, (uint16_t)i);
+        } else if (n.kind == LK_TIMER)
+            higenis_logic_every(&f.flow, (uint32_t)std::max(1, n.ms), n.repeat, (uint16_t)i);
+    }
+}
+
+// 다른 시트(또는 이전 시트)로: 내보낸 코드의 go_ 콜백과 같다
+void simGo(const std::string& go, int anim, int ms, int delay) {
+    if (go == kGoBack) {
+        if (g_simStack.empty()) return;
+        const int t = g_simStack.back();
+        g_simStack.pop_back();
+        if (t >= 0 && t < (int)g_simDoc.screens.size()) simLoad(t, anim, ms, delay);
+        return;
+    }
+    const int t = screenByName(g_simDoc, go);
+    if (t >= 0 && t != g_simScr) simLoad(t, anim, ms, delay, true);
 }
 
 void simEventCb(lv_event_t* e) {
@@ -360,22 +507,10 @@ void simEventCb(lv_event_t* e) {
     if (!bound && w && ((lcode == EV_CLICKED && click) || lcode == EV_VALUE_CHANGED)) push(lcode, "", "");
     bool reloaded = false;
     if (g_simThemeNext >= 0) {   // 색 테마: 내보낸 코드처럼 지금 화면을 그 색으로 다시 만든다(변수 값은 그대로)
-        g_simDoc = themedDoc(g_simRaw, g_simThemeNext);
-        g_simThemeNext = -1;
-        if (go.empty()) { simLoad(g_simScr, TR_NONE, 0, 0, false, true); reloaded = true; }
+        if (go.empty()) reloaded = simApplyTheme();
+        else { g_simDoc = themedDoc(g_simRaw, g_simThemeNext); g_simThemeNext = -1; }
     }
-    if (!go.empty() && !reloaded) {
-        if (go == kGoBack) {   // 이전 시트: 화면 스택에서 꺼낸다
-            if (!g_simStack.empty()) {
-                const int t = g_simStack.back();
-                g_simStack.pop_back();
-                if (t >= 0 && t < (int)g_simDoc.screens.size()) simLoad(t, goAnim, goMs, goDelay);
-            }
-        } else {
-            const int t = screenByName(g_simDoc, go);
-            if (t >= 0 && t != g_simScr) simLoad(t, goAnim, goMs, goDelay, true);
-        }
-    }
+    if (!go.empty() && !reloaded) simGo(go, goAnim, goMs, goDelay);
 }
 
 // 시간이 되어 저절로 다음 시트로(화면 스택에는 쌓지 않는다)
@@ -419,6 +554,7 @@ void simLoad(int si, int anim, int ms, int delay, bool push, bool fresh) {
         for (const Widget& w : s.widgets) lv_obj_add_event_cb(objs[w.id], simEventCb, LV_EVENT_ALL, simTag(si, w.id));
         lv_obj_add_event_cb(scr, simEventCb, LV_EVENT_ALL, simTag(si, 0));
         lv_obj_add_event_cb(scr, liveDeleted, LV_EVENT_DELETE, (void*)(intptr_t)si);
+        buildFlow(si, scr, objs);
         // 움직임은 시운전에서만(도면은 움직임 없이 놓인 모습)
         for (const Widget& w : s.widgets)
             for (const Motion& m : w.motions)
@@ -451,8 +587,10 @@ void simStart(const Document& d, int si, int theme) {
     g_simRaw = d;
     g_simDoc = themedDoc(d, theme);
     g_simLog.clear();
+    g_logicHit.clear();
     g_live.clear();
     g_simStack.clear();
+    g_logicHit.clear();
     prepare(g_simDoc);
     g_simPlan = fontgen::plan(g_simDoc);
     applyFonts(g_simPlan, g_simDoc);
@@ -485,6 +623,7 @@ void simStop() {
     lv_indev_enable(g_indev, false);
     // 언로드 시 삭제하지 않아 남아 있는 시트를 치운다(지금 화면은 도면으로 돌아갈 때 지운다)
     std::vector<lv_obj_t*> dead;
+    for (auto& [si, l] : g_live) if (l.scr) higenis_logic_detach(l.scr);   // 로직 플로우의 지연·타이머를 멈춘다
     for (auto& [si, l] : g_live) if (l.scr && l.scr != g_scr) dead.push_back(l.scr);
     for (lv_obj_t* o : dead) lv_obj_delete(o);
     g_live.clear();
@@ -559,6 +698,10 @@ int objProp(int id, int prop) {
     return o ? higenis_prop_get(o, prop) : -1;
 }
 int simStackDepth() { return (int)g_simStack.size(); }
+double logicHit(int sheet, int node) {
+    auto it = g_logicHit.find({sheet, node});
+    return it == g_logicHit.end() ? -1.0 : it->second;
+}
 bool objHidden(int id) {
     lv_obj_t* o = liveObj(id);
     return o && lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN);

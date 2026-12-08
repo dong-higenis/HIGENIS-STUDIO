@@ -81,6 +81,7 @@ std::string varActBody(const Document& d, const EventBind& e, bool force = false
 bool usesBack(const Document& d) {
     for (auto& s : d.screens) {
         for (auto& e : s.events) if (e.go == kGoBack) return true;
+        for (auto& n : s.nodes) if (n.kind == LK_GOTO && n.act.go == kGoBack) return true;
         for (auto& w : s.widgets)
             for (auto& e : w.events) if (e.go == kGoBack) return true;
     }
@@ -109,6 +110,7 @@ struct SheetWriter {
     std::set<int>& fonts;
     bool& usesFx;
     bool& usesWg;
+    bool& usesLogic;
     const size_t si;
     const Screen& s;
     const std::string sn;
@@ -120,7 +122,12 @@ struct SheetWriter {
     bool back = false;          // 도면 어딘가에 "이전 시트"가 있다: 이동할 때마다 화면 스택에 쌓는다
     std::string c;              // 시트.c 내용
 
-    struct Owner { const std::vector<EventBind>* evs; std::string obj, name; };   // 이벤트를 가진 것: 위젯, 시트(scr)
+    struct Owner { const std::vector<EventBind>* evs; std::string obj, name; bool node = false; };   // 이벤트를 가진 것: 위젯, 시트(scr), 로직 노드(ln)
+    std::vector<EventBind> nodeActs;   // 로직 노드(동작, 시트 이동)의 동작. 위젯 이벤트의 동작과 같은 코드로 만든다
+    std::vector<int> nodeAct;          // 노드 번호 → nodeActs 번호(-1: 없음)
+    std::string logicName(const LogicNode& n) const { return "ln_" + std::to_string(n.id); }
+    void logic();
+    void logicStart();
     std::vector<Owner> owners() const;
 
     SheetWriter(DocGen& g, size_t i);
@@ -150,11 +157,15 @@ struct SheetWriter {
 };
 
 SheetWriter::SheetWriter(DocGen& g, size_t i)
-    : d(g.d), plan(g.plan), idents(g.idents), stamp(g.stamp), fmt(g.fmt), langs(g.langs), texts(g.texts), fonts(g.fonts), usesFx(g.usesFx), usesWg(g.usesWg),
+    : d(g.d), plan(g.plan), idents(g.idents), stamp(g.stamp), fmt(g.fmt), langs(g.langs), texts(g.texts), fonts(g.fonts), usesFx(g.usesFx), usesWg(g.usesWg), usesLogic(g.usesLogic),
       si(i), s(g.d.screens[i]), sn(g.idents[i]) {
     char b[512];
     snprintf(b, sizeof b, "%02d", (int)si + 1);
     where = " * 도면 " + cmt(d.project) + " · 시트 " + b + " " + cmt(s.name) + " · REV " + g.rev;
+    for (auto& n : s.nodes) {
+        nodeAct.push_back(n.kind == LK_ACTION || n.kind == LK_GOTO ? (int)nodeActs.size() : -1);
+        if (nodeAct.back() >= 0) nodeActs.push_back(n.act);
+    }
 }
 
 // 위젯의 C 변수 이름: 시트_위젯 (0은 화면)
@@ -208,6 +219,8 @@ std::string SheetWriter::header() const {
             if (validIdent(e.cb)) localCb.insert(e.cb);
     for (auto& e : s.events)
         if (validIdent(e.cb)) localCb.insert(e.cb);
+    for (auto& n : s.nodes)
+        if (n.kind == LK_CALL && validIdent(n.text)) localCb.insert(n.text);
     if (!localCb.empty()) {
         h += "\n/* 이벤트: 아래 콜백은 사용자 코드에서 구현 */\n";
         for (auto& cb : localCb) h += "void " + cb + "(lv_event_t * e);\n";
@@ -269,6 +282,13 @@ void SheetWriter::prologue() {
     }
     for (const Owner& o : owners())
         for (auto& e : *o.evs) if ((actOnVar(e.act) && findVar(d, e.var)) || exprUsesVars(d, e)) sheetVars = true;
+    for (auto& n : s.nodes) {   // 로직 노드의 식과 반복 변수
+        std::vector<std::string> ex = n.cases;
+        if (n.kind == LK_IF || n.kind == LK_LOOP) ex.push_back(n.expr);
+        if (n.kind == LK_SWITCH || n.kind == LK_IF || n.kind == LK_LOOP)
+            for (auto& x : ex) for (auto& nm : expr::names(x)) if (findVar(d, nm)) sheetVars = true;
+        if (n.kind == LK_LOOP && findVar(d, n.var)) sheetVars = true;
+    }
     if (sheetVars) c += "#include \"ui_vars.h\"\n";
     bool sheetStyles = false;
     for (auto& w : s.widgets)
@@ -278,6 +298,10 @@ void SheetWriter::prologue() {
     if (sheetStyles) c += "#include \"ui_styles.h\"\n";
     if (usesFont) c += "#include \"ui_font.h\"\n";
     if (sheetFx) c += "#include \"higenis_fx.h\"\n";
+    if (!s.nodes.empty()) {
+        usesLogic = true;
+        c += "#include \"higenis_logic.h\"\n";
+    }
     if (sheetWg) c += "#include \"higenis_widgets.h\"\n";
     c += "\n";
     std::set<int> targets;
@@ -303,6 +327,8 @@ void SheetWriter::prologue() {
     for (const Owner& o : owners())
         for (auto& e : *o.evs)
             if (eventInfo(e.code).minor > need) { need = eventInfo(e.code).minor; needEv = eventInfo(e.code).name; }
+    for (auto& n : s.nodes)
+        if (n.kind == LK_EVENT && eventInfo(n.code).minor > need) { need = eventInfo(n.code).minor; needEv = eventInfo(n.code).name; }
     if (need > 1)
         c += "#if LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR < " + std::to_string(need) + "\n#error \"Higenis Studio: event " + needEv +
              " needs LVGL 9." + std::to_string(need) + " or later\"\n#endif\n\n";
@@ -356,6 +382,7 @@ void SheetWriter::callbacks() {
              std::to_string(ams) + ", 0, " + del + ");\n}\n";
     }
     actions();
+    logic();
     bool outside = false;
     for (auto& w : s.widgets) outside = outside || (w.type == WType::Modal && w.checked);
     if (outside)
@@ -369,6 +396,7 @@ std::vector<SheetWriter::Owner> SheetWriter::owners() const {
     std::vector<Owner> o;
     for (auto& w : s.widgets) o.push_back({&w.events, var(w.id), w.name});
     o.push_back({&s.events, "scr", s.name});
+    if (!nodeActs.empty()) o.push_back({&nodeActs, "ln", "로직", true});
     return o;
 }
 
@@ -520,8 +548,8 @@ void SheetWriter::actions() {
         for (int k = 0; k < (int)o.evs->size(); k++) {
             const EventBind& e = (*o.evs)[k];
             const EventInfo& ei = eventInfo(e.code);
-            const bool filtered = ei.filter != nullptr;
-            const std::string body = actBody(e, filtered);
+            const bool filtered = ei.filter != nullptr && !o.node;
+            const std::string body = actBody(e, filtered || o.node);
             if (!body.empty()) {
                 std::string what = actKo(e.act);
                 if (actOnVar(e.act)) what += " " + cmt(e.var) + (e.expr.empty() ? std::string() : " = " + cmt(e.expr));
@@ -543,6 +571,115 @@ void SheetWriter::actions() {
             for (auto& f : calls) c += "    " + f + "(e);\n";
             c += "}\n";
         }
+}
+
+// 로직 플로우: 노드가 하는 일(작은 함수)과 노드·연결선 표. 순서(갈래·지연·반복·카운터)는 higenis_logic이 맡는다
+void SheetWriter::logic() {
+    if (s.nodes.empty()) return;
+    c += "\n/* ───── 로직 플로우 ───── */\n";
+    auto cond = [&](const std::string& x, std::string& out) {
+        std::string err;
+        if (x.empty() || !expr::check(x, varLookup(d), err)) { out = err.empty() ? "빈 식" : err; return false; }
+        out = expr::toC(x, varLookup(d), [&](const std::string& nm) { return cvarOf(d, nm); });
+        return true;
+    };
+    std::vector<std::string> fns(s.nodes.size());
+    std::vector<std::string> whats(s.nodes.size());
+    for (size_t i = 0; i < s.nodes.size(); i++) {
+        const LogicNode& n = s.nodes[i];
+        std::string body, what = lkKo(n.kind), x;
+        switch (n.kind) {
+        case LK_EVENT: {
+            const EventInfo& ei = eventInfo(n.code);
+            const Widget* w = n.widget ? findWidget(s, n.widget) : nullptr;
+            what += std::string(" ") + (w ? cmt(w->name) : std::string("시트")) + " " + ei.name;
+            if (ei.filter) body = "    return (" + std::string(ei.filter) + ") ? 0 : -1;\n";
+            break;
+        }
+        case LK_TIMER: what += " " + std::to_string(n.ms) + " ms" + (n.repeat ? "마다" : " 뒤 한 번"); break;
+        case LK_IF:
+            what += " " + cmt(n.expr);
+            body = cond(n.expr, x) ? "    return (" + x + ") ? 0 : 1;\n" : "    return -1; /* 식을 읽을 수 없음: " + cmt(x) + " */\n";
+            break;
+        case LK_SWITCH:
+            for (size_t k = 0; k < n.cases.size(); k++) {
+                if (cond(n.cases[k], x)) body += "    if (" + x + ") return " + std::to_string(k) + ";\n";
+                else body += "    /* 갈래 " + std::to_string(k + 1) + ": 식을 읽을 수 없음: " + cmt(x) + " */\n";
+            }
+            body += "    return " + std::to_string(n.cases.size()) + "; /* 그 외 */\n";
+            break;
+        case LK_DELAY: what += " " + std::to_string(n.ms) + " ms"; break;
+        case LK_LOOP:
+            what += " " + cmt(n.expr) + "번";
+            body = cond(n.expr, x) ? "    return (int32_t)(" + x + ");\n" : "    return 0; /* 식을 읽을 수 없음: " + cmt(x) + " */\n";
+            break;
+        case LK_COUNTER: what += " " + std::to_string(n.ms) + "번"; break;
+        case LK_ACTION: {
+            const int a = nodeAct[i];
+            what += std::string(" ") + actKo(n.act.act);
+            if (a >= 0 && !actBody(nodeActs[a], true).empty()) body = "    " + actFn("ln", a) + "(e);\n    return 0;\n";
+            break;
+        }
+        case LK_GOTO: {
+            std::tuple<int, int, int, int> g;
+            what += " " + (n.act.go == kGoBack ? std::string("이전 시트") : cmt(n.act.go));
+            if (goOf(n.act, g)) body = "    " + goName(g) + "(e);\n    return 0;\n";
+            break;
+        }
+        case LK_CALL:
+            what += " " + cmt(n.text);
+            if (validIdent(n.text)) body = "    " + n.text + "(e); /* 사용자 코드에서 구현. 타이머·지연 뒤에는 e가 NULL */\n    return 0;\n";
+            break;
+        case LK_LOG: body = "    LV_LOG_USER(\"%s\", " + cstr(n.text) + ");\n    return 0;\n"; break;
+        default: break;
+        }
+        whats[i] = what;
+        if (body.empty()) continue;
+        fns[i] = logicName(n);
+        c += "\nstatic int32_t " + fns[i] + "(const higenis_logic_node_t * n, lv_event_t * e)\n{\n    LV_UNUSED(n);\n    LV_UNUSED(e); /* " + what + " */\n" + body + "}\n";
+    }
+    static const char* kind[LK_COUNT] = {"HIGENIS_LN_TRIGGER", "HIGENIS_LN_TRIGGER", "HIGENIS_LN_DO", "HIGENIS_LN_DO", "HIGENIS_LN_DELAY", "HIGENIS_LN_LOOP",
+                                         "HIGENIS_LN_COUNTER", "HIGENIS_LN_DO", "HIGENIS_LN_DO", "HIGENIS_LN_DO", "HIGENIS_LN_DO"};
+    std::string lt, nt;
+    int li = 0;
+    for (size_t i = 0; i < s.nodes.size(); i++) {
+        const LogicNode& n = s.nodes[i];
+        const int first = li;
+        for (auto& l : s.links) {
+            if (l.from != n.id) continue;
+            const int to = nodeIndex(s, l.to);
+            if (to < 0 || l.out < 0 || l.out >= logicOuts(n) || !lkHasInput(s.nodes[to].kind)) continue;
+            lt += "    {" + std::to_string(l.out) + ", " + std::to_string(to) + "},\n";
+            li++;
+        }
+        const int nn = n.kind == LK_DELAY || n.kind == LK_COUNTER ? n.ms : 0;
+        const Var* lv = n.kind == LK_LOOP ? findVar(d, n.var) : nullptr;
+        const std::string subj = lv && (lv->kind == VK_INT || lv->kind == VK_BOOL) ? "&" + varIdent(lv->name) : std::string("NULL");
+        nt += std::string("    {") + kind[n.kind] + ", " + std::to_string(logicOuts(n)) + ", " + std::to_string(first) + ", " + std::to_string(li - first) + ", " +
+              std::to_string(nn) + ", " + (fns[i].empty() ? std::string("NULL") : fns[i]) + ", " + subj + ", NULL}, /* " + std::to_string(i) + " " + whats[i] + " */\n";
+    }
+    if (lt.empty()) lt = "    {0, 0},\n";
+    const std::string cnt = std::to_string(s.nodes.size());
+    c += "\nstatic const higenis_logic_link_t logic_links[] = {\n" + lt + "};\n";
+    c += "\n/* 종류, 출력 수, 첫 연결선, 연결선 수, 값(지연 ms·카운터 횟수), 하는 일, 반복 변수, (시뮬레이터용) */\n";
+    c += "static const higenis_logic_node_t logic_nodes[] = {\n" + nt + "};\n";
+    c += "\nstatic int32_t logic_state[" + cnt + "];\nstatic higenis_logic_t logic_flow = {logic_nodes, logic_links, " + cnt + ", logic_state, NULL};\n";
+}
+
+// 로직 플로우의 트리거를 건다(화면과 위젯을 다 만든 뒤)
+void SheetWriter::logicStart() {
+    if (s.nodes.empty()) return;
+    c += "\n    higenis_logic_attach(&logic_flow, scr); /* 로직 플로우 */\n";
+    for (size_t i = 0; i < s.nodes.size(); i++) {
+        const LogicNode& n = s.nodes[i];
+        if (n.kind == LK_EVENT) {
+            const Widget* w = n.widget ? findWidget(s, n.widget) : nullptr;
+            if (n.widget && !w) continue;
+            const EventInfo& ei = eventInfo(n.code);
+            c += "    higenis_logic_on(&logic_flow, " + (w ? var(w->id) : std::string("scr")) + ", " + ei.lv + ", " + std::to_string(i) + "); /* " + ei.name + " */\n";
+        } else if (n.kind == LK_TIMER)
+            c += "    higenis_logic_every(&logic_flow, " + std::to_string(std::max(1, n.ms)) + ", " + (n.repeat ? "true" : "false") + ", " + std::to_string(i) + ");\n";
+    }
 }
 
 // 시트_create(): 화면을 만들고 위젯을 차례로 만든 뒤 묶기와 연결
@@ -567,6 +704,7 @@ void SheetWriter::create() {
         c += "\n";
         registerEvents(s.events, "scr", "scr");
     }
+    logicStart();
     if (after) {
         snprintf(b, sizeof b, "\n    higenis_after(scr, %d, after_to_%s); /* %.1f초 뒤 다음 시트로 */\n", s.nextMs, idents[afterT].c_str(), s.nextMs / 1000.0);
         c += b;

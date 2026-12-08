@@ -39,6 +39,7 @@ struct DocGen {
     TextTable texts;
     std::set<int> fonts;                     // ui.h에 적을 몬세라트 글꼴 크기
     bool usesFx = false;                     // higenis_fx를 함께 낸다
+    bool usesLogic = false;                  // higenis_logic(로직 플로우)을 함께 낸다
     bool usesWg = false;                     // higenis_widgets(목록·창·메뉴 등)를 함께 낸다
 };
 

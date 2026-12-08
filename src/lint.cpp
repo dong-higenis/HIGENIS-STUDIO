@@ -52,6 +52,53 @@ static void eventIssues(const Document& d, const Screen& s, int id, const std::v
     }
 }
 
+// 로직 플로우: 노드마다 대상·식·동작. 시트의 것이므로 id 0으로 알린다
+static void logicIssues(const Document& d, const Screen& s, std::vector<Issue>& out) {
+    char b[32];
+    for (size_t i = 0; i < s.nodes.size(); i++) {
+        const LogicNode& n = s.nodes[i];
+        snprintf(b, sizeof b, "로직 노드 %02d ", (int)i + 1);
+        const std::string what = b + std::string(lkKo(n.kind)) + ": ";
+        std::string err;
+        auto exprOk = [&](const std::string& x, const char* name) {
+            if (x.empty()) out.push_back({0, true, what + name + "이 비었음"});
+            else if (!expr::check(x, varLookup(d), err)) out.push_back({0, true, what + name + " " + err});
+        };
+        switch (n.kind) {
+        case LK_EVENT:
+            if (n.widget && !findWidget(s, n.widget)) out.push_back({0, true, what + "없는 위젯"});
+            else if (n.widget ? !eventForWidget(n.code) : !eventForSheet(n.code)) out.push_back({0, true, what + (n.widget ? "시트의 이벤트" : "위젯의 이벤트")});
+            break;
+        case LK_IF: exprOk(n.expr, "조건"); break;
+        case LK_SWITCH: for (auto& c : n.cases) exprOk(c, "갈래 조건"); break;
+        case LK_LOOP: {
+            exprOk(n.expr, "횟수");
+            const Var* v = findVar(d, n.var);
+            if (!n.var.empty() && (!v || v->kind != VK_INT)) out.push_back({0, true, what + "번호 변수는 정수 변수 (" + n.var + ")"});
+            break;
+        }
+        case LK_ACTION: {
+            if (n.act.act == ACT_NONE) { out.push_back({0, true, what + "동작을 고르지 않음"}); break; }
+            std::vector<Issue> sub;
+            eventIssues(d, s, 0, std::vector<EventBind>{n.act}, sub);
+            for (auto& is : sub) out.push_back({0, is.error, b + is.msg});
+            break;
+        }
+        case LK_GOTO:
+            if (n.act.go.empty()) out.push_back({0, true, what + "갈 시트를 고르지 않음"});
+            else if (n.act.go != kGoBack && screenByName(d, n.act.go) < 0) out.push_back({0, true, what + "없는 시트 " + n.act.go});
+            break;
+        case LK_CALL: if (!validIdent(n.text)) out.push_back({0, true, what + "함수 이름이 C 식별자가 아님"}); break;
+        default: break;
+        }
+        if (lkHasInput(n.kind)) {   // 아무 데서도 오지 않는 노드는 실행되지 않는다
+            bool in = false;
+            for (auto& l : s.links) in = in || l.to == n.id;
+            if (!in) out.push_back({0, false, what + "들어오는 연결선이 없어 실행되지 않음"});
+        }
+    }
+}
+
 std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& view) {
     const std::map<int, Rect>& coords = view.coords;
     std::vector<Issue> out;
@@ -194,6 +241,7 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
         }
     }
     eventIssues(d, s, 0, s.events, out);   // 시트의 이벤트
+    logicIssues(d, s, out);
     std::stable_sort(out.begin(), out.end(), [](const Issue& x, const Issue& y) { return x.error > y.error; });
     return out;
 }

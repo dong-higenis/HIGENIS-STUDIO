@@ -101,6 +101,10 @@ std::string queryState(std::string key) {
     else if (key == "screens") got = std::to_string(g.doc.screens.size());
     else if (key == "sheet") got = curScreen().name;
     else if (key == "sheetevents") got = std::to_string(curScreen().events.size());
+    else if (key == "nodes") got = std::to_string(curScreen().nodes.size());
+    else if (key == "links") got = std::to_string(curScreen().links.size());
+    else if (key == "logic") got = g.logic ? "1" : "0";
+    else if (key == "logichit") got = g.sim && lvhost::logicHit(lvhost::simScreen(), atoi(name.c_str())) >= 0 ? "1" : "0";   // logichit:노드id
     else if (key == "keep") got = curScreen().keep ? "1" : "0";
     else if (key == "simstack") got = std::to_string(lvhost::simStackDepth());
     else if (key == "next") got = curScreen().next + "/" + std::to_string(curScreen().nextMs);
@@ -484,6 +488,54 @@ bool runCommand(const std::string& c, const std::string& a) {
             g.doc.screens.back().name = a;
             switchScreen((int)g.doc.screens.size() - 1);
             commit(a + " 시트 추가");
+        }},
+        {"logic", [](Arg c, Arg a) { if ((atoi(a.c_str()) != 0) != g.logic) logicToggle(); }},   // logic 1|0  로직 플로우 화면
+        {"addnode", [](Arg c, Arg a) {   // addnode 종류키 x y  (id는 1부터 차례로)
+            char k[32] = ""; int x = 0, y = 0;
+            sscanf(a.c_str(), "%31s %d %d", k, &x, &y);
+            for (int i = 0; i < LK_COUNT; i++)
+                if (!strcmp(k, lkKey(i))) { g.logicSel = addNode(curScreen(), i, x, y); commit(std::string("노드 추가 ") + lkKo(i)); }
+        }},
+        {"linknode", [](Arg c, Arg a) {   // linknode 보내는id 출력 받는id
+            int f = 0, o = 0, t = 0;
+            sscanf(a.c_str(), "%d %d %d", &f, &o, &t);
+            curScreen().links.push_back({f, o, t});
+            commit("연결선 추가");
+        }},
+        {"nodeset", [](Arg c, Arg a) {   // nodeset id 항목 값…  (widget code ms repeat expr var text cases act actexpr go)
+            int id = 0, used = 0; char f[32] = "", v[128] = "";
+            sscanf(a.c_str(), "%d %31s %n", &id, f, &used);
+            const std::string rest = used ? a.substr(used) : std::string();
+            sscanf(rest.c_str(), "%127s", v);
+            LogicNode* n = findNode(curScreen(), id);
+            if (!n) return;
+            const std::string fs = f;
+            if (fs == "widget") { n->widget = 0; for (auto& o : curScreen().widgets) if (o.name == v) n->widget = o.id; }
+            else if (fs == "code") { for (int i = 0; i < EV_COUNT; i++) if (!strcmp(v, eventKey(i))) n->code = i; }
+            else if (fs == "ms") n->ms = atoi(v);
+            else if (fs == "repeat") n->repeat = atoi(v) != 0;
+            else if (fs == "expr") n->expr = rest;
+            else if (fs == "var") n->var = v;
+            else if (fs == "text") n->text = rest;
+            else if (fs == "cases") {   // cases 조건|조건…  (갈래를 모두 바꾼다)
+                n->cases.clear();
+                for (size_t p = 0, q; p <= rest.size(); p = q + 1) {
+                    q = rest.find('|', p);
+                    if (q == std::string::npos) q = rest.size();
+                    n->cases.push_back(rest.substr(p, q - p));
+                }
+            }
+            else if (fs == "act") {   // act 동작키 대상 값
+                char ac[32] = "", tg[64] = ""; int val = 0;
+                sscanf(rest.c_str(), "%31s %63s %d", ac, tg, &val);
+                for (int i = 0; i < ACT_COUNT; i++) if (!strcmp(ac, actKey(i))) n->act.act = i;
+                if (actOnVar(n->act.act) || actUsesStyle(n->act.act)) n->act.var = tg;
+                else for (auto& o : curScreen().widgets) if (o.name == tg) n->act.target = o.id;
+                n->act.val = val;
+            }
+            else if (fs == "actexpr") n->act.expr = rest;
+            else if (fs == "go") n->act.go = !strcmp(v, "back") ? std::string(kGoBack) : std::string(v);
+            commit("노드 " + fs);
         }},
         {"keep", [](Arg c, Arg a) {   // keep 1|0  지금 시트: 언로드 시 삭제하지 않음
             curScreen().keep = atoi(a.c_str()) != 0;

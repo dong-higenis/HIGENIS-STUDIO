@@ -17,6 +17,12 @@ static void shortcuts() {
     }
     if (io.WantTextInput || g.drag != Drag::None) return;
     if (ImGui::IsKeyPressed(ImGuiKey_F5, false)) { simToggle(); return; }
+    if (ImGui::IsKeyPressed(ImGuiKey_F6, false)) { logicToggle(); return; }
+    if (g.logic && logicShortcuts() && !io.KeyCtrl) return;   // 로직 플로우: 노드 삭제·복제 등. Ctrl 조합은 저장·실행 취소 등이 이어서
+    if (g.logic && io.KeyCtrl) {
+        auto P0 = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, false); };
+        if (P0(ImGuiKey_C) || P0(ImGuiKey_X) || P0(ImGuiKey_V) || P0(ImGuiKey_D) || P0(ImGuiKey_A)) return;
+    }
     const bool ctrl = io.KeyCtrl, shift = io.KeyShift;
     auto P = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, false); };
     auto PR = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, true); };
@@ -139,14 +145,18 @@ void uiFrame() {
         drawSimLeft(o + ImVec2(0, topH), ImVec2(leftW, H - topH - stH));
     } else {
         drawTopBar(o, ImVec2(W, topH));
-        if (!noPanels) drawLeft(o + ImVec2(0, topH), ImVec2(leftW, H - topH - stH));
+        if (!noPanels) {
+            if (g.logic) drawLogicLeft(o + ImVec2(0, topH), ImVec2(leftW, H - topH - stH));
+            else drawLeft(o + ImVec2(0, topH), ImVec2(leftW, H - topH - stH));
+        }
     }
     const float shH = px(34);   // 도면 바로 위 시트 탭 줄
     drawSheetBar(o + ImVec2(leftW, topH), ImVec2(W - leftW - rightW, shH));
     ImVec2 cp = o + ImVec2(leftW, topH + shH), cs(W - leftW - rightW, H - topH - shH - stH);
     ImGui::SetCursorScreenPos(cp);
     ImGui::BeginChild("##canvaswin", cs, 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    drawCanvas(cp, cs);
+    if (g.logic) drawLogicCanvas(cp, cs);
+    else drawCanvas(cp, cs);
     ImGui::EndChild();
     if (g.sim) {
         drawSimRight(o + ImVec2(W - rightW, topH), ImVec2(rightW, H - topH - stH));

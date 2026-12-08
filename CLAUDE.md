@@ -24,7 +24,7 @@ Windows용 LVGL v9 화면 편집기입니다. C++17, Win32 + Direct3D 11 + Dear 
 
 - 도면을 바꾸는 동작은 `commit("무엇을 했는지")`로 끝냅니다(히스토리, 실행 취소).
 - 미리보기(`src/lvhost_*.cpp`)와 내보내는 코드(`src/codegen*.cpp`)는 같은 결과를 내야 합니다. 한쪽만 고치지 않습니다.
-- 장치에서도 쓰는 도우미는 `src/higenis_fx.c`, `src/higenis_widgets.c`에 둡니다. 미리보기와 내보낸 코드가 같은 파일을 씁니다.
+- 장치에서도 쓰는 도우미는 `src/higenis_fx.c`, `src/higenis_widgets.c`, `src/higenis_logic.c`(로직 플로우 실행)에 둡니다. 미리보기와 내보낸 코드가 같은 파일을 씁니다.
 - 새 외부 코드나 글꼴을 넣으면 `assets/THIRD_PARTY_NOTICES.txt`와 정보 창 목록에도 넣습니다.
 - 화면과 내보낸 코드에 보이는 이름은 Higenis / `higenis_`입니다.
 - 사용자에게 보이는 기능을 더하거나 바꾸면 README도 맞춥니다.

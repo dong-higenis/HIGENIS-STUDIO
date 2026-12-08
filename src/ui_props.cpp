@@ -390,7 +390,8 @@ static void drawWidgetProps(Widget& w) {
 void drawRight(ImVec2 p, ImVec2 sz) {
     // 위젯 하나를 골랐을 때: 패널 맨 위에 섹션 바로가기 줄(스크롤되지 않는다)
     static int navFor = 0;
-    const bool nav = g.extra.empty() && selWidget();
+    const bool logicNode = g.logic && findNode(curScreen(), g.logicSel);   // 로직 플로우에서 고른 노드
+    const bool nav = !g.logic && g.extra.empty() && selWidget();
     if (nav) {
         if (navFor != g.sel) { navFor = g.sel; s_navPick = -1; s_navGo = -1; }
         const float navH = px(32);
@@ -403,7 +404,11 @@ void drawRight(ImVec2 p, ImVec2 sz) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(8), px(2)));
     ImGui::BeginChild("##right", sz, ImGuiChildFlags_AlwaysUseWindowPadding, 0);
     pushFont(F.ui, 15);
-    if (!g.extra.empty()) {
+    if (logicNode) {
+        drawLogicProps();
+    } else if (g.logic) {
+        drawSheetProps();
+    } else if (!g.extra.empty()) {
         drawMultiProps();
     } else if (Widget* w = selWidget()) {
         ImGui::PushID(w->id);

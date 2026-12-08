@@ -766,6 +766,10 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
         files.push_back({"higenis_fx.c", kHigenisFxC});
         files.push_back({"higenis_fx.h", kHigenisFxH});
     }
+    if (g.usesLogic) {
+        files.push_back({"higenis_logic.c", kHigenisLgC});
+        files.push_back({"higenis_logic.h", kHigenisLgH});
+    }
     if (g.usesWg) {
         files.push_back({"higenis_widgets.c", kHigenisWgC});
         files.push_back({"higenis_widgets.h", kHigenisWgH});

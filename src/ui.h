@@ -159,6 +159,12 @@ struct App {
     bool panelsHidden = false;   // 좌우 패널 숨기기(Ctrl+\): 가운데를 창 전체로
     bool hud = false;            // 도면 장식(테두리·구역 표시·히스토리 표·표제란). 보기 메뉴에서 켠다
     float fitFill = 0.70f;       // 화면에 맞출 때 시트가 영역 폭에서 차지할 수 있는 가장 큰 비율(둘레에 여백을 둔다)
+
+    // 로직 플로우(F6): 가운데 영역이 지금 시트의 노드 캔버스가 된다
+    bool logic = false;
+    int logicSel = 0, logicLink = -1;            // 고른 노드 id, 고른 연결선(시트의 links 번호)
+    ImVec2 logicPan{48, 48};                     // 캔버스 원점의 자리(px, 배율 1)
+    float logicZoom = 1.f;
 };
 extern App g;
 inline float px(float v) { return v * g.S; }
@@ -174,6 +180,12 @@ void undo();
 void redo();
 void gotoRevision(int i);
 void selectWidget(int id);
+// 로직 플로우 (ui_logic.cpp)
+void logicToggle();
+void drawLogicCanvas(ImVec2 pos, ImVec2 size);
+void drawLogicLeft(ImVec2 p, ImVec2 sz);
+void drawLogicProps();
+bool logicShortcuts();   // 로직 플로우의 단축키를 처리했으면 true
 void switchScreen(int i);
 void rebuildNow();
 int  traceSheet();          // 비쳐 볼 시트(-1: 없음)

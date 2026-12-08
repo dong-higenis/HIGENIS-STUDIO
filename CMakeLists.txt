@@ -53,15 +53,18 @@ vellum_raw_text(${CMAKE_SOURCE_DIR}/src/higenis_fx.c VELLUM_FX_C)
 vellum_raw_text(${CMAKE_SOURCE_DIR}/src/higenis_fx.h VELLUM_FX_H)
 vellum_raw_text(${CMAKE_SOURCE_DIR}/src/higenis_widgets.c VELLUM_WG_C)
 vellum_raw_text(${CMAKE_SOURCE_DIR}/src/higenis_widgets.h VELLUM_WG_H)
-file(WRITE ${CMAKE_BINARY_DIR}/higenis_fx_text.h.new "// CMake가 만든 파일\nstatic const char kHigenisFxC[] = ${VELLUM_FX_C};\nstatic const char kHigenisFxH[] = ${VELLUM_FX_H};\nstatic const char kHigenisWgC[] = ${VELLUM_WG_C};\nstatic const char kHigenisWgH[] = ${VELLUM_WG_H};\n")
+vellum_raw_text(${CMAKE_SOURCE_DIR}/src/higenis_logic.c VELLUM_LG_C)
+vellum_raw_text(${CMAKE_SOURCE_DIR}/src/higenis_logic.h VELLUM_LG_H)
+file(WRITE ${CMAKE_BINARY_DIR}/higenis_fx_text.h.new "// CMake가 만든 파일\nstatic const char kHigenisFxC[] = ${VELLUM_FX_C};\nstatic const char kHigenisFxH[] = ${VELLUM_FX_H};\nstatic const char kHigenisWgC[] = ${VELLUM_WG_C};\nstatic const char kHigenisWgH[] = ${VELLUM_WG_H};\nstatic const char kHigenisLgC[] = ${VELLUM_LG_C};\nstatic const char kHigenisLgH[] = ${VELLUM_LG_H};\n")
 execute_process(COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_BINARY_DIR}/higenis_fx_text.h.new ${CMAKE_BINARY_DIR}/higenis_fx_text.h)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/higenis_fx.c ${CMAKE_SOURCE_DIR}/src/higenis_fx.h
-  ${CMAKE_SOURCE_DIR}/src/higenis_widgets.c ${CMAKE_SOURCE_DIR}/src/higenis_widgets.h)
+  ${CMAKE_SOURCE_DIR}/src/higenis_widgets.c ${CMAKE_SOURCE_DIR}/src/higenis_widgets.h
+  ${CMAKE_SOURCE_DIR}/src/higenis_logic.c ${CMAKE_SOURCE_DIR}/src/higenis_logic.h)
 
 # ---- Higenis Studio for LVGL ----
 add_executable(vellum WIN32
-  src/main.cpp src/platform_win32.cpp src/automation.cpp src/model.cpp src/model_tables.cpp src/model_refs.cpp src/expr.cpp src/demo.cpp src/history.cpp src/lint.cpp src/docio.cpp src/codegen.cpp src/codegen_sheet.cpp src/arduino.cpp src/image.cpp src/fontface.cpp src/higenis_fx.c src/higenis_widgets.c src/fontgen.cpp src/fonthint.cpp src/ui_font.cpp src/lvhost.cpp src/lvhost_assets.cpp src/lvhost_build.cpp src/lvhost_sim.cpp src/smooth.cpp
-  src/comp.cpp src/ui_kit.cpp src/ui_kit_draw.cpp src/ui_kit_controls.cpp src/ui_kit_color.cpp src/ui_canvas.cpp src/ui_canvas_input.cpp src/ui_canvas_draw.cpp src/ui_canvas_hud.cpp src/editor.cpp src/ui_frame.cpp src/ui_bars.cpp src/ui_left.cpp src/ui_props.cpp src/ui_props_settings.cpp src/ui_props_style.cpp src/ui_props_events.cpp src/ui_props_flags.cpp src/ui_props_doc.cpp src/ui_dialogs.cpp src/ui_export.cpp src/ui_select.cpp src/ui_sim.cpp src/ui_stock.cpp src/backdrop.cpp src/stock.cpp src/agentpipe.cpp src/vellum.rc)
+  src/main.cpp src/platform_win32.cpp src/automation.cpp src/model.cpp src/model_tables.cpp src/model_refs.cpp src/expr.cpp src/demo.cpp src/history.cpp src/lint.cpp src/docio.cpp src/codegen.cpp src/codegen_sheet.cpp src/arduino.cpp src/image.cpp src/fontface.cpp src/higenis_fx.c src/higenis_widgets.c src/higenis_logic.c src/fontgen.cpp src/fonthint.cpp src/ui_font.cpp src/lvhost.cpp src/lvhost_assets.cpp src/lvhost_build.cpp src/lvhost_sim.cpp src/smooth.cpp
+  src/comp.cpp src/ui_kit.cpp src/ui_kit_draw.cpp src/ui_kit_controls.cpp src/ui_kit_color.cpp src/ui_canvas.cpp src/ui_canvas_input.cpp src/ui_canvas_draw.cpp src/ui_canvas_hud.cpp src/editor.cpp src/ui_frame.cpp src/ui_bars.cpp src/ui_left.cpp src/ui_props.cpp src/ui_props_settings.cpp src/ui_props_style.cpp src/ui_props_events.cpp src/ui_props_flags.cpp src/ui_props_doc.cpp src/ui_dialogs.cpp src/ui_export.cpp src/ui_select.cpp src/ui_sim.cpp src/ui_logic.cpp src/ui_stock.cpp src/backdrop.cpp src/stock.cpp src/agentpipe.cpp src/vellum.rc)
 # 헤더가 바뀌면 반드시 다시 컴파일한다. Ninja의 자동 감지는 cl.exe의 안내문(/showIncludes)을 읽는데,
 # 한국어 Visual Studio에서는 콘솔 코드 페이지에 따라 글자가 달라져 조용히 놓칠 수 있다.
 file(GLOB VELLUM_HDR CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.h)

@@ -179,6 +179,17 @@ std::string serializeDocument(const Document& d, bool withData) {
             o += "\n";
             if (s.keep) o += "keep\t1\n";
             for (auto& e : s.events) o += eventLine("se", e);
+            for (auto& n : s.nodes) {   // 로직 플로우: 노드 한 줄(+ 동작), 연결선 한 줄
+                snprintf(b, sizeof b, "n\t%d\t%s\t%d\t%d\t%d\t%s\t%d\t%d\t", n.id, lkKey(n.kind), n.x, n.y, n.widget, eventKey(n.code), n.ms, n.repeat ? 1 : 0);
+                o += b + esc(n.expr) + "\t" + esc(n.var) + "\t" + esc(n.text);
+                for (auto& c : n.cases) o += "\t" + esc(c);
+                o += "\n";
+                if (n.kind == LK_ACTION || n.kind == LK_GOTO) o += eventLine("na", n.act);
+            }
+            for (auto& l : s.links) {
+                snprintf(b, sizeof b, "nl\t%d\t%d\t%d\n", l.from, l.out, l.to);
+                o += b;
+            }
         }
         for (auto& w : s.widgets) {
             o += "w\t" + std::to_string(w.id) + "\t" + std::to_string(w.parent) + "\t" + typeInfo(w.type).key + "\t" +
@@ -328,7 +339,19 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
                 if (F[1] == kExtraFields[i].key) kExtraFields[i].get(cw->x2) = std::clamp(I(2), kExtraFields[i].minv, kExtraFields[i].maxv);
         } else if (k == "lock" && cw) {
             cw->locked = I(1) != 0;
-        } else if (((k == "e" && cw) || (k == "se" && cs && !cw)) && F.size() >= 3) {   // 위젯의 이벤트, 시트의 이벤트
+        } else if (k == "n" && cs && !cw && F.size() >= 12) {   // 로직 노드
+            LogicNode n;
+            n.id = I(1);
+            for (int i = 0; i < LK_COUNT; i++) if (F[2] == lkKey(i)) n.kind = i;
+            n.x = I(3); n.y = I(4); n.widget = I(5);
+            for (int i = 0; i < EV_COUNT; i++) if (F[6] == eventKey(i)) n.code = i;
+            n.ms = std::clamp(I(7), 0, 3600000); n.repeat = I(8) != 0;
+            n.expr = S(9); n.var = S(10); n.text = S(11);
+            for (size_t i = 12; i < F.size(); i++) n.cases.push_back(S(i));
+            cs->nodes.push_back(n);
+        } else if (k == "nl" && cs && !cw && F.size() >= 4) {
+            cs->links.push_back({I(1), I(2), I(3)});
+        } else if (((k == "e" && cw) || (k == "se" && cs && !cw) || (k == "na" && cs && !cw && !cs->nodes.empty())) && F.size() >= 3) {   // 위젯의 이벤트, 시트의 이벤트, 노드의 동작
             int c = -1;
             for (int i = 0; i < EV_COUNT; i++) if (F[1] == eventKey(i)) c = i;
             if (c >= 0) {
@@ -343,7 +366,8 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
                 if (F.size() > 13) e.dur = std::clamp(I(13), 0, 60000);
                 if (F.size() > 14) e.ease = std::clamp(I(14), 0, ME_COUNT - 1);
                 if (F.size() > 15) e.target2 = I(15);
-                (k == "e" ? cw->events : cs->events).push_back(e);
+                if (k == "na") cs->nodes.back().act = e;
+                else (k == "e" ? cw->events : cs->events).push_back(e);
             }
         } else if (k == "keep" && cs && !cw) {
             cs->keep = I(1) != 0;

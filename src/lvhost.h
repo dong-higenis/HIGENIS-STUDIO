@@ -44,7 +44,8 @@ int objValue(int id);                               // 지금 화면의 위젯: 
 bool objHidden(int id);
 int objStyle(int id, int prop, int part);            // 지금 화면의 위젯: 실제로 적용된 스타일 값(없으면 -1)
 int objProp(int id, int prop);                       // 지금 화면의 위젯: 속성(AP_*) 값
-int simStackDepth();                                 // 시뮬레이터의 화면 스택 깊이(이전 시트)
+int simStackDepth();
+double logicHit(int sheet, int node);                // 시뮬레이터: 그 로직 노드를 마지막으로 실행한 시각(simTime, 없으면 -1)                                 // 시뮬레이터의 화면 스택 깊이(이전 시트)
 int objFlags(int id);                                // 지금 화면의 위젯: 플래그(kObjFlags 비트, 없으면 -1)
 int objStates(int id);                               // 지금 화면의 위젯: 상태(kObjStates 비트, 없으면 -1)
 int baseFlags(int id);                               // 미리보기: 켬·끔을 덧씌우기 전의 플래그(모르면 -1)

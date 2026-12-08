@@ -9,6 +9,7 @@ bool propsSettings(Widget& w, float W);    // 02 설정 (ui_props_settings.cpp).
 void propsStyle(Widget& w, float W);       // 03 스타일 (ui_props_style.cpp)
 void propsEvents(Widget& w, float W);      // 04 이벤트 (ui_props_events.cpp)
 void eventList(std::vector<EventBind>& evs, const std::string& owner, bool sheet, float W);   // 이벤트 줄들과 추가(위젯, 시트)
+void eventFields(EventBind& e, const std::string& owner, float W, float ind, int go, bool act);   // 이동·전환·동작 칸
 void transCombo(const char* id, int* anim, float w, const std::string& what);   // 화면 전환 효과 목록(설명 달린)
 const char* flagLabel(int i);              // 플래그의 한글 이름 (ui_props_flags.cpp)
 const char* stateLabel(int i);             // 상태의 한글 이름

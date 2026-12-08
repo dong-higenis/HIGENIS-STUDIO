@@ -352,6 +352,30 @@ struct Widget {
     int compId = 0;                   // 정의 안의 번호(맨 위는 1)
 };
 
+// 로직 플로우: 시트마다 노드와 연결선. 트리거(이벤트, 타이머)에서 시작해 연결선을 따라 차례로 실행한다.
+// 실행은 higenis_logic.c(시뮬레이터와 내보낸 코드가 함께 쓴다)
+enum LogicKind { LK_EVENT, LK_TIMER, LK_IF, LK_SWITCH, LK_DELAY, LK_LOOP, LK_COUNTER, LK_ACTION, LK_GOTO, LK_CALL, LK_LOG, LK_COUNT };
+struct LogicNode {
+    int id = 0, kind = LK_ACTION;
+    int x = 0, y = 0;                 // 캔버스 자리(px)
+    int widget = 0, code = EV_CLICKED;   // 이벤트: 위젯 id(0은 시트)와 이벤트
+    int ms = 1000;                    // 타이머 주기, 지연 시간(ms), 카운터 횟수
+    bool repeat = true;               // 타이머: 계속(끄면 한 번)
+    std::string expr;                 // 조건, 반복 횟수
+    std::vector<std::string> cases;   // 스위치: 갈래마다 조건
+    std::string var;                  // 반복: 번호(0부터)를 담을 정수 변수(비면 없음)
+    std::string text;                 // 함수 이름, 로그 텍스트
+    EventBind act;                    // 동작(act, target, var, val, expr …), 시트 이동(go, anim, animMs, animDelay)
+};
+struct LogicLink { int from = 0, out = 0, to = 0; };   // from 노드의 out번 출력 → to 노드의 입력
+const char* lkKo(int k);              // 이벤트 타이머 조건 …
+const char* lkKey(int k);             // event timer if …
+const char* lkWhat(int k);            // 한 줄 설명
+int lkGroup(int k);                   // 0 트리거, 1 판단, 2 순서, 3 실행
+bool lkHasInput(int k);               // 트리거는 입력이 없다
+int logicOuts(const LogicNode& n);
+std::string logicOutLabel(const LogicNode& n, int out);   // 참·거짓, 반복·끝 … (하나뿐이면 빈 글)
+
 struct Screen {
     std::string name = "screen";
     bool bgSet = false;
@@ -361,6 +385,8 @@ struct Screen {
     int nextAnim = TR_NONE, nextAnimMs = 300;
     bool keep = false;                // 언로드 시 삭제하지 않음(처음 한 번 만들고 그대로 다시 씀). LVGL auto_del의 반대
     std::vector<EventBind> events;    // 시트(화면 객체)의 이벤트: SCREEN_LOADED, GESTURE …
+    std::vector<LogicNode> nodes;     // 로직 플로우
+    std::vector<LogicLink> links;
     std::vector<Widget> widgets;      // 전위 순서(부모 → 하위 트리), 같은 부모 안에서는 z 순서
 };
 
@@ -436,6 +462,11 @@ Document makeEmptyDocument();
 int  widgetIndex(const Screen& s, int id);
 Widget*       findWidget(Screen& s, int id);
 const Widget* findWidget(const Screen& s, int id);
+LogicNode* findNode(Screen& s, int id);
+const LogicNode* findNode(const Screen& s, int id);
+int nodeIndex(const Screen& s, int id);   // 없으면 -1
+int addNode(Screen& s, int kind, int x, int y);   // 새 노드(종류마다 알맞은 처음 값). id를 돌려준다
+void removeNode(Screen& s, int id);               // 노드와 거기 닿은 연결선
 int  widgetDepth(const Screen& s, int id);
 int  subtreeEnd(const Screen& s, int index);               // [index, end) 가 하위 트리
 // 묶음(x2.group인 컨테이너)은 한 덩어리 그림처럼 크기를 바꾼다: 비율을 지키고 안의 것도 함께 키운다

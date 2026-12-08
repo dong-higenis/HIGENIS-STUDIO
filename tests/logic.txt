@@ -1,0 +1,213 @@
+layout classic
+# 로직 플로우: 노드와 연결선, 시뮬레이터 실행(조건·스위치·지연·반복·카운터·타이머·시트 이벤트·시트 이동), 내보낸 코드, 저장
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 6
+add button btn_a - 10 10 120 40
+add button btn_b - 10 60 120 40
+add button btn_c - 10 110 120 40
+add label lbl - 200 10 250 30
+addvar count 0 -100 100
+addvar sum 0 -1000 1000
+addvar i 0 0 100
+addvar boot 0 0 1
+wait 4
+
+# btn_a CLICKED → 조건 count < 2 → 참: count + 1 → 로그 → 스위치(1이면 one, 2면 two) / 거짓: full
+addnode event 0 0
+nodeset 1 widget btn_a
+nodeset 1 code clicked
+addnode if 240 0
+nodeset 2 expr count < 2
+addnode action 480 0
+nodeset 3 act var_add count 1
+addnode log 720 0
+nodeset 4 text plus
+addnode action 480 120
+nodeset 5 act set_text lbl 0
+nodeset 5 actexpr full
+linknode 1 0 2
+linknode 2 0 3
+linknode 3 0 4
+linknode 2 1 5
+# 타이머(한 번, 300 ms) → 반복 4번(번호는 i) → sum += i
+addnode timer 0 240
+nodeset 6 ms 300
+nodeset 6 repeat 0
+addnode loop 240 240
+nodeset 7 expr 4
+nodeset 7 var i
+addnode action 480 240
+nodeset 8 act var_add sum 0
+nodeset 8 actexpr i
+linknode 6 0 7
+linknode 7 0 8
+# btn_b CLICKED → 카운터(1번까지) → 지연 400 ms → later
+addnode event 0 360
+nodeset 9 widget btn_b
+addnode delay 480 360
+nodeset 10 ms 400
+addnode action 720 360
+nodeset 11 act set_text lbl 0
+nodeset 11 actexpr later
+linknode 10 0 11
+# 시트 SCREEN_LOADED → boot = 1 → on_logic()
+addnode event 0 480
+nodeset 12 widget -
+nodeset 12 code screen_loaded
+addnode action 240 480
+nodeset 13 act var_set boot 1
+linknode 12 0 13
+addnode switch 960 0
+nodeset 14 cases count == 1|count == 2
+addnode action 1200 0
+nodeset 15 act set_text lbl 0
+nodeset 15 actexpr one
+addnode action 1200 120
+nodeset 16 act set_text lbl 0
+nodeset 16 actexpr two
+linknode 4 0 14
+linknode 14 0 15
+linknode 14 1 16
+addnode event 0 600
+nodeset 17 widget btn_c
+addnode goto 240 600
+nodeset 18 go setup
+linknode 17 0 18
+addnode call 480 480
+nodeset 19 text on_logic
+linknode 13 0 19
+addnode counter 240 360
+nodeset 20 ms 1
+linknode 9 0 20
+linknode 20 0 10
+wait 4
+expect nodes 20
+expect links 15
+
+# 둘째 시트: 이전 시트로
+addsheet setup
+add button btn_back - 10 10 120 40
+addnode event 0 0
+nodeset 1 widget btn_back
+addnode goto 240 0
+nodeset 2 go back
+linknode 1 0 2
+wait 4
+expect nodes 2
+screen 0
+wait 4
+# setup이 생기기 전에 고른 이동이라 이제 맞다
+expect errors 0
+
+# 검사: 틀린 식, 고르지 않은 동작
+nodeset 2 expr count <
+wait 4
+expect errors 1
+nodeset 2 expr count < 2
+addnode action 1440 0
+wait 4
+expect hasissue:동작을 1
+undo
+wait 4
+expect errors 0
+
+# 로직 플로우 화면
+logic 1
+wait 4
+expect logic 1
+logic 0
+wait 4
+
+# 시뮬레이터
+keydown f5
+keyup f5
+wait 40
+expect sim 1
+# 시트가 뜰 때: boot = 1, on_logic, 300 ms 뒤 sum = 0 + 1 + 2 + 3
+expect var:boot 1
+expect logichit:19 1
+expect var:sum 6
+expect var:i 3
+dev 70 30
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+expect var:count 1
+expect objtext:lbl one
+dev 70 30
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+expect var:count 2
+expect objtext:lbl two
+dev 70 30
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+expect var:count 2
+expect objtext:lbl full
+# 지연: 누른 바로 뒤에는 그대로, 400 ms 뒤 later
+dev 70 80
+wait 2
+down 0
+wait 3
+up 0
+wait 4
+expect objtext:lbl full
+wait 40
+expect objtext:lbl later
+expect logichit:20 1
+# setup으로 갔다가 이전 시트로: main을 새로 만들며 타이머가 다시 돈다
+dev 70 130
+wait 2
+down 0
+wait 3
+up 0
+wait 10
+expect simsheet setup
+dev 70 30
+wait 2
+down 0
+wait 3
+up 0
+wait 40
+expect simsheet main
+expect var:sum 12
+keydown esc
+keyup esc
+wait 6
+expect sim 0
+
+# 내보낸 코드
+expect gencode:higenis_logic_attach(&logic_flow, 1
+expect gencode:higenis_logic_on(&logic_flow, 1
+expect gencode:higenis_logic_every(&logic_flow, 1
+expect gencode:HIGENIS_LN_LOOP, 1
+expect gencode:HIGENIS_LN_COUNTER, 1
+expect gencode:&subj_i, 1
+expect gencode:LV_LOG_USER( 1
+expect gencode:on_logic(e); 1
+expect gencode:ln_2(const 1
+expect gencode:act_ln_1(e); 1
+expect gencode:logic_links[] 1
+expect gencode:higenis_screen_pop(); 1
+
+save @tmp_logic.hg
+load @tmp_logic.hg
+wait 8
+screen 0
+wait 4
+expect nodes 20
+expect links 15
+expect errors 0
+quit

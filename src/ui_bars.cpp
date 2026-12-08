@@ -170,6 +170,7 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         if (ImGui::MenuItem("번역 표…", nullptr, false, g.doc.langs.size() > 1)) g.openTr = true;
         ImGui::Separator();
         if (ImGui::MenuItem("시뮬레이터", "F5")) simToggle();
+        if (ImGui::MenuItem("로직 플로우", "F6", g.logic)) logicToggle();
         menuEnd();
     }
     if (menuButton("도움말", "##help", "단축키 · 프로그램 정보")) {
@@ -205,7 +206,11 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
     ImGui::SetCursorScreenPos(ImVec2(rx - px(136), p.y + px(8)));
     if (lineButton("시뮬레이터", ImVec2(px(136), sz.y - px(16)), 0, "F5")) simToggle();
     tooltip("장치처럼 동작시켜 보기");
-    rx -= px(136) + px(14);
+    rx -= px(136) + px(8);
+    ImGui::SetCursorScreenPos(ImVec2(rx - px(96), p.y + px(8)));
+    if (lineButton("로직", ImVec2(px(96), sz.y - px(16)), g.logic ? 1 : 0, "F6")) logicToggle();
+    tooltip(g.logic ? "도면으로 돌아가기" : "로직 플로우: 노드와 연결선으로 동작 만들기");
+    rx -= px(96) + px(14);
     for (int k = 0; k < 2; k++) {
         bool isRedo = k == 0;
         float s = sz.y - px(16);
@@ -466,7 +471,8 @@ void drawStatus(ImVec2 p, ImVec2 sz) {
     }
     // 가운데: 지금 할 수 있는 일
     const char* hint;
-    if (g.drag == Drag::Move) hint = "Shift 축 고정 · Ctrl 스냅 끄기";
+    if (g.logic) hint = g.logicSel ? "드래그해서 이동 · Ctrl+D 복제 · Del 삭제 · 출력 포트를 드래그해서 연결" : "왼쪽 목록이나 오른쪽 클릭으로 노드 추가 · 빈 곳 드래그 화면 이동 · 휠 확대/축소 · 0 처음 배율";
+    else if (g.drag == Drag::Move) hint = "Shift 축 고정 · Ctrl 스냅 끄기";
     else if (g.drag == Drag::Resize) hint = "Shift 비율 유지 · Ctrl 스냅 끄기";
     else if (g.drag == Drag::Create || g.armed >= 0) hint = "드래그해서 크기 지정 · 클릭하면 기본 크기 · Shift 도구 유지 · Esc 취소";
     else if (g.drag == Drag::Template) hint = "시트에 놓으면 추가 · 컨테이너 위에 놓으면 안으로";

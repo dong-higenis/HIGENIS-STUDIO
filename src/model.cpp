@@ -332,6 +332,48 @@ const Widget* findWidget(const Screen& s, int id) {
     return i < 0 ? nullptr : &s.widgets[i];
 }
 
+int addNode(Screen& s, int kind, int x, int y) {
+    LogicNode n;
+    for (auto& o : s.nodes) n.id = std::max(n.id, o.id);
+    n.id++;
+    n.kind = std::clamp(kind, 0, LK_COUNT - 1);
+    n.x = x; n.y = y;
+    switch (n.kind) {
+    case LK_EVENT:   // 첫 버튼의 CLICKED(없으면 시트의 SCREEN_LOADED)
+        n.code = EV_SCREEN_LOADED;
+        for (auto& w : s.widgets) if (w.type == WType::Button) { n.widget = w.id; n.code = EV_CLICKED; break; }
+        break;
+    case LK_TIMER: n.ms = 1000; break;
+    case LK_SWITCH: n.cases = {"", ""}; break;
+    case LK_DELAY: n.ms = 500; break;
+    case LK_LOOP: n.expr = "3"; break;
+    case LK_COUNTER: n.ms = 3; break;
+    case LK_CALL: n.text = "on_logic"; break;
+    case LK_LOG: n.text = "log"; break;
+    default: break;
+    }
+    s.nodes.push_back(n);
+    return n.id;
+}
+
+void removeNode(Screen& s, int id) {
+    s.links.erase(std::remove_if(s.links.begin(), s.links.end(), [&](const LogicLink& l) { return l.from == id || l.to == id; }), s.links.end());
+    s.nodes.erase(std::remove_if(s.nodes.begin(), s.nodes.end(), [&](const LogicNode& n) { return n.id == id; }), s.nodes.end());
+}
+
+int nodeIndex(const Screen& s, int id) {
+    for (size_t i = 0; i < s.nodes.size(); i++) if (s.nodes[i].id == id) return (int)i;
+    return -1;
+}
+LogicNode* findNode(Screen& s, int id) {
+    const int i = nodeIndex(s, id);
+    return i < 0 ? nullptr : &s.nodes[i];
+}
+const LogicNode* findNode(const Screen& s, int id) {
+    const int i = nodeIndex(s, id);
+    return i < 0 ? nullptr : &s.nodes[i];
+}
+
 int widgetDepth(const Screen& s, int id) {
     int d = 0;
     const Widget* w = findWidget(s, id);

@@ -167,74 +167,20 @@ static void numExprField(EventBind& e, const std::string& owner, float w, const 
     else tooltip(help);
 }
 
-// 이벤트 한 줄: 종류, 콜백, 이동, 전환, 동작. 삭제를 누르면 true. sheet: 시트(화면 객체)의 이벤트
-static bool eventRow(std::vector<EventBind>& evs, int k, float W, const std::string& owner, bool sheet) {
+// 이동·전환·동작 칸(이벤트 줄과 로직 노드가 함께 쓴다). ind: 이름표의 들여쓰기.
+// go: 이동 칸을 -1 시트가 여럿이거나 정했을 때만, 0 숨김, 1 늘 보인다. act: 동작 칸을 보인다
+void eventFields(EventBind& e, const std::string& owner, float W, float ind, int go, bool act) {
     Screen& s = curScreen();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    bool del = false;
-    EventBind& e = evs[k];
-    ImGui::PushID(k);
-    ImVec2 rp = ImGui::GetCursorScreenPos();
-    char nb[16];
-    snprintf(nb, sizeof nb, "%d.", k + 1);
-    textAt(dl, F.mono, 13, rp + ImVec2(0, px(5)), col::red, nb);
-    ImGui::SetCursorScreenPos(rp + ImVec2(px(24), 0));
-    pushFont(F.ui, 15);
-    if (comboField("##code", eventKo(e.code), W - px(24) - px(26))) {   // LVGL 이벤트 이름 · 한 줄 설명. 묶음마다 구분선
-        const char* names[EV_COUNT];
-        std::string whats[EV_COUNT];
-        const char* wp[EV_COUNT];
-        int n = 0;
-        for (int i = 0; i < EV_COUNT; i++) {
-            const int c = kEventOrder[i];
-            if (sheet ? !eventForSheet(c) : !eventForWidget(c)) continue;
-            const EventInfo& ei = eventInfo(c);
-            names[n] = ei.name;
-            whats[n] = ei.what;
-            if (ei.minor > 1) whats[n] += " · LVGL 9." + std::to_string(ei.minor) + " 이상";
-            n++;
-        }
-        for (int i = 0; i < n; i++) wp[i] = whats[i].c_str();
-        describedItemsWidth(names, wp, n);
-        int prevGroup = -1, j = 0;
-        for (int i = 0; i < EV_COUNT; i++) {
-            const int c = kEventOrder[i];
-            if (sheet ? !eventForSheet(c) : !eventForWidget(c)) continue;
-            const EventInfo& ei = eventInfo(c);
-            if (prevGroup >= 0 && ei.group != prevGroup) ImGui::Separator();
-            prevGroup = ei.group;
-            if (describedItem(ei.name, wp[j++], false, c == e.code) && c != e.code) { e.code = c; commit(owner + " 이벤트 " + ei.name); }
-        }
-        endComboField();
-    }
-    ImGui::PopFont();
-    if (ImGui::IsItemHovered()) tooltip(eventInfo(e.code).what);
-    ImGui::SameLine(0, px(4));
-    ImVec2 xp = ImGui::GetCursorScreenPos();
-    if (ImGui::InvisibleButton("##del", ImVec2(px(22), px(26)))) del = true;
-    bool dh = ImGui::IsItemHovered();
-    ImVec2 c = xp + ImVec2(px(11), px(13));
-    float kk = px(3.5f);
-    dl->AddLine(c - ImVec2(kk, kk), c + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
-    dl->AddLine(c + ImVec2(-kk, kk), c + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
-    if (dh) tooltip("이벤트 삭제");
-    ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(24), 0));
-    ImVec2 ap = ImGui::GetCursorScreenPos();
-    textAt(dl, F.mono, 13, ap + ImVec2(0, px(5)), col::ink3, "→");
-    ImGui::SetCursorScreenPos(ap + ImVec2(px(18), 0));
-    pushFont(F.mono, 13);
-    const std::string cbHint = std::string("on_") + eventKey(e.code);
-    handleField(fieldText("##cb", &e.cb, W - px(24) - px(18), cbHint.c_str()), owner + " 콜백 " + e.cb);
-    ImGui::PopFont();
-    const float lw = W - px(24) - px(38);   // 이름표 오른쪽 칸 너비
+    const float lw = W - ind - px(38);   // 이름표 오른쪽 칸 너비
     auto rowLabel = [&](const char* t) {
-        ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(24), 0));
+        ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(ind, 0));
         ImVec2 tp = ImGui::GetCursorScreenPos();
         textAt(dl, F.ui, 14, tp + ImVec2(0, px(4)), col::ink3, t);
         ImGui::SetCursorScreenPos(tp + ImVec2(px(38), 0));
     };
-    auto indent2 = [&] { ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(62), 0)); };
-    if (g.doc.screens.size() > 1 || !e.go.empty()) {   // 다른 시트로 이동
+    auto indent2 = [&] { ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(ind + px(38), 0)); };
+    if (go > 0 || (go < 0 && (g.doc.screens.size() > 1 || !e.go.empty()))) {   // 다른 시트로 이동
         rowLabel("이동");
         pushFont(F.ui, 15);
         const std::string gl = e.go.empty() ? "없음" : e.go == kGoBack ? "← 이전 시트" : e.go;
@@ -253,7 +199,7 @@ static bool eventRow(std::vector<EventBind>& evs, int k, float W, const std::str
         }
         ImGui::PopFont();
     }
-    if (!e.go.empty()) {   // 시트를 옮길 때의 전환 효과
+    if (!e.go.empty() && go != 0) {   // 시트를 옮길 때의 전환 효과
         rowLabel("전환");
         transCombo("##anim", &e.anim, lw, owner + " 전환");
         if (e.anim != TR_NONE) {   // 시간과 지연
@@ -266,7 +212,7 @@ static bool eventRow(std::vector<EventBind>& evs, int k, float W, const std::str
             tooltip("전환을 시작하기 전에 기다리는 시간 (ms)");
         }
     }
-    {   // 코드 없이 하는 동작
+    if (act) {   // 코드 없이 하는 동작
         rowLabel("동작");
         pushFont(F.ui, 15);
         if (comboField("##act", actKo(e.act), lw)) {
@@ -449,6 +395,68 @@ static bool eventRow(std::vector<EventBind>& evs, int k, float W, const std::str
             }
         }
     }
+}
+
+// 이벤트 한 줄: 종류, 콜백, 이동, 전환, 동작. 삭제를 누르면 true. sheet: 시트(화면 객체)의 이벤트
+static bool eventRow(std::vector<EventBind>& evs, int k, float W, const std::string& owner, bool sheet) {
+    Screen& s = curScreen();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    bool del = false;
+    EventBind& e = evs[k];
+    ImGui::PushID(k);
+    ImVec2 rp = ImGui::GetCursorScreenPos();
+    char nb[16];
+    snprintf(nb, sizeof nb, "%d.", k + 1);
+    textAt(dl, F.mono, 13, rp + ImVec2(0, px(5)), col::red, nb);
+    ImGui::SetCursorScreenPos(rp + ImVec2(px(24), 0));
+    pushFont(F.ui, 15);
+    if (comboField("##code", eventKo(e.code), W - px(24) - px(26))) {   // LVGL 이벤트 이름 · 한 줄 설명. 묶음마다 구분선
+        const char* names[EV_COUNT];
+        std::string whats[EV_COUNT];
+        const char* wp[EV_COUNT];
+        int n = 0;
+        for (int i = 0; i < EV_COUNT; i++) {
+            const int c = kEventOrder[i];
+            if (sheet ? !eventForSheet(c) : !eventForWidget(c)) continue;
+            const EventInfo& ei = eventInfo(c);
+            names[n] = ei.name;
+            whats[n] = ei.what;
+            if (ei.minor > 1) whats[n] += " · LVGL 9." + std::to_string(ei.minor) + " 이상";
+            n++;
+        }
+        for (int i = 0; i < n; i++) wp[i] = whats[i].c_str();
+        describedItemsWidth(names, wp, n);
+        int prevGroup = -1, j = 0;
+        for (int i = 0; i < EV_COUNT; i++) {
+            const int c = kEventOrder[i];
+            if (sheet ? !eventForSheet(c) : !eventForWidget(c)) continue;
+            const EventInfo& ei = eventInfo(c);
+            if (prevGroup >= 0 && ei.group != prevGroup) ImGui::Separator();
+            prevGroup = ei.group;
+            if (describedItem(ei.name, wp[j++], false, c == e.code) && c != e.code) { e.code = c; commit(owner + " 이벤트 " + ei.name); }
+        }
+        endComboField();
+    }
+    ImGui::PopFont();
+    if (ImGui::IsItemHovered()) tooltip(eventInfo(e.code).what);
+    ImGui::SameLine(0, px(4));
+    ImVec2 xp = ImGui::GetCursorScreenPos();
+    if (ImGui::InvisibleButton("##del", ImVec2(px(22), px(26)))) del = true;
+    bool dh = ImGui::IsItemHovered();
+    ImVec2 c = xp + ImVec2(px(11), px(13));
+    float kk = px(3.5f);
+    dl->AddLine(c - ImVec2(kk, kk), c + ImVec2(kk, kk), dh ? col::red : col::ink3, 1.2f);
+    dl->AddLine(c + ImVec2(-kk, kk), c + ImVec2(kk, -kk), dh ? col::red : col::ink3, 1.2f);
+    if (dh) tooltip("이벤트 삭제");
+    ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(24), 0));
+    ImVec2 ap = ImGui::GetCursorScreenPos();
+    textAt(dl, F.mono, 13, ap + ImVec2(0, px(5)), col::ink3, "→");
+    ImGui::SetCursorScreenPos(ap + ImVec2(px(18), 0));
+    pushFont(F.mono, 13);
+    const std::string cbHint = std::string("on_") + eventKey(e.code);
+    handleField(fieldText("##cb", &e.cb, W - px(24) - px(18), cbHint.c_str()), owner + " 콜백 " + e.cb);
+    ImGui::PopFont();
+    eventFields(e, owner, W, px(24), -1, true);
     gap(6);
     ImGui::PopID();
     return del;

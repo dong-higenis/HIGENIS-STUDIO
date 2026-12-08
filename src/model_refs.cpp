@@ -186,7 +186,17 @@ void renameVarRefs(Document& d, const std::string& from, const std::string& to) 
             for (auto& b : w.sb) if (b.var == from) b.var = to;
             renameEvVars(w.events, from, to);
         }
-    for (auto& s : d.screens) renameEvVars(s.events, from, to);
+    for (auto& s : d.screens) {
+        renameEvVars(s.events, from, to);
+        for (auto& n : s.nodes) {   // 로직 노드: 식, 갈래 조건, 반복 변수, 동작
+            if (!n.expr.empty()) n.expr = expr::rename(n.expr, from, to);
+            for (auto& c : n.cases) if (!c.empty()) c = expr::rename(c, from, to);
+            if (n.var == from) n.var = to;
+            std::vector<EventBind> one{n.act};
+            renameEvVars(one, from, to);
+            n.act = one[0];
+        }
+    }
 }
 
 std::function<bool(const std::string&, expr::Value&)> varLookup(const Document& d) {
@@ -212,7 +222,15 @@ int varUses(const Document& d, const std::string& name) {
             for (auto& b : w.sb) n += b.var == name;
             n += evVarUses(w.events, name);
         }
-    for (auto& s : d.screens) n += evVarUses(s.events, name);
+    for (auto& s : d.screens) {
+        n += evVarUses(s.events, name);
+        for (auto& ln : s.nodes) {
+            if (!ln.expr.empty() && expr::mentions(ln.expr, name)) n++;
+            for (auto& c : ln.cases) if (!c.empty() && expr::mentions(c, name)) n++;
+            n += ln.var == name;
+            n += evVarUses(std::vector<EventBind>{ln.act}, name);
+        }
+    }
     return n;
 }
 
@@ -224,6 +242,7 @@ void renameSheetRefs(Document& d, const std::string& from, const std::string& to
     for (auto& s : d.screens) {
         if (s.next == from) s.next = to;
         for (auto& e : s.events) if (e.go == from) e.go = to;
+        for (auto& n : s.nodes) if (n.act.go == from) n.act.go = to;
     }
 }
 

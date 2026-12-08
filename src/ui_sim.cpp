@@ -73,6 +73,7 @@ void simFrame() {
         if (R(ImGuiKey_End)) lvhost::simKey(lvhost::SK_END);
     }
     if (ImGui::IsKeyPressed(ImGuiKey_F5, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) { exitSim(); return; }
+    if (ImGui::IsKeyPressed(ImGuiKey_F6, false)) logicToggle();   // 로직 플로우 보기(실행한 노드 강조)
     if (io.KeyCtrl) {
         const int n = (int)g.doc.screens.size();
         if (ImGui::IsKeyPressed(ImGuiKey_Tab, false)) jump((lvhost::simScreen() + (io.KeyShift ? n - 1 : 1)) % n);
@@ -150,6 +151,10 @@ void drawSimTop(ImVec2 p, ImVec2 sz) {
     ImGui::SetCursorScreenPos(ImVec2(rx - px(150), p.y + px(8)));
     if (lineButton("편집으로 돌아가기", ImVec2(px(150), sz.y - px(16)), 0, nullptr)) exitSim();
     tooltip("시뮬레이터 종료", "Esc");
+    rx -= px(150) + px(8);
+    ImGui::SetCursorScreenPos(ImVec2(rx - px(96), p.y + px(8)));
+    if (lineButton("로직", ImVec2(px(96), sz.y - px(16)), g.logic ? 1 : 0, "F6")) logicToggle();
+    tooltip(g.logic ? "장치 화면 보기" : "로직 플로우 보기: 실행한 노드가 빨갛게 표시됩니다");
     hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::hair2);
 }
 
@@ -254,7 +259,7 @@ void drawSimRight(ImVec2 p, ImVec2 sz) {
         if (vw > 0) textAt(dl, F.mono, 12, ImVec2(rp.x + W - vw, rp.y + px(6)), col::ink, val.c_str());
         // 둘째 줄: 사건 → 콜백 · 이동
         float x = nx;
-        const char* ek = e.code < 0 ? "자동 전환" : eventKo(e.code);   // 저절로 넘어가기
+        const char* ek = e.code == -2 ? "로직 플로우" : e.code < 0 ? "자동 전환" : eventKo(e.code);   // 로직 노드, 저절로 넘어가기
         textAt(dl, F.ui, 14, ImVec2(x, rp.y + px(25)), col::ink2, ek);
         x += textW(F.ui, 14, ek) + px(8);
         const float room = rp.x + W - x;

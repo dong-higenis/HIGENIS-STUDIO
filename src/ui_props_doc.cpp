@@ -535,7 +535,7 @@ static void drawVarsSection(float W) {
         ImGui::PushID(1000 + i);
         const int used = varUses(d, v.name);
         static std::string before;
-        const float kw = px(64);                 // 종류 칸
+        const float kw = std::max(px(64), textW(F.ui, 14, varKindKo(VK_BOOL)) + px(26));   // 종류 칸: 가장 긴 이름(논리변수)과 화살표
         const float nw = W - px(26) - kw - px(4);
         pushFont(F.mono, 14);
         const int r = fieldText("##vname", &v.name, nw);
@@ -554,8 +554,8 @@ static void drawVarsSection(float W) {
         snprintf(b, sizeof b, used ? "%d곳에서 사용" : "미사용", used);
         tooltip(b);
         ImGui::SameLine(0, px(4));
-        {   // 종류: 정수 실수 참거짓 문자열 색
-            static const char* whats[VK_COUNT] = {"lv_subject_init_int", "lv_subject_init_float (LV_USE_FLOAT 1)", "0 또는 1인 정수", "lv_subject_init_string", "lv_subject_init_color"};
+        {   // 종류: 정수 실수 논리변수 문자열 색
+            static const char* whats[VK_COUNT] = {"int", "float", "boolean", "String", "Color"};
             const char* names[VK_COUNT];
             for (int k = 0; k < VK_COUNT; k++) names[k] = varKindKo(k);
             pushFont(F.ui, 14);

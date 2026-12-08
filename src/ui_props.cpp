@@ -194,6 +194,21 @@ static void propsHeader(Widget& w, float W) {
     }
 }
 
+// 묶음의 너비나 높이를 바꾸면 비율을 지키고 안의 것도 함께 키운다(도면에서 끌 때와 같다).
+// 끌며 바꾸는 동안은 처음 모습에서 다시 계산해 반올림이 쌓이지 않게 한다
+static void scaleGroupField(Widget& w, int res, int preW, int preH, bool byW) {
+    static int id = 0, w0 = 0, h0 = 0, lastW = 0, lastH = 0;
+    static std::vector<Widget> kids;
+    if (!res || !isGroupBox(w) || w.x2.uw || w.x2.uh || preW < 1 || preH < 1) return;
+    Screen& s = curScreen();
+    if (id != w.id || preW != lastW || preH != lastH) { id = w.id; w0 = preW; h0 = preH; kids = groupKids(s, w.id); }
+    if (byW) w.h = std::max(1, (int)std::lround(w.w * (double)h0 / w0));
+    else w.w = std::max(1, (int)std::lround(w.h * (double)w0 / h0));
+    scaleGroupKids(s, kids, byW ? (double)w.w / w0 : (double)w.h / h0);
+    lastW = w.w; lastH = w.h;
+    if (res == 2) id = 0;
+}
+
 // 01 치수 (모달은 화면 전체, 탭 페이지는 탭이 정한다)
 static void propsSize(Widget& w, float W) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -244,8 +259,11 @@ static void propsSize(Widget& w, float W) {
         int ww = (w.autoSize && r) ? rw(*r) : w.w, hh = (w.autoSize && r) ? rh(*r) : w.h;
         if (w.x2.uw && !w.autoSize) res = pctField("##w", "W", w.x2.pcw, w.w, w.x2.seenW, 1, rw(pc), false);
         else {
+            const int preW = ww, preH = hh;
             res = scrubInt("##w", "W", &ww, 1, 4096, field, w.autoSize);
             if (res) { w.h = hh; w.w = ww; w.autoSize = false; }
+            scaleGroupField(w, res, preW, preH, true);
+            hh = w.h;
         }
         snprintf(b, sizeof b, w.x2.uw ? "%s 너비 %d%%" : "%s 너비 %d", w.name.c_str(), w.x2.uw ? w.x2.pcw : ww);
         handleField(res, b);
@@ -253,8 +271,10 @@ static void propsSize(Widget& w, float W) {
         ImGui::SameLine(0, px(16));
         if (w.x2.uh && !w.autoSize) res = pctField("##h", "H", w.x2.pch, w.h, w.x2.seenH, 1, rh(pc), false);
         else {
+            const int preW = ww, preH = hh;
             res = scrubInt("##h", "H", &hh, 1, 4096, field, w.autoSize);
             if (res) { w.w = ww; w.h = hh; w.autoSize = false; }
+            scaleGroupField(w, res, preW, preH, false);
         }
         snprintf(b, sizeof b, w.x2.uh ? "%s 높이 %d%%" : "%s 높이 %d", w.name.c_str(), w.x2.uh ? w.x2.pch : hh);
         handleField(res, b);

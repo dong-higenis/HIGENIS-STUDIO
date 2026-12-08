@@ -466,7 +466,7 @@ const char* actKey(int a) { return kActKey[std::clamp(a, 0, ACT_COUNT - 1)]; }
 bool actOnVar(int a) { return a == ACT_VAR_SET || a == ACT_VAR_ADD || a == ACT_VAR_TOGGLE; }
 
 const char* varKindKo(int k) {
-    static const char* t[VK_COUNT] = {"정수", "실수", "참거짓", "문자열", "색"};
+    static const char* t[VK_COUNT] = {"정수", "실수", "논리변수", "문자열", "색"};
     return t[std::clamp(k, 0, VK_COUNT - 1)];
 }
 const char* varKindKey(int k) {

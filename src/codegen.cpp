@@ -582,7 +582,7 @@ static void varsFiles(const Document& d, const std::string& stamp, std::vector<G
     bool anyFloat = false, anyString = false;
     for (auto& v : d.vars) { anyFloat = anyFloat || v.kind == VK_FLOAT; anyString = anyString || v.kind == VK_STRING; }
     vh += " * 변수(LVGL subject). 펌웨어에서 값을 바꾸면 바인딩한 위젯이 따라 바뀐다\n";
-    vh += " *   lv_subject_set_int(&subj_x, 25);          정수·참거짓(0, 1)\n";
+    vh += " *   lv_subject_set_int(&subj_x, 25);          정수·논리변수(0, 1)\n";
     if (anyFloat) vh += " *   lv_subject_set_float(&subj_x, 23.5f);     실수\n";
     if (anyString) vh += " *   UI_SET_STRING(&subj_x, \"글\");            문자열\n";
     vh += " *   int32_t v = lv_subject_get_int(&subj_x);\n";
@@ -598,7 +598,7 @@ static void varsFiles(const Document& d, const std::string& stamp, std::vector<G
     for (auto& v : d.vars) {
         switch (v.kind) {
         case VK_FLOAT: snprintf(b, sizeof b, " /* 실수 · 처음 %g · %g..%g */\n", v.finit, std::min(v.fmin, v.fmax), std::max(v.fmin, v.fmax)); break;
-        case VK_BOOL: snprintf(b, sizeof b, " /* 참거짓 · 처음 %d */\n", v.init ? 1 : 0); break;
+        case VK_BOOL: snprintf(b, sizeof b, " /* 논리변수 · 처음 %d */\n", v.init ? 1 : 0); break;
         case VK_STRING: snprintf(b, sizeof b, " /* 문자열 · %d바이트 */\n", std::max(2, v.len)); break;
         case VK_COLOR: snprintf(b, sizeof b, " /* 색 · 처음 0x%06X */\n", v.init & 0xFFFFFF); break;
         default: snprintf(b, sizeof b, " /* 처음 %d · %d..%d */\n", v.init, std::min(v.minv, v.maxv), std::max(v.minv, v.maxv)); break;

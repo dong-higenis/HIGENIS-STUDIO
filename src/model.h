@@ -317,17 +317,17 @@ struct FontAsset;                     // fontface.h
 
 // 변수: 내보낸 코드에서는 lv_subject_t. 위젯에 묶으면 값이 함께 바뀐다
 enum VarKind { VK_INT, VK_FLOAT, VK_BOOL, VK_STRING, VK_COLOR, VK_COUNT };
-const char* varKindKo(int k);         // 정수 실수 참거짓 문자열 색
+const char* varKindKo(int k);         // 정수 실수 논리변수 문자열 색
 const char* varKindKey(int k);        // int float bool string color
 struct Var {
     std::string name;
     int kind = VK_INT;
-    int init = 0, minv = 0, maxv = 100;   // 정수·참거짓(0, 1). 색은 init에 0xRRGGBB
+    int init = 0, minv = 0, maxv = 100;   // 정수·논리변수(0, 1). 색은 init에 0xRRGGBB
     double finit = 0, fmin = 0, fmax = 100;   // 실수
     std::string sinit;                // 문자열: 초깃값(\n은 줄바꿈)
     int len = 32;                     // 문자열: 담을 수 있는 바이트 수
 };
-bool varNumeric(int kind);            // 정수·실수·참거짓: 식에 쓸 수 있다
+bool varNumeric(int kind);            // 정수·실수·논리변수: 식에 쓸 수 있다
 std::string unescNl(const std::string& s);   // 문자열 변수의 글: \n을 줄바꿈으로(선택지는 줄마다 하나)
 // 공유 스타일: 여러 위젯이 같은 모양을 쓴다. 위젯에는 값이 복사되어 있고, 스타일을 고치면 같은 값이던 곳만 따라 바뀐다
 struct SharedStyle { std::string name; StyleSet v; std::string parent; };   // parent: 물려받는 공유 스타일(비면 없음). v에는 이 스타일이 정한 것만
@@ -387,6 +387,10 @@ Widget*       findWidget(Screen& s, int id);
 const Widget* findWidget(const Screen& s, int id);
 int  widgetDepth(const Screen& s, int id);
 int  subtreeEnd(const Screen& s, int index);               // [index, end) 가 하위 트리
+// 묶음(x2.group인 컨테이너)은 한 덩어리 그림처럼 크기를 바꾼다: 비율을 지키고 안의 것도 함께 키운다
+bool isGroupBox(const Widget& w);
+std::vector<Widget> groupKids(const Screen& s, int id);                         // 안의 위젯 전부(묶음 자신은 빼고)
+void scaleGroupKids(Screen& s, const std::vector<Widget>& kids0, double k);   // 바꾸기 전 모습(kids0)을 k배로: 자리·크기·선 굵기·글자 크기
 bool isAncestor(const Screen& s, int anc, int id);
 bool isLastSibling(const Screen& s, int index);
 std::string uniqueName(const Screen& s, const std::string& base, int ignoreId = 0);

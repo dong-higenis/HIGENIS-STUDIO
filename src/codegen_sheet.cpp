@@ -25,7 +25,7 @@ bool bindNeedsWg(const Document& d, const Widget& w) {
     return (bv->kind == VK_FLOAT && (w.type == WType::Bar || w.type == WType::Arc)) || (w.type == WType::Textarea && bv->kind == VK_STRING);
 }
 
-// 변수 동작을 C로. 비면 LVGL의 lv_obj_add_subject_*_event 한 줄로 되는 것(정수·참거짓에 그냥 숫자)
+// 변수 동작을 C로. 비면 LVGL의 lv_obj_add_subject_*_event 한 줄로 되는 것(정수·논리변수에 그냥 숫자)
 std::string varActBody(const Document& d, const EventBind& e) {
     const Var* v = findVar(d, e.var);
     if (!v) return "";

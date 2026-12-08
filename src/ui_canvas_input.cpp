@@ -46,6 +46,7 @@ void Frame::press() {
             g.drag = Drag::Resize;
             g.handle = handleHover;
             g.mouse0 = m; g.w0 = *selW; g.r0 = *selR; g.cont0 = lvhost::contentRect(selW->parent);
+            g.kids0 = isGroupBox(*selW) ? groupKids(s, selW->id) : std::vector<Widget>();
             g.moved = false;
         } else if (guideHover >= 0) {
             g.drag = Drag::Guide;
@@ -116,6 +117,9 @@ void Frame::drag() {
     g.guides.clear();
     if (g.drag != Drag::None && ImGui::IsKeyPressed(ImGuiKey_Escape)) {   // 끌던 것을 취소
         if ((g.drag == Drag::Move || g.drag == Drag::Resize) && selW && selW->id == g.w0.id) { *selW = g.w0; g.needsBuild = true; }
+        if (g.drag == Drag::Resize)
+            for (const Widget& o : g.kids0)
+                if (Widget* w = findWidget(s, o.id)) *w = o;
         if (g.drag == Drag::Move)
             for (const Widget& o : g.multi0)
                 if (Widget* w = findWidget(s, o.id)) { *w = o; g.needsBuild = true; }
@@ -331,13 +335,18 @@ void Frame::dragResize() {
     if (mR) R += dd.x;
     if (mT) T += dd.y;
     if (mB) B += dd.y;
-    if (io.KeyShift && h % 2 == 0) {
-        float ar = (float)rw(g.r0) / std::max(1, rh(g.r0));
+    // Shift(모서리)나 묶음: 비율 유지. 묶음은 한 덩어리 그림이라 변을 끌어도 비율을 지킨다
+    const bool group = isGroupBox(g.w0);
+    const bool keepRatio = group || (io.KeyShift && h % 2 == 0);
+    const float ar = (float)rw(g.r0) / std::max(1, rh(g.r0));
+    auto fixRatio = [&]() {
         float nw = R - L, nh = B - T;
-        if (fabsf(nw / ar) > fabsf(nh)) nh = nw / ar; else nw = nh * ar;
+        const bool wDrives = (mL || mR) && (!(mT || mB) || fabsf(nw / ar) > fabsf(nh));
+        if (wDrives) nh = nw / ar; else nw = nh * ar;
         if (mL) L = R - nw; else R = L + nw;
         if (mT) T = B - nh; else B = T + nh;
-    }
+    };
+    if (keepRatio) fixRatio();
     std::vector<EdgeCand> cx, cy;
     if (!io.KeyCtrl) {
         gatherCands(selW->id, selW->parent, true, cx);
@@ -351,6 +360,7 @@ void Frame::dragResize() {
         if (mR) snapE(R, cx, (float)g.cont0.x1);
         if (mT) snapE(T, cy, (float)g.cont0.y1);
         if (mB) snapE(B, cy, (float)g.cont0.y1);
+        if (keepRatio) fixRatio();   // 붙은 변을 따라 다른 변도
     }
     L = roundf(L); R = roundf(R); T = roundf(T); B = roundf(B);
     if (R - L < 4) { if (mL) L = R - 4; else R = L + 4; }
@@ -366,6 +376,7 @@ void Frame::dragResize() {
     int ny = (int)T - g.cont0.y1 - alignAnchor(selW->align, true, rh(g.cont0), nh);
     if (nw != selW->w || nh != selW->h || nx != selW->x || ny != selW->y || selW->autoSize) {
         selW->w = nw; selW->h = nh; selW->x = nx; selW->y = ny; selW->autoSize = false;
+        if (group) scaleGroupKids(s, g.kids0, 0.5 * ((double)nw / std::max(1, rw(g.r0)) + (double)nh / std::max(1, rh(g.r0))));   // 안의 것도 함께
         g.needsBuild = true;
     }
     ImGui::SetMouseCursor(handleCursor(h));

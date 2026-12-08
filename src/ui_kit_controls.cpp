@@ -445,6 +445,8 @@ bool comboField(const char* id, const char* preview, float width) {
     if (open) {   // 목록 줄 사이를 넉넉히, 글자는 테두리에서 조금 떨어지게 (endComboField에서 푼다)
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(8), px(10)));
         ImGui::Indent(px(8));
+        // 고른 줄의 칠이 오른쪽 테두리까지 닿지 않게, 왼쪽 들여쓰기만큼 오른쪽도 비운다
+        ImGui::GetCurrentWindow()->WorkRect.Max.x -= px(8);
     }
     return open;
 }

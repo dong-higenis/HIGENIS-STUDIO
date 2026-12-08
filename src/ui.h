@@ -65,6 +65,7 @@ struct App {
     int handle = -1;
     ImVec2 mouse0{0, 0};
     Widget w0;
+    std::vector<Widget> kids0;   // 크기를 바꾸는 묶음 안의 위젯(바꾸기 전)
     Rect r0, cont0;
     bool moved = false;
     int armed = -1;          // 템플릿에서 고른 형식(그리기 도구)

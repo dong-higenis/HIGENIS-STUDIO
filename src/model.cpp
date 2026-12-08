@@ -355,6 +355,50 @@ int subtreeEnd(const Screen& s, int index) {
     return e;
 }
 
+bool isGroupBox(const Widget& w) { return w.x2.group && w.type == WType::Container; }
+
+std::vector<Widget> groupKids(const Screen& s, int id) {
+    const int i = widgetIndex(s, id);
+    if (i < 0) return {};
+    return std::vector<Widget>(s.widgets.begin() + i + 1, s.widgets.begin() + subtreeEnd(s, i));
+}
+
+void scaleGroupKids(Screen& s, const std::vector<Widget>& kids0, double k) {
+    auto sc = [&](int v) { return (int)std::lround(v * k); };
+    auto scW = [&](int v) { return v > 0 ? std::max(1, sc(v)) : sc(v); };   // 굵기: 있던 선은 사라지지 않게
+    for (const Widget& o : kids0) {
+        Widget* w = findWidget(s, o.id);
+        if (!w) continue;
+        *w = o;
+        if (!o.x2.ux) w->x = sc(o.x);
+        if (!o.x2.uy) w->y = sc(o.y);
+        if (!o.x2.uw) w->w = std::max(1, sc(o.w));
+        if (!o.x2.uh) w->h = std::max(1, sc(o.h));
+        if (o.x2.tabSize > 0) w->x2.tabSize = std::max(2, sc(o.x2.tabSize));   // 바늘 굵기, 탭 줄 크기
+        for (StyleSet::Item& it : w->style.items) {
+            switch (StyleSet::propOf(it.key)) {
+            case SP_TEXT_FONT: {   // 쓸 수 있는 글자 크기 가운데 가까운 것
+                const double want = it.v * k;
+                int best = kFontSizes[0];
+                for (int f = 0; f < kFontSizeCount; f++) if (std::fabs(kFontSizes[f] - want) < std::fabs(best - want)) best = kFontSizes[f];
+                it.v = best;
+                break;
+            }
+            case SP_RADIUS: if (it.v < 999) it.v = sc(it.v); break;   // 999: 원
+            case SP_BORDER_WIDTH: case SP_ARC_WIDTH: case SP_LINE_WIDTH: case SP_OUTLINE_WIDTH: case SP_SHADOW:
+            case SP_LINE_DASH_WIDTH: case SP_LINE_DASH_GAP:
+                it.v = scW(it.v); break;
+            case SP_PAD: case SP_PAD_TOP: case SP_PAD_BOTTOM: case SP_PAD_LEFT: case SP_PAD_RIGHT: case SP_PAD_ROW: case SP_PAD_COLUMN:
+            case SP_MARGIN_TOP: case SP_MARGIN_BOTTOM: case SP_MARGIN_LEFT: case SP_MARGIN_RIGHT:
+            case SP_OUTLINE_PAD: case SP_SHADOW_OFS_X: case SP_SHADOW_OFS_Y: case SP_SHADOW_SPREAD:
+            case SP_TRANSLATE_X: case SP_TRANSLATE_Y: case SP_LETTER: case SP_LINE:
+                it.v = sc(it.v); break;
+            default: break;
+            }
+        }
+    }
+}
+
 bool isLastSibling(const Screen& s, int index) {
     int p = s.widgets[index].parent;
     for (int i = subtreeEnd(s, index); i < (int)s.widgets.size(); i++)

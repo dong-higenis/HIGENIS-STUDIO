@@ -62,7 +62,7 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
             else if (actOnVar(e.act)) {   // 식과 변수 종류
                 const Var* v = findVar(d, e.var);
                 const std::string what = std::string("이벤트 동작 ") + actKo(e.act) + " " + v->name + ": ";
-                if (e.act == ACT_VAR_TOGGLE && !(v->kind == VK_INT || v->kind == VK_BOOL)) out.push_back({w.id, true, what + "정수·참거짓 변수만 토글"});
+                if (e.act == ACT_VAR_TOGGLE && !(v->kind == VK_INT || v->kind == VK_BOOL)) out.push_back({w.id, true, what + "정수·논리변수만 토글"});
                 else if (e.act == ACT_VAR_ADD && !(v->kind == VK_INT || v->kind == VK_FLOAT)) out.push_back({w.id, true, what + "정수·실수 변수만 증감"});
                 else if (varNumeric(v->kind) && e.act != ACT_VAR_TOGGLE && !e.expr.empty()) {
                     std::string err;

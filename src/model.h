@@ -389,6 +389,7 @@ int  widgetDepth(const Screen& s, int id);
 int  subtreeEnd(const Screen& s, int index);               // [index, end) 가 하위 트리
 // 묶음(x2.group인 컨테이너)은 한 덩어리 그림처럼 크기를 바꾼다: 비율을 지키고 안의 것도 함께 키운다
 bool isGroupBox(const Widget& w);
+bool keepsSquare(const Widget& w);   // 둥근 스케일: LVGL은 정사각형일 때만 선 바늘을 그린다(lv_scale_set_line_needle_value)
 std::vector<Widget> groupKids(const Screen& s, int id);                         // 안의 위젯 전부(묶음 자신은 빼고)
 void scaleGroupKids(Screen& s, const std::vector<Widget>& kids0, double k);   // 바꾸기 전 모습(kids0)을 k배로: 자리·크기·선 굵기·글자 크기
 bool isAncestor(const Screen& s, int anc, int id);

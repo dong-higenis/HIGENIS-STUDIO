@@ -336,9 +336,9 @@ void Frame::dragResize() {
     if (mT) T += dd.y;
     if (mB) B += dd.y;
     // Shift(모서리)나 묶음: 비율 유지. 묶음은 한 덩어리 그림이라 변을 끌어도 비율을 지킨다
-    const bool group = isGroupBox(g.w0);
-    const bool keepRatio = group || (io.KeyShift && h % 2 == 0);
-    const float ar = (float)rw(g.r0) / std::max(1, rh(g.r0));
+    const bool group = isGroupBox(g.w0), square = keepsSquare(g.w0);   // 둥근 스케일은 늘 정사각형
+    const bool keepRatio = group || square || (io.KeyShift && h % 2 == 0);
+    const float ar = square ? 1.f : (float)rw(g.r0) / std::max(1, rh(g.r0));
     auto fixRatio = [&]() {
         float nw = R - L, nh = B - T;
         const bool wDrives = (mL || mR) && (!(mT || mB) || fabsf(nw / ar) > fabsf(nh));
@@ -401,6 +401,7 @@ void Frame::dragCreate() {
         float R = std::max(g.create0.x, p1.x), B = std::max(g.create0.y, p1.y);
         bool clickOnly = (R - L) < 4 && (B - T) < 4;
         if (clickOnly) { L = g.create0.x; T = g.create0.y; R = L + ti.defW; B = T + ti.defH; }
+        if (t == WType::Scale) { const float side = std::max(R - L, B - T); R = L + side; B = T + side; }   // 새 스케일은 둥근 모양: 정사각형
         int parent = holderFor(s, hitTest(ImVec2(L, T), true), t);
         Rect cont = lvhost::contentRect(parent);
         int id = addWidget(g.doc, s, t, parent, (int)L - cont.x1, (int)T - cont.y1, (int)(R - L), (int)(B - T));

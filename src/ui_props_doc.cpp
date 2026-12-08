@@ -157,7 +157,7 @@ static void drawStylesSection(float W) {
                 endComboField();
             }
             ImGui::PopFont();
-            tooltip("부모 스타일을 먼저 적용하고 이 스타일이 덮어씁니다 (내보낸 코드는 lv_obj_add_style을 순서대로 호출)");
+            tooltip("부모 스타일을 먼저 적용하고 이 스타일이 덮어씁니다");
         }
         gap(4);
         ImGui::PopID();
@@ -521,7 +521,7 @@ static void drawVarsSection(float W) {
     char b[64];
     snprintf(b, sizeof b, "%d개", (int)d.vars.size());
     const ImVec2 hp = ImGui::GetCursorScreenPos();
-    const bool open = sectionHeader("03", "변수", nullptr, true, "여러 위젯이 공유하는 값 (lv_subject_t).");
+    const bool open = sectionHeader("03", "변수", nullptr, true, "여러 위젯이 공유하는 값.");
     if (headerPlus("##addvar", hp, W, d.vars.empty() ? nullptr : b, "변수 추가")) {
         const std::string n = addVar(d, "value");
         sectionUnfold("03", "변수");
@@ -671,7 +671,7 @@ void drawSheetProps() {
         ImVec2 hp = ImGui::GetCursorScreenPos();
         snprintf(b, sizeof b, "SHT %02d", g.screen + 1);
         textAt(dl, F.mono, 12, hp + ImVec2(0, px(4)), col::red, b);
-        textAt(dl, F.mono, 11, hp + ImVec2(textW(F.mono, 12, b) + px(10), px(5)), col::ink2, "시트 · lv_obj_create(NULL)");
+        textAt(dl, F.mono, 11, hp + ImVec2(textW(F.mono, 12, b) + px(10), px(5)), col::ink2, "시트");
         gap(26);
         static std::string before;
         pushFont(F.med, 24);

@@ -142,7 +142,7 @@ void conditionRows(Widget& w) {
         ImGui::PopFont();
         ImGui::PopID();
     }
-    tooltip("변수 값이 조건에 맞으면 켜고 아니면 끕니다 (lv_obj_bind_flag_if_*, lv_obj_bind_state_if_*). 편집 화면에서는 HIDDEN 조건을 걸지 않습니다.");
+    tooltip("변수 값이 조건에 맞으면 켜고 아니면 끕니다. 편집 화면에서는 HIDDEN 조건을 걸지 않습니다.");
 }
 
 // 값 말고 다른 것을 변수에: 범위, 선택지, 색. 고를 수 있는 것은 맞는 종류의 변수만

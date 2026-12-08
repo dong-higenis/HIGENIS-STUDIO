@@ -49,7 +49,7 @@ static bool symbolPick(const char* id, std::string* text) {
             std::string g1 = fontgen::encode(kSymbols[i].cp);
             float w = textW(F.ui, 17, g1.c_str());
             textAt(dl, F.ui, 17, a + ImVec2((cell - w) * 0.5f, (cell - textH(F.ui, 17)) * 0.5f), on ? col::red : col::ink, g1.c_str());
-            if (hv) tooltip(kSymbols[i].ko, kSymbols[i].macro);
+            if (hv) tooltip(kSymbols[i].ko);
         }
         ImGui::SetCursorScreenPos(o);
         ImGui::Dummy(ImVec2(cell * 10, cell * ((kSymbolCount + 9) / 10) + px(4)));
@@ -73,7 +73,7 @@ static void drawTextFx(Widget& w, float W) {
         int m = 0;
         for (int i = 0; i < 5; i++) if (val[i] == w.x2.longMode) m = i;
         if (segTabs("##long", modes, 5, &m) && val[m] != w.x2.longMode) { w.x2.longMode = val[m]; commit(w.name + " 롱 모드 " + modes[m]); }
-        tooltip("긴 글을 처리하는 방식(lv_label_set_long_mode). 스크롤은 왕복, 순환 스크롤은 한 방향으로 돌아 나옵니다");
+        tooltip("긴 글을 처리하는 방식. 스크롤은 왕복, 순환 스크롤은 한 방향으로 돌아 나옵니다");
     }
     fieldLabel("텍스트 효과");
     const char* fxs[4] = {"없음", "그림자", "외곽선", "번짐"};
@@ -231,7 +231,7 @@ static void drawImageProps(Widget& w, float W) {
         }
     } else {
         fieldLabel("C 이름");
-        handleField(fieldText("##src", &w.text, ImGui::GetContentRegionAvail().x, "이미 가진 lv_image_dsc_t"), w.name + " 소스");
+        handleField(fieldText("##src", &w.text, ImGui::GetContentRegionAvail().x, "코드에 있는 이미지 이름"), w.name + " 소스");
     }
     fieldLabel("저장 위치");
     const char* places[2] = {"플래시", "SD 카드"};
@@ -301,12 +301,17 @@ struct PropRows {
         int k = std::clamp(*v, 0, n - 1);
         if (segTabs((std::string("##") + label).c_str(), items, n, &k) && k != *v) { *v = k; commit(w.name + " " + label + " " + items[k]); }
     }
-    void pick(const char* label, const char* const* items, int n, int* v, int def = 0) {   // 몇 개 중 하나(펼침)
+    // 몇 개 중 하나(펼침). fix: 바꾼 뒤 기록하기 전에 위젯을 맞춘다
+    void pick(const char* label, const char* const* items, int n, int* v, int def = 0, void (*fix)(Widget&) = nullptr) {
         fieldLabel(label, *v != def);
         pushFont(F.ui, 15);
         if (comboField((std::string("##") + label).c_str(), items[std::clamp(*v, 0, n - 1)], ImGui::GetContentRegionAvail().x)) {
             for (int i = 0; i < n; i++)
-                if (ImGui::Selectable(items[i], i == *v) && i != *v) { *v = i; commit(w.name + " " + label + " " + items[i]); }
+                if (ImGui::Selectable(items[i], i == *v) && i != *v) {
+                    *v = i;
+                    if (fix) fix(w);
+                    commit(w.name + " " + label + " " + items[i]);
+                }
             endComboField();
         }
         ImGui::PopFont();
@@ -755,7 +760,7 @@ static bool moreFields(Widget& w, float W, PropRows& row) {
     }
     case WType::Canvas:
         colorRow(w, "배경색", "##cvbg", &w.color, 0xFFFFFF);
-        noteText("그리기는 사용자 코드에서: lv_canvas_init_layer → lv_draw_… → lv_canvas_finish_layer. 버퍼는 RAM에 둡니다.");
+        noteText("그리기는 사용자 코드에서 합니다. 버퍼는 RAM에 둡니다.");
         break;
     case WType::Line: {
         row.text("포인트", &w.text2, "포인트", true);
@@ -787,7 +792,7 @@ static bool moreFields(Widget& w, float W, PropRows& row) {
         textAt(ImGui::GetWindowDrawList(), F.ui, 14, ImGui::GetCursorScreenPos() + ImVec2(0, px(5)), col::ink3, "한 줄에 하나씩 · '# '로 시작하면 구분 텍스트");
         ImGui::NewLine();
         handleField(fieldMultiline("##items", &w.text2, W, px(110)), w.name + " 항목");
-        noteText("항목을 누르면 리스트의 클릭 이벤트가 발생합니다. 콜백에서 lv_event_get_target(e)이 누른 항목입니다.");
+        noteText("항목을 누르면 리스트의 클릭 이벤트가 발생합니다. 콜백에서 이벤트 대상이 누른 항목입니다.");
         break;
     }
     case WType::Msgbox: {
@@ -951,7 +956,9 @@ bool propsSettings(Widget& w, float W) {
     }
     case WType::Scale: {
         static const char* modes[] = {"원형 · 라벨 안쪽", "원형 · 라벨 바깥쪽", "가로 · 라벨 아래", "가로 · 라벨 위", "세로 · 라벨 왼쪽", "세로 · 라벨 오른쪽"};
-        row.pick("모드", modes, 6, &w.x2.sclMode);
+        row.pick("모드", modes, 6, &w.x2.sclMode, 0, [](Widget& sw) {   // 원형으로 바꾸면 정사각형으로(바늘이 보이게)
+            if (keepsSquare(sw) && sw.w != sw.h) sw.w = sw.h = std::max(sw.w, sw.h);
+        });
         row.num("최소", &w.minv, -100000, w.maxv - 1);
         row.num("최대", &w.maxv, w.minv + 1, 100000);
         row.num("전체 눈금 수", &w.x2.ticks, 2, 201);
@@ -970,7 +977,7 @@ bool propsSettings(Widget& w, float W) {
                 if (cr == 3) w.color = 0xE53935;
                 handleField(cr == 3 ? 2 : cr, w.name + " 바늘 색");
                 fieldLabel("바늘 이미지", !w.text.empty());
-                tooltip("오른쪽을 향한 바늘 이미지를 고르면 선 대신 그 이미지가 돕니다 (lv_scale_set_image_needle_value)");
+                tooltip("오른쪽을 향한 바늘 이미지를 고르면 선 대신 그 이미지가 돕니다");
                 pushFont(F.ui, 15);
                 if (comboField("##ndlimg", w.text.empty() ? "없음 · 선 바늘" : w.text.c_str(), ImGui::GetContentRegionAvail().x)) {
                     if (ImGui::Selectable("없음 · 선 바늘", w.text.empty()) && !w.text.empty()) { w.text.clear(); commit(w.name + " 바늘 이미지 없음"); }

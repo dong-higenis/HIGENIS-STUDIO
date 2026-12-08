@@ -33,3 +33,22 @@ keyup ctrl
 wait 10
 expect abs:gauge 132,28,216,216
 expect abs:scale_gauge 161,56,158,158
+
+# 둥근 스케일은 정사각형으로만 크기가 바뀐다(LVGL은 정사각형일 때만 선 바늘을 그린다)
+add scale scl_t - 10 10 100 100
+wait 6
+select scl_t
+wait 6
+dev 110 60
+wait 2
+keydown ctrl
+down 0
+wait 2
+dev 90 60
+wait 2
+dev 70 60
+wait 2
+up 0
+keyup ctrl
+wait 30
+expect wh:scl_t 60,60

@@ -166,7 +166,7 @@ static void propsHeader(Widget& w, float W) {
         dl->AddCircle(c, px(10.5f), col::red, 24, 1.2f);
         float nw = textW(F.mono, 11, num);
         textAt(dl, F.mono, 11, c - ImVec2(nw * 0.5f, px(7)), col::red, num);
-        snprintf(b, sizeof b, "%s · %s%s", ti.ko, ti.creator, w.locked ? "  · 잠김" : "");
+        snprintf(b, sizeof b, "%s%s", ti.ko, w.locked ? "  · 잠김" : "");
         textAt(dl, F.mono, 11, hp + ImVec2(px(30), px(4)), col::ink2, b);
         drawCompLink(w, hp, W);
         gap(26);
@@ -232,7 +232,7 @@ static void propsSize(Widget& w, float W) {
             ImDrawList* d = ImGui::GetWindowDrawList();
             if (hv) d->AddRectFilled(p, p + ImVec2(ub, px(26)), col::hover);
             textAt(d, F.mono, 12, p + ImVec2((ub - textW(F.mono, 12, t)) * 0.5f, px(6)), unit ? col::red : col::ink3, t);
-            tooltip(unit ? "부모 콘텐츠 영역의 % (lv_pct). 누르면 px" : "px. 누르면 부모 콘텐츠 영역의 % (lv_pct)");
+            tooltip(unit ? "부모 콘텐츠 영역의 %. 누르면 px" : "px. 누르면 부모 콘텐츠 영역의 %");
             if (!hit) return;
             unit = !unit;
             if (unit) { pct = (int)std::lround(pxv * 100.0 / std::max(1, size)); seen = pxv; }
@@ -263,6 +263,7 @@ static void propsSize(Widget& w, float W) {
             res = scrubInt("##w", "W", &ww, 1, 4096, field, w.autoSize);
             if (res) { w.h = hh; w.w = ww; w.autoSize = false; }
             scaleGroupField(w, res, preW, preH, true);
+            if (res && keepsSquare(w) && !w.x2.uh) w.h = w.w;   // 둥근 스케일은 정사각형
             hh = w.h;
         }
         snprintf(b, sizeof b, w.x2.uw ? "%s 너비 %d%%" : "%s 너비 %d", w.name.c_str(), w.x2.uw ? w.x2.pcw : ww);
@@ -275,6 +276,7 @@ static void propsSize(Widget& w, float W) {
             res = scrubInt("##h", "H", &hh, 1, 4096, field, w.autoSize);
             if (res) { w.w = ww; w.h = hh; w.autoSize = false; }
             scaleGroupField(w, res, preW, preH, false);
+            if (res && keepsSquare(w) && !w.x2.uw) w.w = w.h;
         }
         snprintf(b, sizeof b, w.x2.uh ? "%s 높이 %d%%" : "%s 높이 %d", w.name.c_str(), w.x2.uh ? w.x2.pch : hh);
         handleField(res, b);

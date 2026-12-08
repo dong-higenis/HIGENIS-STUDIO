@@ -478,7 +478,7 @@ void drawLeft(ImVec2 p, ImVec2 sz) {
             }
             if (hv && g.drag == Drag::None) {
                 char tip[400];
-                snprintf(tip, sizeof tip, "%s — %s\n%s · 드래그하거나 클릭한 뒤 시트에 그리기", ti.ko, paletteHint(t), ti.creator);
+                snprintf(tip, sizeof tip, "%s — %s\n드래그하거나 클릭한 뒤 시트에 그리기", ti.ko, paletteHint(t));
                 tooltip(tip);
             }
         }

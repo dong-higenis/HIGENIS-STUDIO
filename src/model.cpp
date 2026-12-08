@@ -356,6 +356,7 @@ int subtreeEnd(const Screen& s, int index) {
 }
 
 bool isGroupBox(const Widget& w) { return w.x2.group && w.type == WType::Container; }
+bool keepsSquare(const Widget& w) { return w.type == WType::Scale && w.x2.sclMode < 2; }
 
 std::vector<Widget> groupKids(const Screen& s, int id) {
     const int i = widgetIndex(s, id);

@@ -288,10 +288,10 @@ const LvName kObjFlags[] = {
     {"IGNORE_LAYOUT", "Flex 배치가 이 위젯의 자리를 정하지 않음"},
     {"FLOATING", "부모가 스크롤해도 움직이지 않고 배치에서도 빠짐"},
     {"OVERFLOW_VISIBLE", "자식이 밖으로 나가도 자르지 않음"},
-    {"USER_1", "사용자 플래그(코드에서 lv_obj_has_flag로 확인)"},
-    {"USER_2", "사용자 플래그(코드에서 lv_obj_has_flag로 확인)"},
-    {"USER_3", "사용자 플래그(코드에서 lv_obj_has_flag로 확인)"},
-    {"USER_4", "사용자 플래그(코드에서 lv_obj_has_flag로 확인)"},
+    {"USER_1", "사용자 플래그(코드에서 확인)"},
+    {"USER_2", "사용자 플래그(코드에서 확인)"},
+    {"USER_3", "사용자 플래그(코드에서 확인)"},
+    {"USER_4", "사용자 플래그(코드에서 확인)"},
 };
 const int kObjFlagCount = (int)(sizeof kObjFlags / sizeof kObjFlags[0]);
 
@@ -304,10 +304,10 @@ const LvName kObjStates[] = {
     {"HOVERED", "포인터가 올라간 상태"},
     {"PRESSED", "눌린 상태"},
     {"SCROLLED", "스크롤된 상태"},
-    {"USER_1", "사용자 상태(코드에서 lv_obj_has_state로 확인)"},
-    {"USER_2", "사용자 상태(코드에서 lv_obj_has_state로 확인)"},
-    {"USER_3", "사용자 상태(코드에서 lv_obj_has_state로 확인)"},
-    {"USER_4", "사용자 상태(코드에서 lv_obj_has_state로 확인)"},
+    {"USER_1", "사용자 상태(코드에서 확인)"},
+    {"USER_2", "사용자 상태(코드에서 확인)"},
+    {"USER_3", "사용자 상태(코드에서 확인)"},
+    {"USER_4", "사용자 상태(코드에서 확인)"},
 };
 const int kObjStateCount = (int)(sizeof kObjStates / sizeof kObjStates[0]);
 

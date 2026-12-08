@@ -1,3 +1,4 @@
+layout classic
 wait 5
 expect standards 9
 expect project 온도 조절기

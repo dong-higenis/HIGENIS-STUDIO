@@ -1,3 +1,4 @@
+layout classic
 # 부품표 접고 펴기(파일 트리처럼)와 위젯 목록의 묶음
 wait 5
 keydown ctrl

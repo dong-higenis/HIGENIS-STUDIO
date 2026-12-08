@@ -25,7 +25,8 @@ int widgetNumber(int id) { return widgetIndex(curScreen(), id) + 1; }
 
 // 3:2 척도는 정수배가 아니라서 그대로 늘리면 흐려진다.
 // 3배로 선명하게 키운 텍스처를 절반으로 줄여 그리면 픽셀 면적이 정확히 보존된다.
-static int wantPrescale() { return g.zoomTarget == 1.5f ? 3 : 1; }
+// 픽셀 미리보기에서 1.5배·1.25배도 픽셀이 고르게: 3배·5배로 올린 그림을 절반·1/4로 보인다
+static int wantPrescale() { return g.zoomTarget == 1.5f ? 3 : g.zoomTarget == 1.25f && g.doc.resW * 5 <= 4096 && g.doc.resH * 5 <= 4096 ? 5 : 1; }
 
 // 매끈하게 보기: 척도만큼 다시 그린다. 1:1에서는 장치 픽셀이 곧 화면 픽셀이다
 static float wantView() {

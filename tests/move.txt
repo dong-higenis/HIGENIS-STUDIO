@@ -1,3 +1,4 @@
+layout classic
 wait 5
 dev 406 232
 wait 2

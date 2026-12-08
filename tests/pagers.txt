@@ -1,3 +1,4 @@
+layout classic
 # 메뉴, 타일 뷰, 창, 메시지 상자: 편집 화면의 펼침, 내보낸 코드, 시뮬레이터에서 넘기기·닫기
 wait 5
 keydown ctrl

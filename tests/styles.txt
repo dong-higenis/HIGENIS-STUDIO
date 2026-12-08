@@ -1,3 +1,4 @@
+layout classic
 # 공유 스타일과 색 팔레트
 wait 5
 

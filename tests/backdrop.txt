@@ -1,3 +1,4 @@
+layout classic
 # 시트 배경 그림(그라데이션 견본)과 위젯 그라데이션 스타일
 wait 5
 standard 0

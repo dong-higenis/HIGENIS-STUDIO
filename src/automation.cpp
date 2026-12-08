@@ -37,7 +37,7 @@ ImGuiKey keyByName(const std::string& n) {
         {"ctrl", ImGuiMod_Ctrl}, {"shift", ImGuiMod_Shift}, {"alt", ImGuiMod_Alt}, {"space", ImGuiKey_Space},
         {"esc", ImGuiKey_Escape}, {"f5", ImGuiKey_F5}, {"del", ImGuiKey_Delete}, {"enter", ImGuiKey_Enter}, {"tab", ImGuiKey_Tab},
         {"left", ImGuiKey_LeftArrow}, {"right", ImGuiKey_RightArrow}, {"up", ImGuiKey_UpArrow},
-        {"down", ImGuiKey_DownArrow}, {"[", ImGuiKey_LeftBracket}, {"]", ImGuiKey_RightBracket}, {"back", ImGuiKey_Backspace}};
+        {"down", ImGuiKey_DownArrow}, {"[", ImGuiKey_LeftBracket}, {"\\", ImGuiKey_Backslash}, {"]", ImGuiKey_RightBracket}, {"back", ImGuiKey_Backspace}};
     for (auto& e : k) if (n == e.first) return e.second;
     return ImGuiKey_None;
 }
@@ -134,6 +134,9 @@ std::string queryState(std::string key) {
         for (auto& f : generateCode(g.doc, "A")) if (f.text.find(name) != std::string::npos) got = "1";
     }
     else if (key == "board") { got = "?"; for (int i = 0; i < kBoardFieldCount; i++) if (name == kBoardFields[i].key) got = std::to_string(g.doc.board.*kBoardFields[i].p); }
+    else if (key == "hud") got = g.hud ? "1" : "0";
+    else if (key == "panels") got = g.panelsHidden ? "0" : "1";
+    else if (key == "scalepct") got = kScalePct[std::clamp(g.scaleIdx, 0, kScaleCount - 1)];
     else if (key == "view") { snprintf(b, sizeof b, "%g", g.viewK); got = b; }
     else if (key == "exists") got = w ? "1" : "0";
     else if (!w) got = "(no widget)";
@@ -603,6 +606,16 @@ bool runCommand(const std::string& c, const std::string& a) {
         {"openstd", [](Arg c, Arg a) { g.openStd = true; }},
         {"openabout", [](Arg c, Arg a) { g.openAbout = true; }},
         {"openkeys", [](Arg c, Arg a) { g.openKeys = true; }},
+        {"layout", [](Arg c, Arg a) {   // layout classic: 좌표로 누르는 옛 점검이 쓰는 배치(속성 패널 328, 도면 장식 켬, 영역을 가득 채운 맞춤). layout default: 기본 배치
+            const bool classic = a == "classic";
+            g.leftW = 260.f;
+            g.rightW = classic ? 328.f : 292.f;
+            g.hud = classic;
+            g.fitFill = classic ? 1.f : 0.70f;
+            g.panelsHidden = false;
+            g.needFit = true;
+        }},
+        {"hud", [](Arg c, Arg a) { g.hud = atoi(a.c_str()) != 0; g.needFit = true; }},   // 도면 장식 켜고 끄기
         {"panelw", [](Arg c, Arg a) { float l = 0, r = 0; if (sscanf(a.c_str(), "%f %f", &l, &r) >= 1) { if (l > 0) g.leftW = l; if (r > 0) g.rightW = r; } }},   // panelw 왼쪽폭 [오른쪽폭]
         {"openstock", [](Arg c, Arg a) { int gr = 0, th = 0; sscanf(a.c_str(), "%d %d", &gr, &th); g.stockGroup = gr; g.stockTheme = th; g.openStock = true; }},   // openstock 묶음 테마
         {"stock", [](Arg c, Arg a) { int k = 0, th = 0; sscanf(a.c_str(), "%d %d", &k, &th); insertStockByKey(k, th); }},   // stock 종류 테마: 지금 시트에 넣는다

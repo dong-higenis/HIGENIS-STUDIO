@@ -1,3 +1,4 @@
+layout classic
 # 레이아웃: Grid(트랙·셀·스팬·정렬, 끌어서 셀 옮기기)와 Flex(반대 방향, 트랙 정렬, 새 줄)
 wait 5
 keydown ctrl

@@ -1,3 +1,4 @@
+layout classic
 wait 5
 load @img/motion.hg
 wait 5

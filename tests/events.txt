@@ -1,3 +1,4 @@
+layout classic
 # 이벤트와 동작: 이벤트 종류(거르는 이벤트 포함), 새 동작, 이전 시트, 언로드 시 삭제, 시트 이벤트, 전환 지연
 wait 5
 keydown ctrl

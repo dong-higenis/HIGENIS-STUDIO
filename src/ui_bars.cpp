@@ -163,6 +163,8 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         if (ImGui::MenuItem("픽셀 미리보기", "P", g.pixelView)) g.pixelView = !g.pixelView;
         if (ImGui::MenuItem("어니언 스킨", "T", g.trace)) toggleTrace();
         if (ImGui::MenuItem("위젯 번호 표시", "N", g.balloons)) g.balloons = !g.balloons;
+        if (ImGui::MenuItem("도면 테두리 · 표제란", nullptr, g.hud)) { g.hud = !g.hud; g.needFit = true; }
+        if (ImGui::MenuItem("패널 숨기기", "Ctrl+\\", g.panelsHidden)) { g.panelsHidden = !g.panelsHidden; g.needFit = true; }
         ImGui::Separator();
         if (ImGui::MenuItem("검사 결과…")) { g.openLint = true; g.lintAnchor = ImVec2(ImGui::GetMainViewport()->Size.x - px(18), ImGui::GetMainViewport()->Size.y - px(34)); }
         if (ImGui::MenuItem("번역 표…", nullptr, false, g.doc.langs.size() > 1)) g.openTr = true;
@@ -256,7 +258,7 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
         tooltip("다른 프로그램이 파이프로 이 도면을 수정하고 있습니다. 변경 사항은 히스토리에서 되돌릴 수 있습니다.");
         rx = a.x - px(16);
     }
-    hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::ink);
+    hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::hair2);
 }
 
 // ───────────────────────── 시트 탭 줄(도면 바로 위) ─────────────────────────
@@ -376,7 +378,7 @@ void drawSheetBar(ImVec2 p, ImVec2 sz) {
     }
     float rx = p.x + sz.x - px(14);
     drawScaleBox(rx, cy);
-    hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::ink);
+    hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::hair2);
 }
 
 // ───────────────────────── 상태 막대 ─────────────────────────
@@ -398,7 +400,7 @@ bool statusToggle(const char* id, const char* label, bool on, const char* tip, c
 void drawStatus(ImVec2 p, ImVec2 sz) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p, p + sz, col::paper);
-    hline(dl, p.x, p.x + sz.x, p.y, col::ink);
+    hline(dl, p.x, p.x + sz.x, p.y, col::hair2);
     const float ty = p.y + px(5);
     char b[160];
     ImVec2 md;

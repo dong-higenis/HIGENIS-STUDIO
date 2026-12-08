@@ -1,3 +1,4 @@
+layout classic
 # 스타일: 파트, 다른 상태, 새 속성(패딩·아웃라인·변형 등), 배경 이미지, 공유 스타일(lv_style_t·물려받기·붙이기/떼기), 색 테마
 wait 5
 keydown ctrl

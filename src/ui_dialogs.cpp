@@ -145,7 +145,8 @@ static void drawKeys(ImGuiViewport* vp) {
         {"Space + 드래그", "화면 이동"}, {"휠", "확대/축소"}, {"0", "화면에 맞추기"}, {"G", "격자 스냅"}, {"P", "픽셀 미리보기"},
         {"T", "어니언 스킨"}, {"N", "위젯 번호 표시"}, {"눈금자 드래그", "안내선"}, {"F5", "시뮬레이터"}, {"Ctrl + E", "내보내기"},
         {"Shift + 클릭", "다중 선택"}, {"빈 곳 드래그", "영역 선택"}, {"Ctrl + A", "모두 선택"}, {"Tab", "다음 위젯"}, {"Ctrl + C · V", "복사 · 붙여넣기"},
-        {"Shift + 드래그", "축 고정"}, {"Ctrl + 드래그", "스냅 끄기"}, {"Alt", "선택한 위젯 기준 거리 측정"}, {"L", "잠금"}, {"Ctrl+Shift+N", "템플릿에서 시작"}};
+        {"Shift + 드래그", "축 고정"}, {"Ctrl + 드래그", "스냅 끄기"}, {"Alt", "선택한 위젯 기준 거리 측정"}, {"L", "잠금"}, {"Ctrl+Shift+N", "템플릿에서 시작"},
+        {"Ctrl + \\", "패널 숨기기"}};
     const int n = (int)(sizeof keys / sizeof keys[0]), half = (n + 1) / 2;
     const ImVec2 es(std::min(px(680), vp->Size.x - px(80)), px(96) + half * px(30) + px(84));
     ImGui::SetNextWindowPos(vp->Pos + vp->Size * 0.5f, ImGuiCond_Always, ImVec2(0.5f, 0.5f));

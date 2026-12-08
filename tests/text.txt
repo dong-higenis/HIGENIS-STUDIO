@@ -1,3 +1,4 @@
+layout classic
 wait 6
 select lbl_title
 wait 5

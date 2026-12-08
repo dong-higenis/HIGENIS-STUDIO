@@ -155,7 +155,10 @@ struct App {
     bool fakeAlt = false;
 
     // 패널 폭(배율 1 기준). 경계선을 끌어 바꾸고, 두 번 누르면 처음 폭
-    float leftW = 260.f, rightW = 328.f;
+    float leftW = 260.f, rightW = 292.f;
+    bool panelsHidden = false;   // 좌우 패널 숨기기(Ctrl+\): 가운데를 창 전체로
+    bool hud = false;            // 도면 장식(테두리·구역 표시·히스토리 표·표제란). 보기 메뉴에서 켠다
+    float fitFill = 0.70f;       // 화면에 맞출 때 시트가 영역 폭에서 차지할 수 있는 가장 큰 비율(둘레에 여백을 둔다)
 };
 extern App g;
 inline float px(float v) { return v * g.S; }

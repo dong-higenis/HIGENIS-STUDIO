@@ -11,10 +11,10 @@
 #include <cmath>
 #include <cstdio>
 
-const float kScales[] = {0.5f, 1.f, 1.5f, 2.f, 3.f, 4.f, 6.f, 8.f};
-const char* kScaleTxt[] = {"1 : 2", "1 : 1", "3 : 2", "2 : 1", "3 : 1", "4 : 1", "6 : 1", "8 : 1"};
-const char* kScalePct[] = {"50%", "100%", "150%", "200%", "300%", "400%", "600%", "800%"};
-const int kScaleCount = 8;
+const float kScales[] = {0.5f, 1.f, 1.25f, 1.5f, 2.f, 3.f, 4.f, 6.f, 8.f};
+const char* kScaleTxt[] = {"1 : 2", "1 : 1", "5 : 4", "3 : 2", "2 : 1", "3 : 1", "4 : 1", "6 : 1", "8 : 1"};
+const char* kScalePct[] = {"50%", "100%", "125%", "150%", "200%", "300%", "400%", "600%", "800%"};
+const int kScaleCount = 9;
 
 namespace canvas {
 
@@ -218,7 +218,7 @@ void Frame::layout(ImVec2 size) {
     tbH = tbMini ? px(kMiniTitle) : px(114);
     tbP = ImVec2(tbP0.x, FR1.y - px(14) - tbH);
     auto inHud = [&](ImVec2 p) {
-        if (g.sim) return false;
+        if (g.sim || !g.hud) return false;
         return (p.x >= revP.x && p.x <= revP.x + revW && p.y >= revP.y && p.y <= revP.y + revH && hudAlphaRev > 0.5f) ||
                (p.x >= tbP.x && p.x <= tbP.x + tbW && p.y >= tbP.y && p.y <= tbP.y + tbH && hudAlphaTitle > 0.5f);
     };
@@ -364,12 +364,12 @@ void fitView() {
     int idx = 0;
     for (int i = kScaleCount - 1; i >= 0; i--) {
         const float w = g.doc.resW * kScales[i], h = g.doc.resH * kScales[i];
-        const bool under = (fr.x + w) * 0.5f > fr.x - px(kHudGap + kTitleW) - px(8);   // 오른쪽 구석까지 닿는가
+        const bool under = g.hud && (fr.x + w) * 0.5f > fr.x - px(kHudGap + kTitleW) - px(8);   // 오른쪽 구석(표제란·히스토리 표)까지 닿는가
         top = under ? px(kHudGap + kMiniRev) + edge : px(40);
         const float bottom = under ? px(kHudGap + kMiniTitle) + edge : px(30);
         slack = fr.y - h - top - bottom;
         idx = i;
-        if (w <= fr.x - px(48) && slack >= 0) break;
+        if (w <= fr.x - px(48) && slack >= 0 && w <= fr.x * g.fitFill) break;   // 둘레에 여백을 남긴다
     }
     slack = std::max(0.f, slack);
     g.scaleIdx = idx;

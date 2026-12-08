@@ -1,3 +1,4 @@
+layout classic
 wait 5
 move 201 170
 wait 2

@@ -1,0 +1,61 @@
+# 기본 배치: 시트 둘레에 여백을 두는 맞춤(125%), 도면 장식은 꺼져 있고 보기 메뉴에서 켠다, Ctrl+\로 패널 숨기기
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 10
+expect hud 0
+expect panels 1
+expect scalepct 125%
+expect res 480x272
+
+# 기본 배치에서도 도면의 위젯을 클릭해 고른다
+add button btn_a - 40 40 120 48
+wait 8
+dev 100 64
+wait 2
+down 0
+wait 1
+up 0
+wait 30
+expect sel btn_a
+
+# 도면 장식을 켜도 배율은 그대로, 다시 끈다
+hud 1
+wait 10
+expect hud 1
+expect scalepct 125%
+hud 0
+wait 10
+
+# Ctrl+\: 패널을 숨기면 가운데가 창 전체가 되어 한 단계 크게 맞춰진다. 다시 누르면 돌아온다
+keydown ctrl
+keydown \
+keyup \
+keyup ctrl
+wait 10
+expect panels 0
+expect scalepct 200%
+dev 100 64
+wait 2
+down 0
+wait 1
+up 0
+wait 30
+expect sel btn_a
+keydown ctrl
+keydown \
+keyup \
+keyup ctrl
+wait 10
+expect panels 1
+expect scalepct 125%
+
+# 배율 목록에 125%가 있다: 100% 다음 단계
+keydown 1
+keyup 1
+wait 6
+expect scalepct 100%
+keydown esc
+keyup esc

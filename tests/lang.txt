@@ -1,3 +1,4 @@
+layout classic
 # 다국어: 언어별 글자, 미리보기 언어, 글꼴, 저장
 wait 5
 addlang en

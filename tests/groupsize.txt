@@ -1,3 +1,4 @@
+layout classic
 # 묶음 크기: 비율을 지키고 안의 것도 함께 줄어든다(판과 눈금이 어긋나지 않게)
 wait 5
 keydown ctrl

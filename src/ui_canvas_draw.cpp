@@ -52,7 +52,7 @@ bool rectsOverlap(ImVec2 a0, ImVec2 a1, ImVec2 b0, ImVec2 b1) {
 // 종이, 시트 테두리, 장치 화면(비침 포함), 원형 화면, 재단선과 시트 이름
 void Frame::drawSheet() {
     dl->AddRectFilled(C0, C1, col::sheet);
-    dl->AddRect(FR0 - ImVec2(1, 1), FR1 + ImVec2(1, 1), col::ink);
+    if (g.hud) dl->AddRect(FR0 - ImVec2(1, 1), FR1 + ImVec2(1, 1), col::hair2);   // 도면 테두리
     dl->PushClipRect(FR0 + ImVec2(1, 1), FR1 - ImVec2(1, 1), true);
 
     // 장치 화면
@@ -515,8 +515,10 @@ void Frame::drawHud() {
     float tt = (any && rectsOverlap(da, db, tbP, tbP + ImVec2(tbW, tbH))) ? 0.12f : 1.f;
     hudAlphaRev += (tr - hudAlphaRev) * std::min(1.f, g.dt * 14.f);
     hudAlphaTitle += (tt - hudAlphaTitle) * std::min(1.f, g.dt * 14.f);
-    drawRevTable(dl, revP, revW, revRows);
-    drawTitleBlock(dl, tbP, tbW, tbMini);
+    if (g.hud) {
+        drawRevTable(dl, revP, revW, revRows);
+        drawTitleBlock(dl, tbP, tbW, tbMini);
+    }
     drawInlineEdit(dl);
 }
 

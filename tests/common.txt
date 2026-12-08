@@ -1,3 +1,4 @@
+layout classic
 # 모든 위젯 공통: % 단위, 최소·최대 크기, 플래그, 시작 상태, 상태 조건, 스크롤
 wait 5
 keydown ctrl

@@ -33,6 +33,7 @@ static void shortcuts() {
         if (P(ImGuiKey_X)) copySelected(true);
         if (P(ImGuiKey_V)) pasteClip();
         if (P(ImGuiKey_A)) selectAll();
+        if (P(ImGuiKey_Backslash) && !g.sim) { g.panelsHidden = !g.panelsHidden; g.needFit = true; }   // 패널 숨기기
         if (P(ImGuiKey_Tab)) switchScreen((g.screen + (shift ? -1 : 1) + (int)g.doc.screens.size()) % (int)g.doc.screens.size());
         return;
     }
@@ -128,7 +129,8 @@ void uiFrame() {
         g.rightW = std::max(kRightMin, room - g.leftW);
         g.leftW = std::max(kLeftMin, room - g.rightW);
     }
-    const float leftW = floorf(px(g.leftW)), rightW = floorf(px(g.rightW));
+    const bool noPanels = g.panelsHidden && !g.sim;   // 시뮬레이터의 패널(시트·이벤트 로그)은 늘 보인다
+    const float leftW = noPanels ? 0.f : floorf(px(g.leftW)), rightW = noPanels ? 0.f : floorf(px(g.rightW));
     ImVec2 o = vp->Pos;
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
@@ -137,7 +139,7 @@ void uiFrame() {
         drawSimLeft(o + ImVec2(0, topH), ImVec2(leftW, H - topH - stH));
     } else {
         drawTopBar(o, ImVec2(W, topH));
-        drawLeft(o + ImVec2(0, topH), ImVec2(leftW, H - topH - stH));
+        if (!noPanels) drawLeft(o + ImVec2(0, topH), ImVec2(leftW, H - topH - stH));
     }
     const float shH = px(34);   // 도면 바로 위 시트 탭 줄
     drawSheetBar(o + ImVec2(leftW, topH), ImVec2(W - leftW - rightW, shH));
@@ -150,14 +152,16 @@ void uiFrame() {
         drawSimRight(o + ImVec2(W - rightW, topH), ImVec2(rightW, H - topH - stH));
         drawSimStatus(o + ImVec2(0, H - stH), ImVec2(W, stH));
     } else {
-        drawRight(o + ImVec2(W - rightW, topH), ImVec2(rightW, H - topH - stH));
+        if (!noPanels) drawRight(o + ImVec2(W - rightW, topH), ImVec2(rightW, H - topH - stH));
         drawStatus(o + ImVec2(0, H - stH), ImVec2(W, stH));
     }
     if ((g.live || g.nameEdit || g.sheetEdit >= 0) && !ImGui::IsAnyItemActive() && GImGui->OpenPopupStack.Size == 0) flushLive();
-    const bool hotL = panelSplitter("##splitL", o.x + leftW - 1, o.y + topH, o.y + H - stH, &g.leftW, +1.f, kLeftMin, std::min(kLeftMax, W / g.S - minCanvas - g.rightW), 260.f);
-    const bool hotR = panelSplitter("##splitR", o.x + W - rightW, o.y + topH, o.y + H - stH, &g.rightW, -1.f, kRightMin, std::min(kRightMax, W / g.S - minCanvas - g.leftW), 328.f);
-    vline(dl, o.x + leftW - 1, o.y + topH, o.y + H - stH, col::ink, hotL ? 3.f : 1.f);
-    vline(dl, o.x + W - rightW, o.y + topH, o.y + H - stH, col::ink, hotR ? 3.f : 1.f);
+    if (!noPanels) {
+        const bool hotL = panelSplitter("##splitL", o.x + leftW - 1, o.y + topH, o.y + H - stH, &g.leftW, +1.f, kLeftMin, std::min(kLeftMax, W / g.S - minCanvas - g.rightW), 260.f);
+        const bool hotR = panelSplitter("##splitR", o.x + W - rightW, o.y + topH, o.y + H - stH, &g.rightW, -1.f, kRightMin, std::min(kRightMax, W / g.S - minCanvas - g.leftW), 292.f);
+        vline(dl, o.x + leftW - 1, o.y + topH, o.y + H - stH, hotL ? col::ink : col::hair2, hotL ? 3.f : 1.f);   // 구획선은 옅게: 창이 한 면으로 읽힌다
+        vline(dl, o.x + W - rightW, o.y + topH, o.y + H - stH, hotR ? col::ink : col::hair2, hotR ? 3.f : 1.f);
+    }
     drawModals();
     ImGui::PopFont();
     ImGui::End();

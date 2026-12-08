@@ -1,3 +1,4 @@
+layout classic
 # 탭 목록 끌어서 순서 바꾸기, 탭 페이지 이전·다음, 도면 위 글자 고치기, 부품표 숨기기·잠금
 wait 5
 standard 0

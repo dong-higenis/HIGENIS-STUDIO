@@ -150,7 +150,7 @@ void drawSimTop(ImVec2 p, ImVec2 sz) {
     ImGui::SetCursorScreenPos(ImVec2(rx - px(150), p.y + px(8)));
     if (lineButton("편집으로 돌아가기", ImVec2(px(150), sz.y - px(16)), 0, nullptr)) exitSim();
     tooltip("시뮬레이터 종료", "Esc");
-    hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::ink);
+    hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::hair2);
 }
 
 void drawSimLeft(ImVec2 p, ImVec2 sz) {
@@ -279,7 +279,7 @@ void drawSimRight(ImVec2 p, ImVec2 sz) {
 void drawSimStatus(ImVec2 p, ImVec2 sz) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p, p + sz, col::paper);
-    hline(dl, p.x, p.x + sz.x, p.y, col::ink);
+    hline(dl, p.x, p.x + sz.x, p.y, col::hair2);
     const float ty = p.y + px(5);
     char b[160];
     ImVec2 md;

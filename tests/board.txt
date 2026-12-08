@@ -1,3 +1,4 @@
+layout classic
 # 아두이노 보드: JC1060P470(ESP32-P4) 미리 채우기, 도면 크기 맞추기, 되돌리기
 wait 10
 expect res 480x272

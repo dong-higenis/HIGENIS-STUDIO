@@ -1,3 +1,4 @@
+layout classic
 # 왼쪽 패널 폭에 따라 위젯 목록의 칸 수가 바뀐다(좁으면 두 칸, 넓으면 네 칸). 좁아도 겹치지 않는다
 wait 5
 keydown ctrl

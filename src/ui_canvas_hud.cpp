@@ -63,7 +63,7 @@ void drawRulers(ImDrawList* dl) {
     }
     // 구역 표시: 커서가 있는 구역을 빨갛게
     const bool inFrame = m.x > FR0.x && m.x < FR1.x && m.y > FR0.y && m.y < FR1.y;
-    const int NC = 6, NR = 4;
+    const int NC = g.hud ? 6 : 0, NR = g.hud ? 4 : 0;   // 구역 표시는 도면 장식을 켰을 때만
     for (int i = 0; i < NC; i++) {
         float x0 = FR0.x + (FR1.x - FR0.x) * i / NC, x1 = FR0.x + (FR1.x - FR0.x) * (i + 1) / NC;
         char b[4] = {(char)('1' + i), 0};

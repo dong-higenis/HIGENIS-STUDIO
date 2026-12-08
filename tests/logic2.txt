@@ -1,0 +1,99 @@
+layout classic
+# 공통 로직(시트를 넘겨도 도는 시계), 라벨의 %02d, 주석 노드
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 6
+addvar sec 59 0 59
+addvar min 0 0 59
+add button btn - 10 10 120 40
+add label lbl_s - 200 10 100 30
+settext lbl_s %02d
+bind lbl_s sec
+addsheet steps
+add label lbl_x - 10 10 200 30
+settext lbl_x 초 %02d
+bind lbl_x sec
+screen 0
+wait 4
+expect objtext:lbl_s 59
+
+# 공통 로직: 300 ms 뒤 sec = (sec + 1) % 60 → 0이 되면 min + 1
+logic 1
+common 1
+addnode timer 0 0
+nodeset 1 ms 300
+nodeset 1 repeat 0
+addnode action 240 0
+nodeset 2 act var_set sec 0
+nodeset 2 actexpr (sec + 1) % 60
+addnode if 480 0
+nodeset 3 expr sec == 0
+addnode action 720 0
+nodeset 4 act var_set min 0
+nodeset 4 actexpr (min + 1) % 60
+addnode note 0 160
+nodeset 5 text 시계: 1초마다 올린다
+linknode 1 0 2
+linknode 2 0 3
+linknode 3 0 4
+wait 4
+expect nodes 5
+expect links 3
+expect errors 0
+# 공통 로직에는 위젯 이벤트를 쓰지 않는다
+addnode event 0 300
+wait 4
+expect hasissue:공통 1
+undo
+wait 4
+expect errors 0
+common 0
+# 시트의 로직: 버튼을 누르면 steps로
+addnode event 0 0
+nodeset 1 widget btn
+addnode goto 240 0
+nodeset 2 go steps
+linknode 1 0 2
+wait 4
+expect nodes 2
+expect errors 0
+logic 0
+
+# 시뮬레이터: 바로 steps로 가도 공통 로직의 타이머는 돈다
+keydown f5
+keyup f5
+wait 3
+expect sim 1
+dev 70 30
+wait 2
+down 0
+wait 2
+up 0
+wait 4
+expect simsheet steps
+wait 40
+expect var:sec 0
+expect var:min 1
+expect objtext:lbl_x 초 00
+keydown esc
+keyup esc
+wait 6
+
+# 내보낸 코드
+expect gencode:ui_logic_init(void) 1
+expect gencode:ui_logic_init(); 1
+expect gencode:"%02d"); 1
+expect gencode:higenis_logic_every(&logic_flow, 1
+
+save @tmp_logic2.hg
+load @tmp_logic2.hg
+wait 8
+common 1
+expect nodes 5
+expect links 3
+common 0
+expect errors 0
+quit

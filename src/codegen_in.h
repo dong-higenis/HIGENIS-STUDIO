@@ -45,5 +45,6 @@ struct DocGen {
 
 // 시트 하나의 .c와 .h (codegen_sheet.cpp)
 void generateSheet(DocGen& g, size_t si, std::vector<GenFile>& files);
+void generateCommon(DocGen& g, std::vector<GenFile>& files);   // 공통 로직(ui_logic.c)
 
 }  // namespace codegen

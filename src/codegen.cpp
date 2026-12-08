@@ -455,6 +455,7 @@ static GenFile uiHeader(const DocGen& g) {
     if (!d.colors.empty()) uh += "#include \"ui_colors.h\"\n";
     if (!d.styles.empty()) uh += "#include \"ui_styles.h\"\n";
     if (g.langs) uh += "#include \"ui_lang.h\"\n";
+    if (!d.common.nodes.empty()) uh += "#include \"ui_logic.h\"\n";
     for (auto& n : idents) uh += "#include \"" + n + ".h\"\n";
     uh += "\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nvoid ui_init(void);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
     return {"ui.h", uh};
@@ -470,6 +471,7 @@ static GenFile uiSource(const Document& d, const std::vector<std::string>& ident
           (d.dark ? "true" : "false") + ", LV_FONT_DEFAULT);\n";
     uc += "    lv_display_set_theme(disp, theme);\n";
     if (!d.vars.empty()) uc += "    ui_vars_init(); /* 화면보다 먼저 */\n";
+    if (!d.common.nodes.empty()) uc += "    ui_logic_init(); /* 공통 로직: 화면이 바뀌어도 멈추지 않는다 */\n";
     if (!d.screens.empty()) uc += "    lv_screen_load(" + idents[0] + "_create());\n";
     uc += "}\n";
     return {"ui.c", uc};
@@ -756,6 +758,7 @@ std::vector<GenFile> generateCode(const Document& d, const std::string& rev) {
     for (auto& [k, cps] : g.plan.faces) { g.fonts.insert(k.second); (void)cps; }
     std::vector<GenFile> files;
     for (size_t si = 0; si < d.screens.size(); si++) generateSheet(g, si, files);
+    generateCommon(g, files);
     if (g.langs) langFiles(d, g.stamp, g.texts, files);
     if (!d.colors.empty()) files.push_back(colorsFile(d, g.stamp));
     if (themesOn(d)) files.push_back(themesSource(d, g.stamp));

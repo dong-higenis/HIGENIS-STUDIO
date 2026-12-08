@@ -354,7 +354,7 @@ struct Widget {
 
 // 로직 플로우: 시트마다 노드와 연결선. 트리거(이벤트, 타이머)에서 시작해 연결선을 따라 차례로 실행한다.
 // 실행은 higenis_logic.c(시뮬레이터와 내보낸 코드가 함께 쓴다)
-enum LogicKind { LK_EVENT, LK_TIMER, LK_IF, LK_SWITCH, LK_DELAY, LK_LOOP, LK_COUNTER, LK_ACTION, LK_GOTO, LK_CALL, LK_LOG, LK_COUNT };
+enum LogicKind { LK_EVENT, LK_TIMER, LK_IF, LK_SWITCH, LK_DELAY, LK_LOOP, LK_COUNTER, LK_ACTION, LK_GOTO, LK_CALL, LK_LOG, LK_NOTE, LK_COUNT };   // LK_NOTE: 주석(실행하지 않음)
 struct LogicNode {
     int id = 0, kind = LK_ACTION;
     int x = 0, y = 0;                 // 캔버스 자리(px)
@@ -371,8 +371,8 @@ struct LogicLink { int from = 0, out = 0, to = 0; };   // from 노드의 out번 
 const char* lkKo(int k);              // 이벤트 타이머 조건 …
 const char* lkKey(int k);             // event timer if …
 const char* lkWhat(int k);            // 한 줄 설명
-int lkGroup(int k);                   // 0 트리거, 1 판단, 2 순서, 3 실행
-bool lkHasInput(int k);               // 트리거는 입력이 없다
+int lkGroup(int k);                   // 0 트리거, 1 판단, 2 순서, 3 실행, 4 메모
+bool lkHasInput(int k);               // 트리거와 주석은 입력이 없다
 int logicOuts(const LogicNode& n);
 std::string logicOutLabel(const LogicNode& n, int out);   // 참·거짓, 반복·끝 … (하나뿐이면 빈 글)
 
@@ -453,6 +453,7 @@ struct Document {
     std::vector<std::string> langs;   // 언어(첫째가 위젯 글자의 언어). 둘 이상이면 번역
     std::vector<std::string> themes;  // 색 테마 이름(첫째가 기본). 둘 이상이면 실행 중에 바꿀 수 있다
     std::vector<Screen> comps;        // 컴포넌트 정의: 이름과 위젯 묶음(번호는 1부터, 맨 위가 1)
+    Screen common;                    // 공통 로직: 어느 시트에 있든 앱이 켜져 있는 동안 도는 로직 플로우(nodes·links만 쓴다)
     std::vector<int> guidesV, guidesH;   // 자에서 끌어낸 안내선(장치 px): 세로선의 x, 가로선의 y
 };
 

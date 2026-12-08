@@ -263,11 +263,22 @@ std::string bindFormat(const Widget& w, int kind, int decimals) {
     size_t at = std::string::npos, len = 0;
     for (size_t i = 0; i + 1 < t.size() && at == std::string::npos; i++) {
         if (t[i] != '%') continue;
-        if (t[i + 1] == 'd' || t[i + 1] == 's' || t[i + 1] == 'f') { at = i; len = 2; }
-        else if (t[i + 1] == '.' && i + 3 < t.size() && t[i + 2] >= '0' && t[i + 2] <= '9' && t[i + 3] == 'f') {
-            at = i; len = 4;
-            if (kind == VK_FLOAT) spec = t.substr(i, 4);   // 적은 자리 수를 따른다
-        } else if (t[i + 1] == '%') i++;
+        if (t[i + 1] == '%') { i++; continue; }
+        // %[0+- ][폭][.자리]d|s|f  예: %d %02d %3d %+d %.1f %5.2f %s
+        size_t j = i + 1;
+        while (j < t.size() && (t[j] == '0' || t[j] == '+' || t[j] == '-' || t[j] == ' ')) j++;
+        while (j < t.size() && j - i < 6 && t[j] >= '0' && t[j] <= '9') j++;
+        if (j < t.size() && t[j] == '.') {
+            j++;
+            while (j < t.size() && j - i < 8 && t[j] >= '0' && t[j] <= '9') j++;
+        }
+        if (j >= t.size() || (t[j] != 'd' && t[j] != 's' && t[j] != 'f')) continue;
+        at = i; len = j - i + 1;
+        const std::string written = t.substr(i, len);
+        // 종류에 맞으면 적은 틀(폭·채움·자리 수)을 따른다
+        if (t[j] == 'd' && (kind == VK_INT || kind == VK_BOOL) && written.find('.') == std::string::npos) spec = written;
+        else if (t[j] == 'f' && kind == VK_FLOAT) spec = written;
+        else if (t[j] == 's' && kind == VK_STRING && written.find('.') == std::string::npos) spec = written;
     }
     if (at == std::string::npos) return spec;
     std::string o;
@@ -350,6 +361,7 @@ int addNode(Screen& s, int kind, int x, int y) {
     case LK_COUNTER: n.ms = 3; break;
     case LK_CALL: n.text = "on_logic"; break;
     case LK_LOG: n.text = "log"; break;
+    case LK_NOTE: n.text = "메모"; break;
     default: break;
     }
     s.nodes.push_back(n);

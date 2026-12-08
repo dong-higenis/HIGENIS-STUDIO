@@ -87,6 +87,24 @@ static std::string eventLine(const char* tag, const EventBind& e) {
     return o + "\n";
 }
 
+// 로직 플로우: 노드 한 줄(+ 동작), 연결선 한 줄
+static std::string logicLines(const Screen& s) {
+    char b[256];
+    std::string o;
+    for (auto& n : s.nodes) {
+        snprintf(b, sizeof b, "n\t%d\t%s\t%d\t%d\t%d\t%s\t%d\t%d\t", n.id, lkKey(n.kind), n.x, n.y, n.widget, eventKey(n.code), n.ms, n.repeat ? 1 : 0);
+        o += b + esc(n.expr) + "\t" + esc(n.var) + "\t" + esc(n.text);
+        for (auto& c : n.cases) o += "\t" + esc(c);
+        o += "\n";
+        if (n.kind == LK_ACTION || n.kind == LK_GOTO) o += eventLine("na", n.act);
+    }
+    for (auto& l : s.links) {
+        snprintf(b, sizeof b, "nl\t%d\t%d\t%d\n", l.from, l.out, l.to);
+        o += b;
+    }
+    return o;
+}
+
 static std::vector<std::string> splitTabs(const std::string& line) {
     std::vector<std::string> f;
     size_t st = 0;
@@ -164,6 +182,7 @@ std::string serializeDocument(const Document& d, bool withData) {
     }
     for (int v : d.guidesV) o += "guide\tv\t" + std::to_string(v) + "\n";
     for (int v : d.guidesH) o += "guide\th\t" + std::to_string(v) + "\n";
+    if (!d.common.nodes.empty()) o += "common\n" + logicLines(d.common);   // 공통 로직(시트보다 먼저)
     std::vector<std::pair<const Screen*, bool>> blocks;   // 시트, 그다음 컴포넌트 정의
     for (auto& s : d.screens) blocks.push_back({&s, false});
     for (auto& c : d.comps) blocks.push_back({&c, true});
@@ -179,17 +198,7 @@ std::string serializeDocument(const Document& d, bool withData) {
             o += "\n";
             if (s.keep) o += "keep\t1\n";
             for (auto& e : s.events) o += eventLine("se", e);
-            for (auto& n : s.nodes) {   // 로직 플로우: 노드 한 줄(+ 동작), 연결선 한 줄
-                snprintf(b, sizeof b, "n\t%d\t%s\t%d\t%d\t%d\t%s\t%d\t%d\t", n.id, lkKey(n.kind), n.x, n.y, n.widget, eventKey(n.code), n.ms, n.repeat ? 1 : 0);
-                o += b + esc(n.expr) + "\t" + esc(n.var) + "\t" + esc(n.text);
-                for (auto& c : n.cases) o += "\t" + esc(c);
-                o += "\n";
-                if (n.kind == LK_ACTION || n.kind == LK_GOTO) o += eventLine("na", n.act);
-            }
-            for (auto& l : s.links) {
-                snprintf(b, sizeof b, "nl\t%d\t%d\t%d\n", l.from, l.out, l.to);
-                o += b;
-            }
+            o += logicLines(s);
         }
         for (auto& w : s.widgets) {
             o += "w\t" + std::to_string(w.id) + "\t" + std::to_string(w.parent) + "\t" + typeInfo(w.type).key + "\t" +
@@ -311,6 +320,7 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
             d.vars.push_back(v);
         }
         else if (k == "guide" && F.size() >= 3) (S(1) == "v" ? d.guidesV : d.guidesH).push_back(I(2));
+        else if (k == "common") { cs = &d.common; cw = nullptr; }   // 공통 로직
         else if (k == "screen") {
             d.screens.push_back({});
             cs = &d.screens.back();

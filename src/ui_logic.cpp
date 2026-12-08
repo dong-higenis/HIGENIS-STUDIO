@@ -13,9 +13,11 @@ namespace {
 
 constexpr float kNodeW = 200.f, kHead = 26.f, kRow = 22.f;   // 노드 크기(px, 배율 1)
 
-// 지금 보는 시트(시뮬레이터 중에는 시뮬레이터가 띄운 시트)
-int logicSheet() { return g.sim ? lvhost::simScreen() : g.screen; }
-Screen& logicScreen() { return g.doc.screens[logicSheet()]; }
+// 지금 보는 로직: 공통 로직(-1), 아니면 시트(시뮬레이터 중에는 시뮬레이터가 띄운 시트)
+int logicSheet() { return g.logicCommon ? -1 : g.sim ? lvhost::simScreen() : g.screen; }
+Screen& logicScreen() { return g.logicCommon ? g.doc.common : g.doc.screens[logicSheet()]; }
+// 공통 로직에는 위젯·시트가 없어 이벤트와 시트 이동을 쓰지 않는다
+bool fitsHere(int kind) { return !g.logicCommon || (kind != LK_EVENT && kind != LK_GOTO); }
 
 ImVec2 s_origin;      // 이 프레임의 캔버스 왼쪽 위(화면 좌표)
 ImVec2 s_size;
@@ -23,7 +25,20 @@ float Z() { return g.logicZoom * g.S; }
 ImVec2 toScr(float x, float y) { return s_origin + g.logicPan * g.S + ImVec2(x, y) * Z(); }
 ImVec2 toLogic(ImVec2 p) { return (p - s_origin - g.logicPan * g.S) / Z(); }
 
-int nodeRows(const LogicNode& n) { const int o = logicOuts(n); return 1 + (o > 1 ? o : 0); }
+std::vector<std::string> noteLines(const LogicNode& n) {
+    std::vector<std::string> o;
+    for (size_t p = 0, q; p <= n.text.size(); p = q + 1) {
+        q = n.text.find('\n', p);
+        if (q == std::string::npos) q = n.text.size();
+        o.push_back(n.text.substr(p, q - p));
+    }
+    return o;
+}
+int nodeRows(const LogicNode& n) {
+    if (n.kind == LK_NOTE) return std::max(1, (int)noteLines(n).size());
+    const int o = logicOuts(n);
+    return 1 + (o > 1 ? o : 0);
+}
 float nodeH(const LogicNode& n) { return kHead + kRow * nodeRows(n) + 4.f; }
 ImVec2 inPort(const LogicNode& n) { return toScr((float)n.x, n.y + kHead * 0.5f); }
 ImVec2 outPort(const LogicNode& n, int o) {
@@ -54,6 +69,7 @@ std::string summary(const Screen& s, const LogicNode& n) {
     case LK_GOTO: return n.act.go.empty() ? std::string("(시트)") : n.act.go == kGoBack ? std::string("← 이전 시트") : n.act.go;
     case LK_CALL: return n.text + "()";
     case LK_LOG: return "\"" + n.text + "\"";
+    case LK_NOTE: return n.text;
     default: return "";
     }
 }
@@ -86,13 +102,14 @@ const PalItem kPal[] = {
     {LK_DELAY, ACT_NONE, nullptr, nullptr}, {LK_LOOP, ACT_NONE, nullptr, nullptr}, {LK_COUNTER, ACT_NONE, nullptr, nullptr},
     {LK_ACTION, ACT_VAR_SET, "변수 설정", "변수에 값이나 식의 결과를 넣음"}, {LK_ACTION, ACT_NONE, nullptr, nullptr},
     {LK_GOTO, ACT_NONE, nullptr, nullptr}, {LK_CALL, ACT_NONE, nullptr, nullptr}, {LK_LOG, ACT_NONE, nullptr, nullptr},
+    {LK_NOTE, ACT_NONE, nullptr, nullptr},
 };
-const char* kGroup[] = {"트리거", "판단", "순서", "실행"};
+const char* kGroup[] = {"트리거", "판단", "순서", "실행", "메모"};
 const char* palLabel(const PalItem& p) { return p.label ? p.label : lkKo(p.kind); }
 const char* palWhat(const PalItem& p) { return p.what ? p.what : lkWhat(p.kind); }
 
 int addFromPalette(const PalItem& p, float x, float y) {
-    Screen& s = curScreen();
+    Screen& s = logicScreen();
     const int id = addNode(s, p.kind, (int)roundf(x / 10) * 10, (int)roundf(y / 10) * 10);
     LogicNode* n = findNode(s, id);
     if (p.act == ACT_VAR_SET) {
@@ -119,7 +136,7 @@ LogicNode s_clip;
 bool s_hasClip = false;
 
 void deleteSel() {
-    Screen& s = curScreen();
+    Screen& s = logicScreen();
     if (g.logicSel && findNode(s, g.logicSel)) {
         removeNode(s, g.logicSel);
         g.logicSel = 0;
@@ -132,7 +149,7 @@ void deleteSel() {
 }
 
 void pasteNode(const LogicNode& src, int dx, int dy) {
-    Screen& s = curScreen();
+    Screen& s = logicScreen();
     const int id = addNode(s, src.kind, src.x + dx, src.y + dy);
     LogicNode* n = findNode(s, id);
     const int keep = n->id;
@@ -193,6 +210,8 @@ void eventCombo(int* code, bool sheet, float w, const std::string& owner) {
 
 }  // namespace
 
+bool logicHasSel() { return g.logic && findNode(logicScreen(), g.logicSel) != nullptr; }
+
 void logicToggle() {
     g.logic = !g.logic;
     g.logicSel = 0;
@@ -205,7 +224,7 @@ bool logicShortcuts() {
     if (!g.logic) return false;
     ImGuiIO& io = ImGui::GetIO();
     auto P = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, false); };
-    Screen& s = curScreen();
+    Screen& s = logicScreen();
     const LogicNode* n = findNode(s, g.logicSel);
     if (io.KeyCtrl) {
         bool used = false;
@@ -321,6 +340,7 @@ void drawLogicCanvas(ImVec2 pos, ImVec2 size) {
         } else {
             int prev = -1;
             for (const PalItem& p : kPal) {
+                if (!fitsHere(p.kind)) continue;
                 const int gr = lkGroup(p.kind);
                 if (prev >= 0 && gr != prev) ImGui::Separator();
                 prev = gr;
@@ -381,17 +401,23 @@ void drawLogicCanvas(ImVec2 pos, ImVec2 size) {
         if (b.x < pos.x || b.y < pos.y || a.x > pos.x + size.x || a.y > pos.y + size.y) continue;
         const bool sel = g.logicSel == n.id, hv = hNode == n.id;
         const float gl = glow(n.id);
-        dl->AddRectFilled(a, b, col::sheet);
-        dl->AddRectFilled(a, ImVec2(b.x, a.y + kHead * Z()), col::plate);
+        dl->AddRectFilled(a, b, n.kind == LK_NOTE ? col::well : col::sheet);
+        if (n.kind != LK_NOTE) dl->AddRectFilled(a, ImVec2(b.x, a.y + kHead * Z()), col::plate);
         if (gl > 0) dl->AddRectFilled(a, b, alpha(col::red, 0.18f * gl));
-        if (!lkHasInput(n.kind)) dl->AddRectFilled(a, ImVec2(a.x + px(3), a.y + kHead * Z()), col::red);   // 트리거: 시작점
+        if (lkGroup(n.kind) == 0) dl->AddRectFilled(a, ImVec2(a.x + px(3), a.y + kHead * Z()), col::red);   // 트리거: 시작점
         dl->AddRect(a, b, sel || gl > 0.5f ? col::red : hv ? col::ink2 : col::hair2, 0, sel ? px(1.6f) : 1.f);
         char num[16];
         snprintf(num, sizeof num, "%02d", i + 1);
         textAt(dl, F.med, 14 * zk, a + ImVec2(10, 5) * Z(), col::ink, lkKo(n.kind));
         textAt(dl, F.mono, 11 * zk, ImVec2(b.x - (6 * Z()) - textW(F.mono, 11 * zk, num), a.y + 7 * Z()), col::red, num);
-        const std::string sm = ellipsize(F.ui, 14 * zk, summary(s, n), (kNodeW - 22) * Z());
-        textAt(dl, F.ui, 14 * zk, a + ImVec2(10, kHead + 3) * Z(), col::ink2, sm.c_str());
+        if (n.kind == LK_NOTE) {   // 주석: 줄마다
+            const std::vector<std::string> ls = noteLines(n);
+            for (size_t k = 0; k < ls.size(); k++)
+                textAt(dl, F.ui, 14 * zk, a + ImVec2(10, kHead + 3 + kRow * k) * Z(), col::ink, ellipsize(F.ui, 14 * zk, ls[k], (kNodeW - 22) * Z()).c_str());
+        } else {
+            const std::string sm = ellipsize(F.ui, 14 * zk, summary(s, n), (kNodeW - 22) * Z());
+            textAt(dl, F.ui, 14 * zk, a + ImVec2(10, kHead + 3) * Z(), col::ink2, sm.c_str());
+        }
         const int outs = logicOuts(n);
         if (outs > 1)
             for (int o = 0; o < outs; o++) {
@@ -428,11 +454,13 @@ void drawLogicLeft(ImVec2 p, ImVec2 sz) {
     ImGui::BeginChild("##logicleft", sz, ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
     ImGui::PopStyleVar();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    sectionHeader("01", "노드", "클릭해서 추가", false, "트리거에서 시작해 연결선을 따라 실행합니다");
+    sectionHeader("01", "노드", g.logicCommon ? "공통 로직" : "클릭해서 추가", false,
+                  g.logicCommon ? "어느 시트에 있든 앱이 켜져 있는 동안 도는 로직. 타이머와 변수·색 테마 동작을 씁니다" : "트리거에서 시작해 연결선을 따라 실행합니다");
     const float W = ImGui::GetContentRegionAvail().x;
     int prev = -1;
     int k = 0;
     for (const PalItem& it : kPal) {
+        if (!fitsHere(it.kind)) continue;
         const int gr = lkGroup(it.kind);
         if (gr != prev) {   // 묶음 이름과 가는 선
             gap(prev < 0 ? 2 : 8);
@@ -445,7 +473,7 @@ void drawLogicLeft(ImVec2 p, ImVec2 sz) {
         ImGui::PushID(k++);
         const ImVec2 rp = ImGui::GetCursorScreenPos();
         const float h = px(40);
-        if (ImGui::InvisibleButton("##pal", ImVec2(W, h))) addFromPalette(it, s_mid.x - kNodeW * 0.5f + (curScreen().nodes.size() % 5) * 20.f, s_mid.y - 30 + (curScreen().nodes.size() % 5) * 20.f);
+        if (ImGui::InvisibleButton("##pal", ImVec2(W, h))) addFromPalette(it, s_mid.x - kNodeW * 0.5f + (logicScreen().nodes.size() % 5) * 20.f, s_mid.y - 30 + (logicScreen().nodes.size() % 5) * 20.f);
         const bool hv = ImGui::IsItemHovered();
         if (hv) { dl->AddRectFilled(rp, rp + ImVec2(W, h), col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
         if (gr == 0) dl->AddRectFilled(rp + ImVec2(0, px(6)), rp + ImVec2(px(3), h - px(6)), col::red);
@@ -457,7 +485,7 @@ void drawLogicLeft(ImVec2 p, ImVec2 sz) {
 }
 
 void drawLogicProps() {
-    Screen& s = curScreen();
+    Screen& s = logicScreen();
     LogicNode* n = findNode(s, g.logicSel);
     if (!n) return;
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -584,6 +612,11 @@ void drawLogicProps() {
     case LK_LOG:
         fieldLabel("텍스트");
         handleField(fieldText("##ltext", &n->text, avail(), "텍스트"), owner + " 텍스트");
+        break;
+    case LK_NOTE:
+        gap(4);
+        handleField(fieldMultiline("##lnote", &n->text, W, px(120)), owner);
+        tooltip("캔버스에 그대로 보이는 메모. 내보낸 코드에는 들어가지 않습니다");
         break;
     default: break;
     }

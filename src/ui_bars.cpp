@@ -278,14 +278,42 @@ void drawSheetBar(ImVec2 p, ImVec2 sz) {
         char num[8];
         snprintf(num, sizeof num, "%02d", si + 1);
         textAt(dl, F.mono, 11, ImVec2(x + px(2), cy - px(6)), col::red, num);
-        textAt(dl, F.med, 15, ImVec2(x + px(2) + textW(F.mono, 11, num) + px(6), cy - px(10)), col::ink,
+        textAt(dl, F.med, 15, ImVec2(x + px(2) + textW(F.mono, 11, num) + px(6), cy - px(10)), g.logic && g.logicCommon ? col::ink3 : col::ink,
                si >= 0 && si < (int)g.doc.screens.size() ? g.doc.screens[si].name.c_str() : "");
+        if (g.logic) {   // 로직 플로우 보기: 시트 ↔ 공통 로직
+            const float sx = x + px(2) + textW(F.mono, 11, num) + px(6) + textW(F.med, 15, si >= 0 && si < (int)g.doc.screens.size() ? g.doc.screens[si].name.c_str() : "") + px(20);
+            const char* t = "공통";
+            const ImVec2 a(sx, p.y), b(sx + textW(F.med, 15, t) + px(24), p.y + sz.y);
+            ImGui::SetCursorScreenPos(a);
+            if (ImGui::InvisibleButton("##simcommon", b - a)) { g.logicCommon = !g.logicCommon; g.logicSel = 0; }
+            const bool hv = ImGui::IsItemHovered();
+            if (hv) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            tooltip(g.logicCommon ? "시트의 로직 보기" : "공통 로직 보기");
+            textAt(dl, F.med, 15, ImVec2(a.x + px(12), cy - px(10)), g.logicCommon ? col::red : hv ? col::ink : col::ink3, t);
+            if (g.logicCommon) dl->AddRectFilled(ImVec2(a.x + px(6), b.y - px(3)), ImVec2(b.x - px(6), b.y), col::ink);
+        }
     } else {
         // 시트 탭
         Document& d = g.doc;
         static int renameSheet = -1;
         static std::string renameBuf;
         int removeSheet = -1, dupSheet = -1;
+        if (g.logic) {   // 로직 플로우: 맨 앞에 공통 로직
+            const char* t = "공통";
+            const float w = textW(F.med, 15, t) + px(24);
+            const ImVec2 a(x, p.y), b(x + w, p.y + sz.y);
+            ImGui::SetCursorScreenPos(a);
+            if (ImGui::InvisibleButton("##common", b - a)) { g.logicCommon = true; g.logicSel = 0; g.logicLink = -1; }
+            const bool hv = ImGui::IsItemHovered();
+            if (hv) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            tooltip("공통 로직: 어느 시트에 있든 앱이 켜져 있는 동안 도는 로직(시계, 누적 값 등)");
+            if (hv && !g.logicCommon) dl->AddRectFilled(a + ImVec2(0, px(6)), b - ImVec2(0, px(6)), col::hover);
+            textAt(dl, F.med, 15, ImVec2(x + px(12), cy - px(10)), g.logicCommon ? col::red : hv ? col::ink : col::ink2, t);
+            if (g.logicCommon) dl->AddRectFilled(ImVec2(a.x + px(6), b.y - px(3)), ImVec2(b.x - px(6), b.y), col::ink);
+            x = b.x + px(4);
+            vline(dl, x, p.y + px(9), p.y + sz.y - px(9), col::hair2);
+            x += px(4);
+        }
         for (int i = 0; i < (int)d.screens.size(); i++) {
             ImGui::PushID(i);
             char num[8];
@@ -293,7 +321,7 @@ void drawSheetBar(ImVec2 p, ImVec2 sz) {
             float nw = textW(F.mono, 11, num), tw = textW(F.med, 15, d.screens[i].name.c_str());
             float w = nw + tw + px(26);
             ImVec2 a(x, p.y), b(x + w, p.y + sz.y);
-            bool on = i == g.screen;
+            bool on = i == g.screen && !(g.logic && g.logicCommon);
             if (renameSheet == i) {
                 ImGui::SetCursorScreenPos(ImVec2(x + nw + px(14), cy - px(13)));
                 pushFont(F.med, 15);
@@ -315,7 +343,10 @@ void drawSheetBar(ImVec2 p, ImVec2 sz) {
                 }
             } else {
                 ImGui::SetCursorScreenPos(a);
-                if (ImGui::InvisibleButton("##tab", b - a)) switchScreen(i);
+                if (ImGui::InvisibleButton("##tab", b - a)) {
+                    switchScreen(i);
+                    if (g.logicCommon) { g.logicCommon = false; g.logicSel = 0; g.logicLink = -1; }
+                }
                 bool hv = ImGui::IsItemHovered();
                 if (hv && ImGui::IsMouseDoubleClicked(0)) { renameSheet = i; renameBuf = d.screens[i].name; }
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(14), px(10)));

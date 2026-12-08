@@ -635,21 +635,23 @@ const char* alignLv(int a) { return kAlignLv[a]; }
 const char* alignKo(int a) { return kAlignKo[a]; }
 
 // ───────────────────────── 로직 플로우 ─────────────────────────
-static const char* kLkKo[LK_COUNT] = {"이벤트", "타이머", "조건", "스위치", "지연", "반복", "카운터", "동작", "시트 이동", "함수 호출", "로그"};
-static const char* kLkKey[LK_COUNT] = {"event", "timer", "if", "switch", "delay", "loop", "counter", "action", "goto", "call", "log"};
+static const char* kLkKo[LK_COUNT] = {"이벤트", "타이머", "조건", "스위치", "지연", "반복", "카운터", "동작", "시트 이동", "함수 호출", "로그", "주석"};
+static const char* kLkKey[LK_COUNT] = {"event", "timer", "if", "switch", "delay", "loop", "counter", "action", "goto", "call", "log", "note"};
 static const char* kLkWhat[LK_COUNT] = {"위젯이나 시트의 이벤트에서 시작", "정한 주기마다(또는 한 번) 시작", "식이 참이면 참, 아니면 거짓으로",
                                         "갈래마다 조건, 처음 참인 갈래로", "정한 시간이 지난 뒤 다음으로", "횟수만큼 반복한 뒤 끝으로",
                                         "들어올 때마다 세다가 횟수를 넘으면 끝으로", "표시, 변수 설정, 속성 애니메이션 등 동작 하나",
-                                        "다른 시트나 이전 시트로", "사용자 C 함수를 호출", "로그에 텍스트 출력"};
+                                        "다른 시트나 이전 시트로", "사용자 C 함수를 호출", "로그에 텍스트 출력",
+                                        "설명을 적어 두는 메모(실행하지 않음)"};
 const char* lkKo(int k) { return kLkKo[std::clamp(k, 0, LK_COUNT - 1)]; }
 const char* lkKey(int k) { return kLkKey[std::clamp(k, 0, LK_COUNT - 1)]; }
 const char* lkWhat(int k) { return kLkWhat[std::clamp(k, 0, LK_COUNT - 1)]; }
-int lkGroup(int k) { return k <= LK_TIMER ? 0 : k <= LK_SWITCH ? 1 : k <= LK_COUNTER ? 2 : 3; }
-bool lkHasInput(int k) { return k != LK_EVENT && k != LK_TIMER; }
+int lkGroup(int k) { return k <= LK_TIMER ? 0 : k <= LK_SWITCH ? 1 : k <= LK_COUNTER ? 2 : k == LK_NOTE ? 4 : 3; }
+bool lkHasInput(int k) { return k != LK_EVENT && k != LK_TIMER && k != LK_NOTE; }
 int logicOuts(const LogicNode& n) {
     switch (n.kind) {
     case LK_IF: case LK_LOOP: case LK_COUNTER: return 2;
     case LK_SWITCH: return (int)n.cases.size() + 1;
+    case LK_NOTE: return 0;
     default: return 1;
     }
 }

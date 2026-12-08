@@ -163,6 +163,7 @@ struct App {
     // 로직 플로우(F6): 가운데 영역이 지금 시트의 노드 캔버스가 된다
     bool logic = false;
     int logicSel = 0, logicLink = -1;            // 고른 노드 id, 고른 연결선(시트의 links 번호)
+    bool logicCommon = false;                    // 공통 로직을 보는 중(시트 탭 줄의 "공통")
     ImVec2 logicPan{48, 48};                     // 캔버스 원점의 자리(px, 배율 1)
     float logicZoom = 1.f;
 };
@@ -186,6 +187,7 @@ void drawLogicCanvas(ImVec2 pos, ImVec2 size);
 void drawLogicLeft(ImVec2 p, ImVec2 sz);
 void drawLogicProps();
 bool logicShortcuts();   // 로직 플로우의 단축키를 처리했으면 true
+bool logicHasSel();      // 로직 플로우에서 노드를 골랐는가
 void switchScreen(int i);
 void rebuildNow();
 int  traceSheet();          // 비쳐 볼 시트(-1: 없음)

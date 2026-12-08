@@ -131,6 +131,8 @@ struct SheetWriter {
     std::vector<Owner> owners() const;
 
     SheetWriter(DocGen& g, size_t i);
+    SheetWriter(DocGen& g, const Screen& common);   // 공통 로직(시트 없이 노드만)
+    bool isCommon() const { return si == (size_t)-1; }
     std::string var(int id) const;
     std::string parentRef(const Widget& w) const;
     std::string trRef(const Widget& w, const std::string& literal);
@@ -164,6 +166,16 @@ SheetWriter::SheetWriter(DocGen& g, size_t i)
     where = " * 도면 " + cmt(d.project) + " · 시트 " + b + " " + cmt(s.name) + " · REV " + g.rev;
     for (auto& n : s.nodes) {
         nodeAct.push_back(n.kind == LK_ACTION || n.kind == LK_GOTO ? (int)nodeActs.size() : -1);
+        if (nodeAct.back() >= 0) nodeActs.push_back(n.act);
+    }
+}
+
+SheetWriter::SheetWriter(DocGen& g, const Screen& common)
+    : d(g.d), plan(g.plan), idents(g.idents), stamp(g.stamp), fmt(g.fmt), langs(g.langs), texts(g.texts), fonts(g.fonts), usesFx(g.usesFx), usesWg(g.usesWg), usesLogic(g.usesLogic),
+      si((size_t)-1), s(common), sn("ui_logic") {
+    where = " * 도면 " + cmt(d.project) + " · 공통 로직 · REV " + g.rev;
+    for (auto& n : s.nodes) {
+        nodeAct.push_back(n.kind == LK_ACTION ? (int)nodeActs.size() : -1);   // 공통 로직에는 시트 이동이 없다
         if (nodeAct.back() >= 0) nodeActs.push_back(n.act);
     }
 }
@@ -558,7 +570,7 @@ void SheetWriter::actions() {
                     what += " " + cmt(tw->name);
                     if (e.act == ACT_SET_PROP || e.act == ACT_ANIM_PROP) what += std::string(" ") + apKo(e.prop) + (e.expr.empty() ? std::string() : " = " + cmt(e.expr));
                 }
-                c += "\nstatic void " + actFn(o.obj, k) + "(lv_event_t * e)\n{\n    LV_UNUSED(e); /* " + cmt(o.name) + " " + ei.name + " → " + what + " */\n" + body + "}\n";
+                c += "\nstatic void " + actFn(o.obj, k) + "(lv_event_t * e)\n{\n    LV_UNUSED(e); /* " + (o.node ? std::string("로직 노드") : cmt(o.name) + " " + ei.name) + " → " + what + " */\n" + body + "}\n";
             }
             if (!filtered) continue;
             std::vector<std::string> calls;
@@ -623,7 +635,7 @@ void SheetWriter::logic() {
         case LK_GOTO: {
             std::tuple<int, int, int, int> g;
             what += " " + (n.act.go == kGoBack ? std::string("이전 시트") : cmt(n.act.go));
-            if (goOf(n.act, g)) body = "    " + goName(g) + "(e);\n    return 0;\n";
+            if (!isCommon() && goOf(n.act, g)) body = "    " + goName(g) + "(e);\n    return 0;\n";
             break;
         }
         case LK_CALL:
@@ -631,6 +643,7 @@ void SheetWriter::logic() {
             if (validIdent(n.text)) body = "    " + n.text + "(e); /* 사용자 코드에서 구현. 타이머·지연 뒤에는 e가 NULL */\n    return 0;\n";
             break;
         case LK_LOG: body = "    LV_LOG_USER(\"%s\", " + cstr(n.text) + ");\n    return 0;\n"; break;
+        case LK_NOTE: what = "주석"; break;   // 실행하지 않는다(표에는 자리만)
         default: break;
         }
         whats[i] = what;
@@ -639,7 +652,7 @@ void SheetWriter::logic() {
         c += "\nstatic int32_t " + fns[i] + "(const higenis_logic_node_t * n, lv_event_t * e)\n{\n    LV_UNUSED(n);\n    LV_UNUSED(e); /* " + what + " */\n" + body + "}\n";
     }
     static const char* kind[LK_COUNT] = {"HIGENIS_LN_TRIGGER", "HIGENIS_LN_TRIGGER", "HIGENIS_LN_DO", "HIGENIS_LN_DO", "HIGENIS_LN_DELAY", "HIGENIS_LN_LOOP",
-                                         "HIGENIS_LN_COUNTER", "HIGENIS_LN_DO", "HIGENIS_LN_DO", "HIGENIS_LN_DO", "HIGENIS_LN_DO"};
+                                         "HIGENIS_LN_COUNTER", "HIGENIS_LN_DO", "HIGENIS_LN_DO", "HIGENIS_LN_DO", "HIGENIS_LN_DO", "HIGENIS_LN_DO"};
     std::string lt, nt;
     int li = 0;
     for (size_t i = 0; i < s.nodes.size(); i++) {
@@ -1330,6 +1343,39 @@ void SheetWriter::links() {
 }
 
 }  // namespace
+
+// ui_logic.c / ui_logic.h: 공통 로직. ui_init()이 ui_logic_init()을 불러 타이머를 건다(화면이 바뀌어도 멈추지 않는다)
+void generateCommon(DocGen& g, std::vector<GenFile>& files) {
+    const Screen& s = g.d.common;
+    if (s.nodes.empty()) return;
+    g.usesLogic = true;
+    SheetWriter sw(g, s);
+    std::string c = "/**\n * ui_logic.c — Higenis Studio에서 내보냄 " + g.stamp + "\n" + sw.where + "\n *\n * 공통 로직: 어느 시트에 있든 앱이 켜져 있는 동안 돈다\n */\n";
+    c += "#include \"ui_logic.h\"\n";
+    if (!g.d.vars.empty()) c += "#include \"ui_vars.h\"\n";
+    if (themesOn(g.d)) c += "#include \"ui_colors.h\"\n";
+    c += "#include \"higenis_logic.h\"\n";
+    sw.c.clear();
+    sw.actions();
+    sw.logic();
+    c += sw.c;
+    c += "\nvoid ui_logic_init(void)\n{\n";
+    for (size_t i = 0; i < s.nodes.size(); i++)
+        if (s.nodes[i].kind == LK_TIMER)
+            c += "    higenis_logic_every(&logic_flow, " + std::to_string(std::max(1, s.nodes[i].ms)) + ", " + (s.nodes[i].repeat ? "true" : "false") + ", " + std::to_string(i) + ");\n";
+    c += "}\n";
+    std::string h = "/**\n * ui_logic.h — Higenis Studio에서 내보냄 " + g.stamp + "\n" + sw.where + "\n */\n#ifndef UI_LOGIC_H\n#define UI_LOGIC_H\n\n#include \"lvgl.h\"\n\n";
+    h += "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nvoid ui_logic_init(void); /* ui_init()이 부른다 */\n";
+    std::set<std::string> fns;
+    for (auto& n : s.nodes) if (n.kind == LK_CALL && validIdent(n.text)) fns.insert(n.text);
+    if (!fns.empty()) {
+        h += "\n/* 함수 호출 노드: 사용자 코드에서 구현 */\n";
+        for (auto& f : fns) h += "void " + f + "(lv_event_t * e);\n";
+    }
+    h += "\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
+    files.push_back({"ui_logic.c", c});
+    files.push_back({"ui_logic.h", h});
+}
 
 void generateSheet(DocGen& g, size_t si, std::vector<GenFile>& files) {
     SheetWriter sw(g, si);

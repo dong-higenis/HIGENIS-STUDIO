@@ -59,6 +59,9 @@ void dumpState(FILE* f, const std::string& tag) {
     fflush(f);
 }
 
+// 로직 노드 명령이 고치는 곳: 공통 로직이나 지금 시트
+static Screen& nodeScreen() { return g.logicCommon ? g.doc.common : curScreen(); }
+
 // 지금 상태 읽기: key[:위젯이름]. 재생의 expect와 에이전트의 get이 함께 쓴다
 std::string queryState(std::string key) {
     std::string got = "?";
@@ -101,10 +104,10 @@ std::string queryState(std::string key) {
     else if (key == "screens") got = std::to_string(g.doc.screens.size());
     else if (key == "sheet") got = curScreen().name;
     else if (key == "sheetevents") got = std::to_string(curScreen().events.size());
-    else if (key == "nodes") got = std::to_string(curScreen().nodes.size());
-    else if (key == "links") got = std::to_string(curScreen().links.size());
+    else if (key == "nodes") got = std::to_string(nodeScreen().nodes.size());
+    else if (key == "links") got = std::to_string(nodeScreen().links.size());
     else if (key == "logic") got = g.logic ? "1" : "0";
-    else if (key == "logichit") got = g.sim && lvhost::logicHit(lvhost::simScreen(), atoi(name.c_str())) >= 0 ? "1" : "0";   // logichit:노드id
+    else if (key == "logichit") got = g.sim && lvhost::logicHit(g.logicCommon ? -1 : lvhost::simScreen(), atoi(name.c_str())) >= 0 ? "1" : "0";   // logichit:노드id
     else if (key == "keep") got = curScreen().keep ? "1" : "0";
     else if (key == "simstack") got = std::to_string(lvhost::simStackDepth());
     else if (key == "next") got = curScreen().next + "/" + std::to_string(curScreen().nextMs);
@@ -489,17 +492,18 @@ bool runCommand(const std::string& c, const std::string& a) {
             switchScreen((int)g.doc.screens.size() - 1);
             commit(a + " 시트 추가");
         }},
+        {"common", [](Arg c, Arg a) { g.logicCommon = atoi(a.c_str()) != 0; g.logicSel = 0; }},   // common 1|0  공통 로직을 고친다
         {"logic", [](Arg c, Arg a) { if ((atoi(a.c_str()) != 0) != g.logic) logicToggle(); }},   // logic 1|0  로직 플로우 화면
         {"addnode", [](Arg c, Arg a) {   // addnode 종류키 x y  (id는 1부터 차례로)
             char k[32] = ""; int x = 0, y = 0;
             sscanf(a.c_str(), "%31s %d %d", k, &x, &y);
             for (int i = 0; i < LK_COUNT; i++)
-                if (!strcmp(k, lkKey(i))) { g.logicSel = addNode(curScreen(), i, x, y); commit(std::string("노드 추가 ") + lkKo(i)); }
+                if (!strcmp(k, lkKey(i))) { g.logicSel = addNode(nodeScreen(), i, x, y); commit(std::string("노드 추가 ") + lkKo(i)); }
         }},
         {"linknode", [](Arg c, Arg a) {   // linknode 보내는id 출력 받는id
             int f = 0, o = 0, t = 0;
             sscanf(a.c_str(), "%d %d %d", &f, &o, &t);
-            curScreen().links.push_back({f, o, t});
+            nodeScreen().links.push_back({f, o, t});
             commit("연결선 추가");
         }},
         {"nodeset", [](Arg c, Arg a) {   // nodeset id 항목 값…  (widget code ms repeat expr var text cases act actexpr go)
@@ -507,10 +511,10 @@ bool runCommand(const std::string& c, const std::string& a) {
             sscanf(a.c_str(), "%d %31s %n", &id, f, &used);
             const std::string rest = used ? a.substr(used) : std::string();
             sscanf(rest.c_str(), "%127s", v);
-            LogicNode* n = findNode(curScreen(), id);
+            LogicNode* n = findNode(nodeScreen(), id);
             if (!n) return;
             const std::string fs = f;
-            if (fs == "widget") { n->widget = 0; for (auto& o : curScreen().widgets) if (o.name == v) n->widget = o.id; }
+            if (fs == "widget") { n->widget = 0; for (auto& o : nodeScreen().widgets) if (o.name == v) n->widget = o.id; }
             else if (fs == "code") { for (int i = 0; i < EV_COUNT; i++) if (!strcmp(v, eventKey(i))) n->code = i; }
             else if (fs == "ms") n->ms = atoi(v);
             else if (fs == "repeat") n->repeat = atoi(v) != 0;
@@ -530,7 +534,7 @@ bool runCommand(const std::string& c, const std::string& a) {
                 sscanf(rest.c_str(), "%31s %63s %d", ac, tg, &val);
                 for (int i = 0; i < ACT_COUNT; i++) if (!strcmp(ac, actKey(i))) n->act.act = i;
                 if (actOnVar(n->act.act) || actUsesStyle(n->act.act)) n->act.var = tg;
-                else for (auto& o : curScreen().widgets) if (o.name == tg) n->act.target = o.id;
+                else for (auto& o : nodeScreen().widgets) if (o.name == tg) n->act.target = o.id;
                 n->act.val = val;
             }
             else if (fs == "actexpr") n->act.expr = rest;

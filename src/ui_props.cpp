@@ -390,7 +390,7 @@ static void drawWidgetProps(Widget& w) {
 void drawRight(ImVec2 p, ImVec2 sz) {
     // 위젯 하나를 골랐을 때: 패널 맨 위에 섹션 바로가기 줄(스크롤되지 않는다)
     static int navFor = 0;
-    const bool logicNode = g.logic && findNode(curScreen(), g.logicSel);   // 로직 플로우에서 고른 노드
+    const bool logicNode = logicHasSel();   // 로직 플로우에서 고른 노드
     const bool nav = !g.logic && g.extra.empty() && selWidget();
     if (nav) {
         if (navFor != g.sel) { navFor = g.sel; s_navPick = -1; s_navGo = -1; }

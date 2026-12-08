@@ -164,7 +164,7 @@ std::string runAction(const EventBind& b, int si) {
         }
     } else if (b.act == ACT_THEME) {   // 화면을 다시 만들어야 하므로 이벤트가 끝난 뒤에
         if (b.val >= 0 && b.val < (int)g_simRaw.themes.size()) { g_simThemeNext = b.val; note = actKo(b.act) + std::string(" ") + g_simRaw.themes[b.val]; }
-    } else {
+    } else if (si >= 0 && si < (int)g_simDoc.screens.size()) {
         std::map<int, lv_obj_t*>* objs = objsOf(si);
         auto it = objs ? objs->find(b.target) : std::map<int, lv_obj_t*>::iterator();
         const Widget* tw = findWidget(g_simDoc.screens[si], b.target);
@@ -387,16 +387,16 @@ int32_t simNodeFn(const higenis_logic_node_t* hn, lv_event_t* e) {
     }
 }
 
-// 새로 만든 시트 화면에 로직 플로우를 건다(내보낸 코드의 logic_flow와 같은 표)
+// 새로 만든 시트 화면에 로직 플로우를 건다(내보낸 코드의 logic_flow와 같은 표). si -1: 공통 로직(화면 없이 타이머만)
 void buildFlow(int si, lv_obj_t* scr, std::map<int, lv_obj_t*>& objs) {
-    const Screen& s = g_simDoc.screens[si];
+    const Screen& s = si < 0 ? g_simDoc.common : g_simDoc.screens[si];
     if (s.nodes.empty()) return;
     g_flows.emplace_back();
     SimFlow& f = g_flows.back();
     f.sheet = si;
     f.src = s.nodes;
     static const uint8_t kind[LK_COUNT] = {HIGENIS_LN_TRIGGER, HIGENIS_LN_TRIGGER, HIGENIS_LN_DO, HIGENIS_LN_DO, HIGENIS_LN_DELAY, HIGENIS_LN_LOOP,
-                                           HIGENIS_LN_COUNTER, HIGENIS_LN_DO, HIGENIS_LN_DO, HIGENIS_LN_DO, HIGENIS_LN_DO};
+                                           HIGENIS_LN_COUNTER, HIGENIS_LN_DO, HIGENIS_LN_DO, HIGENIS_LN_DO, HIGENIS_LN_DO, HIGENIS_LN_DO};
     for (const LogicNode& n : s.nodes) {
         higenis_logic_node_t hn{};
         hn.kind = kind[std::clamp(n.kind, 0, LK_COUNT - 1)];
@@ -421,10 +421,10 @@ void buildFlow(int si, lv_obj_t* scr, std::map<int, lv_obj_t*>& objs) {
     if (f.links.empty()) f.links.push_back({0, 0});
     f.state.assign(f.nodes.size(), 0);
     f.flow = {f.nodes.data(), f.links.data(), (uint16_t)f.nodes.size(), f.state.data(), nullptr};
-    higenis_logic_attach(&f.flow, scr);
+    if (scr) higenis_logic_attach(&f.flow, scr);
     for (size_t i = 0; i < s.nodes.size(); i++) {
         const LogicNode& n = s.nodes[i];
-        if (n.kind == LK_EVENT) {
+        if (n.kind == LK_EVENT && scr) {
             lv_obj_t* o = scr;
             if (n.widget) {
                 auto it = objs.find(n.widget);
@@ -608,6 +608,10 @@ void simStart(const Document& d, int si, int theme) {
     smooth::enable(g_view);
     lv_indev_enable(g_indev, true);
     initSubjects(g_simDoc);
+    {   // 공통 로직: 시트와 상관없이 타이머가 돈다
+        std::map<int, lv_obj_t*> none;
+        buildFlow(-1, nullptr, none);
+    }
     simLoad(si);
     lv_obj_update_layout(g_scr);
     redraw();
@@ -624,6 +628,7 @@ void simStop() {
     // 언로드 시 삭제하지 않아 남아 있는 시트를 치운다(지금 화면은 도면으로 돌아갈 때 지운다)
     std::vector<lv_obj_t*> dead;
     for (auto& [si, l] : g_live) if (l.scr) higenis_logic_detach(l.scr);   // 로직 플로우의 지연·타이머를 멈춘다
+    higenis_logic_detach(nullptr);                                         // 공통 로직의 것
     for (auto& [si, l] : g_live) if (l.scr && l.scr != g_scr) dead.push_back(l.scr);
     for (lv_obj_t* o : dead) lv_obj_delete(o);
     g_live.clear();

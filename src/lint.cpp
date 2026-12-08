@@ -53,11 +53,15 @@ static void eventIssues(const Document& d, const Screen& s, int id, const std::v
 }
 
 // 로직 플로우: 노드마다 대상·식·동작. 시트의 것이므로 id 0으로 알린다
-static void logicIssues(const Document& d, const Screen& s, std::vector<Issue>& out) {
-    char b[32];
+static void logicIssues(const Document& d, const Screen& s, std::vector<Issue>& out, bool common = false) {
+    char b[48];
     for (size_t i = 0; i < s.nodes.size(); i++) {
         const LogicNode& n = s.nodes[i];
-        snprintf(b, sizeof b, "로직 노드 %02d ", (int)i + 1);
+        snprintf(b, sizeof b, common ? "공통 로직 %02d " : "로직 노드 %02d ", (int)i + 1);
+        if (common && (n.kind == LK_EVENT || n.kind == LK_GOTO || (n.kind == LK_ACTION && n.act.act != ACT_NONE && !actOnVar(n.act.act) && n.act.act != ACT_THEME))) {
+            out.push_back({0, true, b + std::string(lkKo(n.kind)) + ": 공통 로직에서는 타이머와 변수·색 테마 동작만 씁니다 (위젯·시트는 시트의 로직에서)"});
+            continue;
+        }
         const std::string what = b + std::string(lkKo(n.kind)) + ": ";
         std::string err;
         auto exprOk = [&](const std::string& x, const char* name) {
@@ -242,6 +246,7 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
     }
     eventIssues(d, s, 0, s.events, out);   // 시트의 이벤트
     logicIssues(d, s, out);
+    logicIssues(d, d.common, out, true);   // 공통 로직은 어느 시트에서나 알린다
     std::stable_sort(out.begin(), out.end(), [](const Issue& x, const Issue& y) { return x.error > y.error; });
     return out;
 }

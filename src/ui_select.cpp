@@ -342,7 +342,10 @@ void pasteClip() {
         } else {
             w.parent = remap[src.parent];
         }
-        for (auto& e : w.events) if (remap.count(e.target)) e.target = remap[e.target];   // 함께 붙인 위젯을 가리키게
+        for (auto& e : w.events) {
+            if (remap.count(e.target)) e.target = remap[e.target];
+            if (remap.count(e.target2)) e.target2 = remap[e.target2];
+        }   // 함께 붙인 위젯을 가리키게
         std::vector<uint32_t> lost;
         for (auto& i : w.style.items) {
             if (StyleSet::propOf(i.key) != SP_FACE) continue;

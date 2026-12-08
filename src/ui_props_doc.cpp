@@ -687,7 +687,15 @@ void drawSheetProps() {
     }
     gap(16);
 
-    if (sectionHeader("01", "시트")) {
+    const ImVec2 sheetHp = ImGui::GetCursorScreenPos();
+    const bool sheetOpen = sectionHeader("01", "시트");
+    snprintf(b, sizeof b, "이벤트 %d", (int)s.events.size());
+    if (headerPlus("##addsev", sheetHp, W, s.events.empty() ? nullptr : b, "시트 이벤트 추가 (SCREEN_LOADED, 스와이프 등)")) {
+        sectionUnfold("01", "시트");
+        s.events.push_back({EV_SCREEN_LOADED});
+        commit("시트 이벤트 추가");
+    }
+    if (sheetOpen) {
         fieldLabel("배경색", s.bgSet);
         {
             int v = s.bgSet ? s.bg : lvhost::styleValue(0, SP_BG_COLOR);
@@ -760,13 +768,7 @@ void drawSheetProps() {
                 fieldLabel("전환 효과");
                 const float fw = ImGui::GetContentRegionAvail().x;
                 const float cw = s.nextAnim == TR_NONE ? fw : floorf(fw * 0.55f);
-                pushFont(F.ui, 15);
-                if (comboField("##snanim", transKo(s.nextAnim), cw)) {
-                    for (int a = 0; a < TR_COUNT; a++)
-                        if (ImGui::Selectable(transKo(a), a == s.nextAnim)) { s.nextAnim = a; commit(std::string("자동 전환 효과 ") + transKo(a)); }
-                    endComboField();
-                }
-                ImGui::PopFont();
+                transCombo("##snanim", &s.nextAnim, cw, "자동 전환 효과");
                 if (s.nextAnim != TR_NONE) {
                     ImGui::SameLine(0, px(8));
                     handleField(scrubInt("##snams", "ms", &s.nextAnimMs, 0, 5000, fw - cw - px(8)), "자동 전환 효과 시간");
@@ -774,6 +776,20 @@ void drawSheetProps() {
                 gap(2);
                 if (ni < 0) noteText("이 이름의 시트가 없어 전환되지 않습니다.");
             }
+        }
+        if (d.screens.size() > 1 || s.keep) {   // 다른 시트로 갈 때 이 시트를 지우는가(LVGL auto_del)
+            gap(6);
+            fieldLabel("떠날 때 삭제", s.keep);
+            tooltip("끄면 처음 한 번만 만들고, 다시 올 때 그대로 띄웁니다 (값·스크롤 위치 유지, 메모리는 계속 씀)");
+            bool del = !s.keep;
+            if (toggleField("##skeep", &del)) { s.keep = !del; commit(s.keep ? "떠날 때 삭제 안 함" : "떠날 때 삭제"); }
+        }
+        if (!s.events.empty()) {   // 시트(화면 객체)의 이벤트: SCREEN_LOADED, 스와이프 등. 머리의 +로 추가
+            gap(6);
+            fieldLabel("이벤트", true);
+            tooltip("시트(화면 객체)의 이벤트. 섹션 머리의 +로 추가합니다");
+            ImGui::NewLine();
+            eventList(s.events, s.name, true, W);
         }
         {
             bool any = !s.next.empty();

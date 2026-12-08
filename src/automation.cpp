@@ -100,6 +100,9 @@ std::string queryState(std::string key) {
     else if (key == "screen") got = std::to_string(g.screen);
     else if (key == "screens") got = std::to_string(g.doc.screens.size());
     else if (key == "sheet") got = curScreen().name;
+    else if (key == "sheetevents") got = std::to_string(curScreen().events.size());
+    else if (key == "keep") got = curScreen().keep ? "1" : "0";
+    else if (key == "simstack") got = std::to_string(lvhost::simStackDepth());
     else if (key == "next") got = curScreen().next + "/" + std::to_string(curScreen().nextMs);
     else if (key == "widgets") got = std::to_string(curScreen().widgets.size());
     else if (key == "editstate") got = std::to_string(g.editState);   // 스타일 패널에서 고른 상태
@@ -152,6 +155,9 @@ std::string queryState(std::string key) {
         for (char& ch : got) if (ch == '\n') ch = '|';
     }
     else if (key == "objhidden") got = lvhost::objHidden(w->id) ? "1" : "0";
+    else if (key.compare(0, 8, "objprop.") == 0) {   // objprop.x|y|width|height|opa|rotation|scale: 지금 LVGL 객체의 값
+        for (int p = 0; p < AP_COUNT; p++) if (key.substr(8) == apKey(p)) got = std::to_string(lvhost::objProp(w->id, p));
+    }
     else if (key.compare(0, 9, "objstyle.") == 0) {   // objstyle.속성키[.파트]: 객체에 실제로 적용된 값(색은 RRGGBB)
         const std::string rest = key.substr(9);
         const size_t dot = rest.find('.');
@@ -430,20 +436,55 @@ bool runCommand(const std::string& c, const std::string& a) {
             size_t q = a.find(' ');
             for (auto& w : curScreen().widgets) if (w.name == a.substr(0, q)) { w.text = a.substr(q + 1); commit(w.name + " 텍스트"); }
         }},
-        {"addevent", [](Arg c, Arg a) {   // addevent 위젯 사건 동작 대상 값  (대상: 위젯 이름이나 변수 이름, 없으면 -)
+        {"addevent", [](Arg c, Arg a) {   // addevent 위젯 사건 동작 대상 값  (위젯이 -면 시트의 이벤트. 대상: 위젯 이름이나 변수 이름, 없으면 -)
             char n[64] = "", ev[32] = "", ac[32] = "", tg[64] = "", sn[64] = ""; int val = 0;
             sscanf(a.c_str(), "%63s %31s %31s %63s %d %63s", n, ev, ac, tg, &val, sn);   // 스타일 동작은 끝에 스타일 이름
-            for (auto& w : curScreen().widgets) if (w.name == n) {
-                EventBind e;
-                for (int i = 0; i < EV_COUNT; i++) if (!strcmp(ev, eventKey(i))) e.code = i;
-                for (int i = 0; i < ACT_COUNT; i++) if (!strcmp(ac, actKey(i))) e.act = i;
-                if (actOnVar(e.act)) e.var = tg;
-                else for (auto& o : curScreen().widgets) if (o.name == tg) e.target = o.id;
-                if (actUsesStyle(e.act)) e.var = sn;
-                e.val = val;
-                w.events.push_back(e);
-                commit(w.name + " 동작");
-            }
+            std::vector<EventBind>* evs = nullptr;
+            if (!strcmp(n, "-")) evs = &curScreen().events;
+            for (auto& w : curScreen().widgets) if (w.name == n) evs = &w.events;
+            if (!evs) return;
+            EventBind e;
+            for (int i = 0; i < EV_COUNT; i++) if (!strcmp(ev, eventKey(i))) e.code = i;
+            for (int i = 0; i < ACT_COUNT; i++) if (!strcmp(ac, actKey(i))) e.act = i;
+            if (actOnVar(e.act)) e.var = tg;
+            else for (auto& o : curScreen().widgets) if (o.name == tg) e.target = o.id;
+            if (actUsesStyle(e.act)) e.var = sn;
+            e.val = val;
+            evs->push_back(e);
+            commit(std::string(n) + " 동작");
+        }},
+        {"evset", [](Arg c, Arg a) {   // evset 위젯|- 항목 값…  (마지막 이벤트의 prop dur ease delay ta text go anim)
+            char n[64] = "", f[32] = "", v[128] = ""; int used = 0;
+            sscanf(a.c_str(), "%63s %31s %n", n, f, &used);
+            const std::string rest = used ? a.substr(used) : std::string();
+            sscanf(rest.c_str(), "%127s", v);
+            std::vector<EventBind>* evs = !strcmp(n, "-") ? &curScreen().events : nullptr;
+            for (auto& w : curScreen().widgets) if (w.name == n) evs = &w.events;
+            if (!evs || evs->empty()) return;
+            EventBind& e = evs->back();
+            const std::string fs = f;
+            if (fs == "prop") {
+                for (int i = 0; i < AP_COUNT; i++) if (!strcmp(v, apKey(i)) && (e.act == ACT_SET_PROP || e.act == ACT_ANIM_PROP)) e.prop = i;
+                for (int i = 0; i < kObjFlagCount; i++) if (!strcmp(v, kObjFlags[i].name) && (e.act == ACT_FLAG_ADD || e.act == ACT_FLAG_REMOVE)) e.prop = i;
+                for (int i = 0; i < kObjStateCount; i++) if (!strcmp(v, kObjStates[i].name) && (e.act == ACT_STATE_ADD || e.act == ACT_STATE_REMOVE)) e.prop = i;
+            } else if (fs == "dur") e.dur = atoi(v);
+            else if (fs == "ease") { for (int i = 0; i < ME_COUNT; i++) if (!strcmp(v, motionEaseKey(i))) e.ease = i; }
+            else if (fs == "delay") e.animDelay = atoi(v);
+            else if (fs == "ta") { for (auto& o : curScreen().widgets) if (o.name == v) e.target2 = o.id; }
+            else if (fs == "text") e.expr = rest;
+            else if (fs == "go") e.go = !strcmp(v, "back") ? std::string(kGoBack) : std::string(v);
+            else if (fs == "anim") { int ms = 300; sscanf(rest.c_str(), "%*s %d", &ms); for (int i = 0; i < TR_COUNT; i++) if (!strcmp(v, transKey(i))) { e.anim = i; e.animMs = ms; } }
+            commit(std::string(n) + " 이벤트 " + fs);
+        }},
+        {"addsheet", [](Arg c, Arg a) {   // addsheet 이름  (새 시트를 만들고 그 시트로)
+            g.doc.screens.push_back({});
+            g.doc.screens.back().name = a;
+            switchScreen((int)g.doc.screens.size() - 1);
+            commit(a + " 시트 추가");
+        }},
+        {"keep", [](Arg c, Arg a) {   // keep 1|0  지금 시트: 떠날 때 삭제하지 않음
+            curScreen().keep = atoi(a.c_str()) != 0;
+            commit("떠날 때 삭제");
         }},
         {"setanim", [](Arg c, Arg a) {   // setanim 위젯 효과 ms  (첫 이벤트)
             char n[64] = "", k[32] = ""; int ms = 300; sscanf(a.c_str(), "%63s %31s %d", n, k, &ms);

@@ -529,9 +529,10 @@ void drawModals() {
             ImVec2 c = p + ImVec2(px(7), px(13));
             if (is.error) dl->AddCircleFilled(c, px(3.5f), col::red);
             else dl->AddCircle(c, px(3.5f), col::ink2, 12, 1.2f);
-            snprintf(b, sizeof b, "%02d", widgetNumber(is.widget));
+            if (is.widget) snprintf(b, sizeof b, "%02d", widgetNumber(is.widget));
+            else snprintf(b, sizeof b, "--");   // 시트의 것(시트 이벤트)
             textAt(dl, F.mono, 12, p + ImVec2(px(18), px(5)), is.error ? col::red : col::ink2, b);
-            textAt(dl, F.med, 14, p + ImVec2(px(42), px(3)), col::ink, w ? w->name.c_str() : "?");
+            textAt(dl, F.med, 14, p + ImVec2(px(42), px(3)), col::ink, w ? w->name.c_str() : is.widget ? "?" : curScreen().name.c_str());
             textAt(dl, F.ui, 14, p + ImVec2(px(42), px(21)), col::ink2, ellipsize(F.ui, 14, is.msg, W - px(48)).c_str());
             dl->AddLine(ImVec2(p.x, p.y + h - 0.5f), ImVec2(p.x + W, p.y + h - 0.5f), col::hair);
             ImGui::PopID();

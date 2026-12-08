@@ -96,8 +96,32 @@ extern const SymbolInfo kSymbols[];
 extern const int kSymbolCount;
 const SymbolInfo* symbolOf(uint32_t cp);
 
+// 이벤트: 저장 키는 LVGL 이름의 소문자. 앞 일곱은 예전 순서 그대로
 enum EventCode { EV_CLICKED, EV_PRESSED, EV_RELEASED, EV_LONG_PRESSED, EV_VALUE_CHANGED,
-                 EV_FOCUSED, EV_DEFOCUSED, EV_COUNT };
+                 EV_FOCUSED, EV_DEFOCUSED,
+                 EV_PRESSING, EV_PRESS_LOST, EV_SHORT_CLICKED, EV_SINGLE_CLICKED, EV_DOUBLE_CLICKED, EV_TRIPLE_CLICKED, EV_LONG_PRESSED_REPEAT,
+                 EV_SCROLL_BEGIN, EV_SCROLL, EV_SCROLL_END,
+                 EV_GESTURE, EV_GESTURE_LEFT, EV_GESTURE_RIGHT, EV_GESTURE_UP, EV_GESTURE_DOWN,
+                 EV_KEY, EV_ROTARY, EV_LEAVE, EV_HOVER_OVER, EV_HOVER_LEAVE,
+                 EV_READY, EV_CANCEL, EV_INSERT, EV_CHECKED, EV_UNCHECKED,
+                 EV_SIZE_CHANGED, EV_STYLE_CHANGED, EV_LAYOUT_CHANGED, EV_CHILD_CHANGED, EV_DELETE,
+                 EV_SCREEN_LOAD_START, EV_SCREEN_LOADED, EV_SCREEN_UNLOAD_START, EV_SCREEN_UNLOADED,
+                 EV_COUNT };
+// 목록에 보이는 묶음(구분선으로 나눈다)
+enum { EG_PRESS, EG_SCROLL, EG_GESTURE, EG_INPUT, EG_WIDGET, EG_OBJECT, EG_SCREEN };
+struct EventInfo {
+    const char* name;      // CLICKED (화면에 그대로)
+    const char* key;       // clicked (저장)
+    const char* lv;        // 실제로 등록하는 LVGL 코드. GESTURE_LEFT는 LV_EVENT_GESTURE, CHECKED는 LV_EVENT_VALUE_CHANGED
+    const char* filter;    // 그 코드에서 이 이벤트만 걸러 내는 C 조건(e는 lv_event_t *). 없으면 nullptr
+    const char* what;      // 한 줄 설명
+    int group;             // EG_*
+    int minor;             // 필요한 LVGL 9.x (1이면 9.1)
+};
+const EventInfo& eventInfo(int e);
+extern const int kEventOrder[EV_COUNT];   // 목록 순서
+bool eventForSheet(int e);   // 시트(화면 객체)의 이벤트로 고를 수 있는가
+bool eventForWidget(int e);  // 위젯의 이벤트로 고를 수 있는가
 const char* eventLv(int e);
 const char* eventKey(int e);
 const char* eventKo(int e);
@@ -134,21 +158,42 @@ bool sameItem(const StyleSet::Item* a, const StyleSet::Item* b);   // 둘 다 �
 std::vector<uint32_t> styleKeys(const StyleSet& a, const StyleSet& b);   // 두 모음에 있는 키(겹침 없이, 순서대로)
 // 시트를 옮길 때의 전환 효과 (LV_SCREEN_LOAD_ANIM_*)
 enum TransKind { TR_NONE, TR_FADE, TR_MOVE_LEFT, TR_MOVE_RIGHT, TR_MOVE_TOP, TR_MOVE_BOTTOM,
-                 TR_OVER_LEFT, TR_OVER_RIGHT, TR_OVER_TOP, TR_OVER_BOTTOM, TR_COUNT };
+                 TR_OVER_LEFT, TR_OVER_RIGHT, TR_OVER_TOP, TR_OVER_BOTTOM,
+                 TR_FADE_OUT, TR_OUT_LEFT, TR_OUT_RIGHT, TR_OUT_TOP, TR_OUT_BOTTOM, TR_COUNT };
 const char* transKo(int t);
 const char* transKey(int t);
 const char* transLv(int t);
-// 코드 없이 하는 동작: 같은 시트의 위젯이나 변수를 바꾼다
+const char* transWhat(int t);         // 한 줄 설명
+extern const int kTransOrder[TR_COUNT];   // 목록 순서
+// 이벤트의 이동에서 "이전 시트": 화면 스택에서 하나 꺼낸다
+extern const char* const kGoBack;
+// 코드 없이 하는 동작: 같은 시트의 위젯이나 변수를 바꾼다. 저장은 키로 하므로 뒤에 더한다
 enum ActKind { ACT_NONE, ACT_SHOW, ACT_HIDE, ACT_TOGGLE_SHOW, ACT_CHECK, ACT_UNCHECK, ACT_TOGGLE_CHECK, ACT_SET_VALUE, ACT_ADD_VALUE,
                ACT_VAR_SET, ACT_VAR_ADD, ACT_VAR_TOGGLE,
-               ACT_STYLE_ADD, ACT_STYLE_REMOVE,   // 대상 위젯에 공유 스타일(var에 이름) 붙이기·떼기
-               ACT_THEME,                         // 색 테마 바꾸기(val: 테마 번호)
+               ACT_STYLE_ADD, ACT_STYLE_REMOVE,   // 대상 위젯에 공유 스타일(var에 이름) 추가·제거
+               ACT_THEME,                         // 색 테마 변경(val: 테마 번호)
+               ACT_FLAG_ADD, ACT_FLAG_REMOVE,     // prop: kObjFlags 번호
+               ACT_STATE_ADD, ACT_STATE_REMOVE,   // prop: kObjStates 번호
+               ACT_SET_TEXT,                      // expr: 텍스트(\n은 줄바꿈)
+               ACT_SET_PROP, ACT_ANIM_PROP,       // prop: AP_*, 값 val 또는 식 expr. 애니메이션은 dur ms, ease
+               ACT_KB_TEXTAREA,                   // 키보드(target)를 텍스트 영역(target2)에 연결
                ACT_COUNT };
+extern const int kActOrder[];         // 목록 순서. -1은 구분선
+extern const int kActOrderCount;
 const char* actKo(int a);
 const char* actKey(int a);
+const char* actWhat(int a);           // 한 줄 설명
 bool actOnVar(int a);        // 대상이 변수인가(아니면 위젯)
 bool actUsesVal(int a);      // 값 칸이 있는가
 bool actUsesStyle(int a);    // 공유 스타일을 고르는가(var에 이름)
+bool actUsesExpr(int a);     // 값 칸에 식을 쓸 수 있는가(변수 동작, 속성 설정·애니메이션)
+// 동작으로 바꾸는 속성(lv_obj_set_x … lv_image_set_scale)
+enum ActProp { AP_X, AP_Y, AP_WIDTH, AP_HEIGHT, AP_OPA, AP_ROTATION, AP_SCALE, AP_COUNT };
+const char* apKo(int p);              // X Y 너비 높이 불투명도 회전 스케일
+const char* apKey(int p);
+const char* apWhat(int p);            // 단위 설명
+bool apFits(int p, WType t);          // 회전·스케일은 이미지만
+bool actFitsType(int act, WType t);   // 이 동작을 이 형식의 위젯에 할 수 있는가    // 공유 스타일을 고르는가(var에 이름)
 struct EventBind {
     int code = EV_CLICKED;
     std::string cb, go;               // go: 옮겨 갈 시트 이름(비면 없음)
@@ -157,7 +202,11 @@ struct EventBind {
     int target = 0;                   // 동작 대상 위젯 id(같은 시트)
     std::string var;                  // 동작 대상 변수
     int val = 0;
-    std::string expr;                 // 변수 동작의 값: 식(temp + 5), 문자열 변수는 글자 그대로. 비면 val
+    std::string expr;                 // 변수·속성 동작의 값: 식(temp + 5). 문자열 변수와 텍스트 설정은 텍스트 그대로. 비면 val
+    int animDelay = 0;                // go의 전환 지연 ms
+    int prop = 0;                     // 플래그·상태 번호나 속성(AP_*)
+    int dur = 500, ease = 1;          // 속성 애니메이션: 시간 ms, 이징(ME_*)
+    int target2 = 0;                  // 둘째 대상 위젯 id(키보드 연결의 텍스트 영역)
 };
 
 // 상태 조건: 변수 값에 따라 플래그·상태를 켜고 끈다(lv_obj_bind_flag_if_*, lv_obj_bind_state_if_*)
@@ -310,6 +359,8 @@ struct Screen {
     std::string next;                 // 저절로 넘어갈 시트(비면 없음)
     int nextMs = 0;                   // 뜬 뒤 몇 ms에
     int nextAnim = TR_NONE, nextAnimMs = 300;
+    bool keep = false;                // 떠날 때 삭제하지 않음(처음 한 번 만들고 그대로 다시 씀). LVGL auto_del의 반대
+    std::vector<EventBind> events;    // 시트(화면 객체)의 이벤트: SCREEN_LOADED, GESTURE …
     std::vector<Widget> widgets;      // 전위 순서(부모 → 하위 트리), 같은 부모 안에서는 z 순서
 };
 

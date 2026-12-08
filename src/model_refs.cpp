@@ -162,17 +162,31 @@ const Var* findVar(const Document& d, const std::string& name) {
     return nullptr;
 }
 
+static void renameEvVars(std::vector<EventBind>& evs, const std::string& from, const std::string& to) {
+    for (auto& e : evs) {
+        if (actOnVar(e.act) && e.var == from) e.var = to;
+        if (actUsesExpr(e.act) && !e.expr.empty()) e.expr = expr::rename(e.expr, from, to);   // 식 안의 이름도
+    }
+}
+
+static int evVarUses(const std::vector<EventBind>& evs, const std::string& name) {
+    int n = 0;
+    for (auto& e : evs) {
+        if (actOnVar(e.act)) n += e.var == name;
+        if (actUsesExpr(e.act) && !e.expr.empty() && expr::mentions(e.expr, name)) n++;
+    }
+    return n;
+}
+
 void renameVarRefs(Document& d, const std::string& from, const std::string& to) {
     if (from.empty() || from == to) return;
     for (auto& s : d.screens)
         for (auto& w : s.widgets) {
             for (std::string* b : {&w.bind, &w.bindMin, &w.bindMax, &w.bindOpts, &w.bindColor}) if (*b == from) *b = to;
             for (auto& b : w.sb) if (b.var == from) b.var = to;
-            for (auto& e : w.events) {
-                if (actOnVar(e.act) && e.var == from) e.var = to;
-                if (actOnVar(e.act) && !e.expr.empty()) e.expr = expr::rename(e.expr, from, to);   // 식 안의 이름도
-            }
+            renameEvVars(w.events, from, to);
         }
+    for (auto& s : d.screens) renameEvVars(s.events, from, to);
 }
 
 std::function<bool(const std::string&, expr::Value&)> varLookup(const Document& d) {
@@ -196,12 +210,9 @@ int varUses(const Document& d, const std::string& name) {
         for (auto& w : s.widgets) {
             for (const std::string* b : {&w.bind, &w.bindMin, &w.bindMax, &w.bindOpts, &w.bindColor}) n += *b == name;
             for (auto& b : w.sb) n += b.var == name;
-            for (auto& e : w.events) {
-                if (!actOnVar(e.act)) continue;
-                n += e.var == name;
-                if (!e.expr.empty() && expr::mentions(e.expr, name)) n++;
-            }
+            n += evVarUses(w.events, name);
         }
+    for (auto& s : d.screens) n += evVarUses(s.events, name);
     return n;
 }
 
@@ -210,7 +221,10 @@ void renameSheetRefs(Document& d, const std::string& from, const std::string& to
     for (auto& s : d.screens)
         for (auto& w : s.widgets)
             for (auto& e : w.events) if (e.go == from) e.go = to;
-    for (auto& s : d.screens) if (s.next == from) s.next = to;
+    for (auto& s : d.screens) {
+        if (s.next == from) s.next = to;
+        for (auto& e : s.events) if (e.go == from) e.go = to;
+    }
 }
 
 // ── 새 이름: 이미 있으면 _2, _3 … ──

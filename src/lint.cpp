@@ -11,6 +11,47 @@
 #include <set>
 
 // ───────────────────────── 검도 ─────────────────────────
+// 이벤트 목록 하나(위젯 id, 시트는 0): 콜백 이름, 이동할 시트, 동작의 대상·값
+static void eventIssues(const Document& d, const Screen& s, int id, const std::vector<EventBind>& evs, std::vector<Issue>& out) {
+    for (auto& e : evs) {
+        const std::string ev = std::string("이벤트 ") + eventKo(e.code);
+        if (!validIdent(e.cb) && !(e.cb.empty() && (!e.go.empty() || e.act != ACT_NONE)))   // 이동이나 동작만 하는 이벤트는 콜백이 없어도 된다
+            out.push_back({id, true, ev + ": 콜백 이름이 비었거나 잘못됨"});
+        if (!e.go.empty() && e.go != kGoBack && screenByName(d, e.go) < 0) out.push_back({id, true, ev + ": 없는 시트 " + e.go});
+        if (id ? !eventForWidget(e.code) : !eventForSheet(e.code)) out.push_back({id, true, ev + (id ? ": 시트의 이벤트" : ": 위젯의 이벤트")});
+        if (e.act == ACT_NONE) continue;
+        const std::string what = std::string("이벤트 동작 ") + actKo(e.act);
+        if (e.act == ACT_THEME) {
+            if (d.themes.size() < 2 || e.val < 0 || e.val >= (int)d.themes.size()) out.push_back({id, true, what + ": 없는 테마"});
+            continue;
+        }
+        if (actUsesStyle(e.act) && !findStyle(d, e.var)) out.push_back({id, true, what + ": 없는 공유 스타일 " + e.var});
+        const Widget* tw = actOnVar(e.act) ? nullptr : findWidget(s, e.target);
+        if (actOnVar(e.act) ? !findVar(d, e.var) : !tw) {
+            out.push_back({id, true, what + ": 대상이 없음"});
+            continue;
+        }
+        std::string err;
+        if (actOnVar(e.act)) {   // 식과 변수 종류
+            const Var* v = findVar(d, e.var);
+            const std::string vw = what + " " + v->name + ": ";
+            if (e.act == ACT_VAR_TOGGLE && !(v->kind == VK_INT || v->kind == VK_BOOL)) out.push_back({id, true, vw + "정수·논리변수만 토글"});
+            else if (e.act == ACT_VAR_ADD && !(v->kind == VK_INT || v->kind == VK_FLOAT)) out.push_back({id, true, vw + "정수·실수 변수만 증감"});
+            else if (varNumeric(v->kind) && e.act != ACT_VAR_TOGGLE && !e.expr.empty() && !expr::check(e.expr, varLookup(d), err)) out.push_back({id, true, vw + "식 " + err});
+            continue;
+        }
+        if (!actFitsType(e.act, tw->type)) out.push_back({id, true, what + ": " + tw->name + "에는 할 수 없음"});
+        if ((e.act == ACT_SET_PROP || e.act == ACT_ANIM_PROP)) {
+            if (!apFits(e.prop, tw->type)) out.push_back({id, true, what + " " + apKo(e.prop) + ": 이미지에만 할 수 있음"});
+            if (!e.expr.empty() && !expr::check(e.expr, varLookup(d), err)) out.push_back({id, true, what + ": 식 " + err});
+        }
+        if (e.act == ACT_KB_TEXTAREA) {
+            const Widget* ta = findWidget(s, e.target2);
+            if (!ta || ta->type != WType::Textarea) out.push_back({id, true, what + ": 텍스트 영역이 없음"});
+        }
+    }
+}
+
 std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& view) {
     const std::map<int, Rect>& coords = view.coords;
     std::vector<Issue> out;
@@ -50,26 +91,7 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
         }
         for (int k = 0; k < SB_COUNT; k++)
             if (!w.sb[k].var.empty() && !findVar(d, w.sb[k].var)) out.push_back({w.id, true, std::string(sbLv(k)) + " 조건: 없는 변수 " + w.sb[k].var});
-        for (auto& e : w.events) {
-            if (e.act == ACT_NONE) continue;
-            if (e.act == ACT_THEME) {
-                if (d.themes.size() < 2 || e.val < 0 || e.val >= (int)d.themes.size()) out.push_back({w.id, true, std::string("이벤트 동작 ") + actKo(e.act) + ": 없는 테마"});
-                continue;
-            }
-            if (actUsesStyle(e.act) && !findStyle(d, e.var)) out.push_back({w.id, true, std::string("이벤트 동작 ") + actKo(e.act) + ": 없는 공유 스타일 " + e.var});
-            if (actOnVar(e.act) ? !findVar(d, e.var) : !findWidget(s, e.target))
-                out.push_back({w.id, true, std::string("이벤트 동작 ") + actKo(e.act) + ": 대상이 없음"});
-            else if (actOnVar(e.act)) {   // 식과 변수 종류
-                const Var* v = findVar(d, e.var);
-                const std::string what = std::string("이벤트 동작 ") + actKo(e.act) + " " + v->name + ": ";
-                if (e.act == ACT_VAR_TOGGLE && !(v->kind == VK_INT || v->kind == VK_BOOL)) out.push_back({w.id, true, what + "정수·논리변수만 토글"});
-                else if (e.act == ACT_VAR_ADD && !(v->kind == VK_INT || v->kind == VK_FLOAT)) out.push_back({w.id, true, what + "정수·실수 변수만 증감"});
-                else if (varNumeric(v->kind) && e.act != ACT_VAR_TOGGLE && !e.expr.empty()) {
-                    std::string err;
-                    if (!expr::check(e.expr, varLookup(d), err)) out.push_back({w.id, true, what + "식 " + err});
-                }
-            }
-        }
+        eventIssues(d, s, w.id, w.events, out);
 
         const Rect* r = rectOf(w.id);
         const Rect* p = rectOf(w.parent);
@@ -145,12 +167,6 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
                 if (cp >= 0x20 && !fontgen::builtinHas(cp) && !fontgen::has(cp) && !(face && fontface::has(**face, cp)) && seen.insert(cp).second && seen.size() <= 4)
                     missing += (missing.empty() ? "" : " ") + fontgen::encode(cp);
         if (!missing.empty()) out.push_back({w.id, true, "글꼴에 없는 글자: " + missing});
-        for (auto& e : w.events) {
-            if (!validIdent(e.cb) && !(e.cb.empty() && (!e.go.empty() || e.act != ACT_NONE)))   // 이동이나 동작만 하는 이벤트는 콜백이 없어도 된다
-                out.push_back({w.id, true, std::string("이벤트 ") + eventKo(e.code) + ": 콜백 이름이 비었거나 잘못됨"});
-            if (!e.go.empty() && screenByName(d, e.go) < 0)
-                out.push_back({w.id, true, std::string("이벤트 ") + eventKo(e.code) + ": 없는 시트 " + e.go});
-        }
         if (w.style.has(ST_DEFAULT, SP_BG_COLOR) && w.style.has(ST_DEFAULT, SP_BG_OPA) &&
             w.style.value(ST_DEFAULT, SP_BG_OPA, 0) == 0)
             out.push_back({w.id, false, "배경색을 지정했지만 불투명도가 0"});
@@ -177,7 +193,7 @@ std::vector<Issue> runLint(const Document& d, const Screen& s, const LintView& v
             }
         }
     }
-    (void)d;
+    eventIssues(d, s, 0, s.events, out);   // 시트의 이벤트
     std::stable_sort(out.begin(), out.end(), [](const Issue& x, const Issue& y) { return x.error > y.error; });
     return out;
 }

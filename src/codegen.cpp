@@ -486,7 +486,7 @@ static void langFiles(const Document& d, const std::string& stamp, const TextTab
     lh += "    UI_TXT_COUNT\n} ui_txt_t;\n\n";
     lh += "void ui_set_language(ui_lang_t lang);\nui_lang_t ui_get_language(void);\nconst char * ui_tr(ui_txt_t id);\n";
     lh += "void ui_lang_screen(lv_obj_t * (*create)(void)); /* 화면 만드는 함수가 부른다 */\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
-    std::string lc = "/* ui_lang.c — Higenis Studio에서 내보냄 " + stamp + " */\n#include \"ui_lang.h\"\n\n";
+    std::string lc = "/* ui_lang.c — Higenis Studio에서 내보냄 " + stamp + " */\n#include \"ui_lang.h\"\n\n#if LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR < 2 /* 9.1의 이름 */\n#define LV_SCREEN_LOAD_ANIM_NONE LV_SCR_LOAD_ANIM_NONE\n#endif\n\n";
     lc += "static ui_lang_t cur = UI_LANG_" + upper(sanitizeIdent(d.langs[0])) + ";\nstatic lv_obj_t * (*cur_create)(void) = NULL;\n\n";
     lc += "static const char * const texts[UI_LANG_COUNT][UI_TXT_COUNT > 0 ? UI_TXT_COUNT : 1] = {\n";
     for (size_t li = 0; li < d.langs.size(); li++) {
@@ -522,7 +522,7 @@ static std::vector<std::string> themeIdents(const Document& d) {
 static GenFile themesSource(const Document& d, const std::string& stamp) {
     char b[512];
     const std::vector<std::string> ids = themeIdents(d);
-    std::string c = "/* ui_colors.c — Higenis Studio에서 내보냄 " + stamp + " */\n#include \"ui_colors.h\"\n";
+    std::string c = "/* ui_colors.c — Higenis Studio에서 내보냄 " + stamp + " */\n#include \"ui_colors.h\"\n#if LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR < 2 /* 9.1의 이름 */\n#define LV_SCREEN_LOAD_ANIM_NONE LV_SCR_LOAD_ANIM_NONE\n#endif\n";
     if (!d.styles.empty()) c += "#include \"ui_styles.h\"\n";
     c += "\nui_theme_t ui_color_theme = " + ids[0] + ";\nstatic lv_obj_t * (*cur_create)(void) = NULL;\n\n";
     c += "const uint32_t ui_theme_colors[UI_THEME_COUNT][" + std::to_string(d.colors.size()) + "] = {\n";

@@ -185,6 +185,8 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
     for (auto& s : d.screens)
         for (auto& w : s.widgets)
             for (auto& e : w.events) if (validIdent(e.cb)) cbs.insert(e.cb);
+    for (auto& s : d.screens)
+        for (auto& e : s.events) if (validIdent(e.cb)) cbs.insert(e.cb);
 
     const bool dsi = b.driver == 4;
     const bool gt = b.touch == 3;

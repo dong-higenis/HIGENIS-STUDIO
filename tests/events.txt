@@ -1,0 +1,169 @@
+# 이벤트와 동작: 이벤트 종류(거르는 이벤트 포함), 새 동작, 이전 시트, 떠날 때 삭제, 시트 이벤트, 전환 지연
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 6
+add button btn_go - 10 10 120 40
+add button btn_act - 10 60 120 40
+add button btn_an - 10 110 120 40
+add label lbl_a - 200 10 200 30
+add slider sl_a - 200 60 200 20
+add checkbox cb_a - 200 100 150 30
+add textarea ta_a - 200 140 200 40
+add keyboard kb_a - 0 190 480 80
+addvar count 0 -1000 1000
+wait 6
+
+# 위젯 동작: 상태 추가, 텍스트 설정, 속성 설정(식), 변수 증감, 키보드 연결
+addevent btn_act clicked state_add sl_a 0
+evset btn_act prop DISABLED
+addevent btn_act clicked set_text lbl_a 0
+evset btn_act text Hi there
+addevent btn_act clicked set_prop lbl_a 0
+evset btn_act prop x
+setexpr btn_act count * 10 + 50
+addevent btn_act clicked var_add count 1
+addevent btn_act clicked kb_textarea kb_a 0
+evset btn_act ta ta_a
+# 속성 애니메이션: 불투명도를 100까지 200 ms
+addevent btn_an clicked anim_prop lbl_a 100
+evset btn_an prop opa
+evset btn_an dur 200
+# 거르는 이벤트: CHECKED, UNCHECKED
+addevent cb_a checked var_set count 7
+addevent cb_a unchecked var_set count 3
+# 시트 이벤트: 뜰 때마다 +10, 왼쪽 스와이프는 setup으로
+addevent - screen_loaded var_add count 10
+wait 4
+expect sheetevents 1
+expect events:btn_act 5
+expect errors 0
+
+# 맞지 않는 대상은 검사가 알려 준다
+addevent btn_an clicked set_text sl_a 0
+wait 4
+expect hasissue:sl_a에는 1
+undo
+wait 4
+expect errors 0
+
+# 새 LVGL에만 있는 이벤트
+addevent lbl_a double_clicked var_add count 100
+wait 4
+expect errors 0
+
+# 둘째 시트와 이전 시트, 떠날 때 삭제
+keep 1
+addevent btn_go clicked none - 0
+evset btn_go go setup
+evset btn_go anim fade_out 300
+evset btn_go delay 150
+addsheet setup
+add button btn_back - 10 10 120 40
+addevent btn_back clicked none - 0
+evset btn_back go back
+wait 4
+expect sheet setup
+expect errors 0
+screen 0
+wait 4
+addevent - gesture_left none - 0
+evset - go setup
+wait 4
+expect keep 1
+expect errors 0
+
+# 시뮬레이터
+keydown f5
+keyup f5
+wait 10
+expect sim 1
+# 시트가 뜰 때 SCREEN_LOADED
+expect var:count 10
+dev 70 80
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+expect objstate.DISABLED:sl_a 1
+expect objtext:lbl_a Hi there
+# count가 10일 때 셈: 10 * 10 + 50
+expect objprop.x:lbl_a 150
+expect var:count 11
+dev 70 130
+wait 2
+down 0
+wait 3
+up 0
+wait 30
+expect objprop.opa:lbl_a 100
+# 체크박스: CHECKED → 7, UNCHECKED → 3
+dev 215 115
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+expect var:count 7
+dev 215 115
+wait 2
+down 0
+wait 3
+up 0
+wait 6
+expect var:count 3
+# setup으로(페이드 아웃, 지연 150 ms), 화면 스택에 하나
+dev 70 30
+wait 2
+down 0
+wait 3
+up 0
+wait 50
+expect simsheet setup
+expect simstack 1
+# 이전 시트: 떠날 때 삭제하지 않았으므로 바꾼 텍스트가 그대로. 다시 뜨면서 +10
+dev 70 30
+wait 2
+down 0
+wait 3
+up 0
+wait 20
+expect simstack 0
+expect objtext:lbl_a Hi there
+expect var:count 13
+keydown esc
+keyup esc
+wait 6
+expect sim 0
+
+# 내보낸 코드
+expect gencode:LV_STATE_DISABLED); 1
+expect gencode:there"); 1
+expect gencode:lv_obj_set_x( 1
+expect gencode:lv_subject_get_int(&subj_count) 1
+expect gencode:HIGENIS_PROP_OPA, 1
+expect gencode:lv_keyboard_set_textarea( 1
+expect gencode:lv_obj_has_state(lv_event_get_current_target(e), 1
+expect gencode:lv_indev_get_gesture_dir(lv_indev_active()) 1
+expect gencode:LV_EVENT_DOUBLE_CLICKED, 1
+expect gencode:LV_EVENT_SCREEN_LOADED 1
+expect gencode:higenis_screen_push( 1
+expect gencode:higenis_screen_pop(); 1
+expect gencode:go_to_setup_fade_out_300_d150( 1
+expect gencode:_screen(void) 1
+expect gencode:kept_scr_deleted, 1
+expect gencode:LV_SCR_LOAD_ANIM_FADE_OUT 1
+
+save @tmp_events.hg
+load @tmp_events.hg
+wait 8
+screen 0
+wait 4
+expect keep 1
+expect sheetevents 2
+expect events:btn_act 5
+expect errors 0
+quit

@@ -4,6 +4,7 @@
 #include "expr.h"
 
 #include <algorithm>
+#include <map>
 #include <vector>
 
 namespace lvhost {
@@ -86,10 +87,19 @@ std::string pressedText(lv_obj_t* t) {
     return "";
 }
 
-void simLoad(int si, int anim = TR_NONE, int ms = 0);
-std::map<int, lv_obj_t*> g_simObjs;   // 시운전 중인 시트의 위젯
+void simLoad(int si, int anim = TR_NONE, int ms = 0, int delay = 0, bool push = false, bool fresh = false);
+struct Live { lv_obj_t* scr = nullptr; std::map<int, lv_obj_t*> objs; };
+std::map<int, Live> g_live;           // 살아 있는 시트: 지금 시트, 떠날 때 삭제하지 않는 시트, 전환 중에 떠나는 시트
+std::vector<int> g_simStack;          // 이전 시트(화면 스택)
+// 이벤트 콜백의 user data: 시트 번호 << 20 | 위젯 id(0은 시트의 화면 객체)
+void* simTag(int sheet, int id) { return (void*)(intptr_t)(((intptr_t)sheet << 20) | (id & 0xFFFFF)); }
 Document g_simRaw;                    // 색 테마를 적용하기 전
 int g_simThemeNext = -1;              // 이벤트가 끝나면 바꿀 색 테마
+
+std::map<int, lv_obj_t*>* objsOf(int si) {
+    auto it = g_live.find(si);
+    return it == g_live.end() ? nullptr : &it->second.objs;
+}
 
 // 식이 읽는 변수: 시뮬레이터의 지금 값
 expr::Lookup liveLookup() {
@@ -104,8 +114,17 @@ expr::Lookup liveLookup() {
     };
 }
 
-// 코드 없이 하는 동작(내보낸 코드와 같은 일을 한다). 한 줄 설명을 돌려준다
-std::string runAction(const EventBind& b) {
+// 숫자 값 칸(val 또는 식)을 지금 변수 값으로 셈한다(내보낸 코드의 C 식과 같은 규칙: 정수로 자른다)
+bool numValue(const EventBind& b, int32_t& out, std::string& err) {
+    if (b.expr.empty()) { out = b.val; return true; }
+    expr::Value x{0, false};
+    if (!expr::eval(b.expr, liveLookup(), x, err)) return false;
+    out = (int32_t)x.v;
+    return true;
+}
+
+// 코드 없이 하는 동작(내보낸 코드와 같은 일을 한다). si: 이벤트가 난 시트. 한 줄 설명을 돌려준다
+std::string runAction(const EventBind& b, int si) {
     static int depth = 0;   // 값 바꾸기가 서로 부르며 끝없이 돌지 않게
     if (b.act == ACT_NONE || depth > 8) return "";
     depth++;
@@ -143,12 +162,14 @@ std::string runAction(const EventBind& b) {
     } else if (b.act == ACT_THEME) {   // 화면을 다시 만들어야 하므로 이벤트가 끝난 뒤에
         if (b.val >= 0 && b.val < (int)g_simRaw.themes.size()) { g_simThemeNext = b.val; note = actKo(b.act) + std::string(" ") + g_simRaw.themes[b.val]; }
     } else {
-        auto it = g_simObjs.find(b.target);
-        const Widget* tw = findWidget(g_simDoc.screens[g_simScr], b.target);
-        if (it != g_simObjs.end() && tw) {
+        std::map<int, lv_obj_t*>* objs = objsOf(si);
+        auto it = objs ? objs->find(b.target) : std::map<int, lv_obj_t*>::iterator();
+        const Widget* tw = findWidget(g_simDoc.screens[si], b.target);
+        if (objs && it != objs->end() && tw) {
             lv_obj_t* t = it->second;
             bool changed = false;
             int32_t v = 0;
+            std::string err;
             switch (b.act) {
             case ACT_SHOW:   // 숨었다가 보이면 움직임을 처음부터
                 higenis_show(t);
@@ -164,6 +185,40 @@ std::string runAction(const EventBind& b) {
             case ACT_CHECK: lv_obj_add_state(t, LV_STATE_CHECKED); changed = true; break;
             case ACT_UNCHECK: lv_obj_remove_state(t, LV_STATE_CHECKED); changed = true; break;
             case ACT_TOGGLE_CHECK: lv_obj_set_state(t, LV_STATE_CHECKED, !lv_obj_has_state(t, LV_STATE_CHECKED)); changed = true; break;
+            case ACT_FLAG_ADD: case ACT_FLAG_REMOVE:
+                if (b.prop >= 0 && b.prop < kObjFlagCount) {
+                    if (b.act == ACT_FLAG_ADD) lv_obj_add_flag(t, kLvFlags[b.prop]);
+                    else lv_obj_remove_flag(t, kLvFlags[b.prop]);
+                    note += std::string(" ") + kObjFlags[b.prop].name;
+                }
+                break;
+            case ACT_STATE_ADD: case ACT_STATE_REMOVE:
+                if (b.prop >= 0 && b.prop < kObjStateCount) {
+                    if (b.act == ACT_STATE_ADD) lv_obj_add_state(t, kLvStates[b.prop]);
+                    else lv_obj_remove_state(t, kLvStates[b.prop]);
+                    note += std::string(" ") + kObjStates[b.prop].name;
+                }
+                break;
+            case ACT_SET_TEXT: {
+                const std::string txt = unescNl(b.expr);
+                if (tw->type == WType::Label) lv_label_set_text(t, txt.c_str());
+                else if (tw->type == WType::Textarea) lv_textarea_set_text(t, txt.c_str());
+                else if (tw->type == WType::Qrcode) lv_qrcode_update(t, txt.c_str(), (uint32_t)txt.size());
+                break;
+            }
+            case ACT_SET_PROP: case ACT_ANIM_PROP:
+                if (!apFits(b.prop, tw->type)) break;
+                if (!numValue(b, v, err)) { note += " " + tw->name + ": " + err; depth--; return note; }
+                if (b.act == ACT_SET_PROP) higenis_prop_set(t, b.prop, v);
+                else higenis_prop_anim(t, b.prop, v, (uint32_t)b.dur, b.ease);
+                note += std::string(" ") + apKo(b.prop) + " " + std::to_string(v);
+                break;
+            case ACT_KB_TEXTAREA: {
+                auto ta = objs->find(b.target2);
+                const Widget* tw2 = findWidget(g_simDoc.screens[si], b.target2);
+                if (tw->type == WType::Keyboard && tw2 && tw2->type == WType::Textarea && ta != objs->end()) lv_keyboard_set_textarea(t, ta->second);
+                break;
+            }
             case ACT_SET_VALUE: case ACT_ADD_VALUE: {
                 const bool add = b.act == ACT_ADD_VALUE;
                 switch (tw->type) {
@@ -181,6 +236,18 @@ std::string runAction(const EventBind& b) {
                     v = std::clamp(add ? (int32_t)lv_dropdown_get_selected(t) + b.val : b.val, (int32_t)0, std::max(n - 1, (int32_t)0));
                     lv_dropdown_set_selected(t, (uint32_t)v); changed = true; break;
                 }
+                case WType::Tabview: {
+                    const int32_t n = (int32_t)lv_tabview_get_tab_count(t);
+                    v = add ? (int32_t)lv_tabview_get_tab_active(t) + b.val : b.val;
+                    lv_tabview_set_active(t, (uint32_t)std::clamp(v, (int32_t)0, std::max(n - 1, (int32_t)0)), LV_ANIM_ON);
+                    break;
+                }
+                case WType::Tileview: {
+                    const int32_t n = (int32_t)lv_obj_get_child_count(t);
+                    v = add ? (int32_t)lv_obj_get_index(lv_tileview_get_tile_active(t)) + b.val : b.val;
+                    if (lv_obj_t* tile = lv_obj_get_child(t, std::clamp(v, (int32_t)0, std::max(n - 1, (int32_t)0)))) lv_tileview_set_tile(t, tile, LV_ANIM_ON);
+                    break;
+                }
                 default: break;
                 }
                 break;
@@ -195,38 +262,85 @@ std::string runAction(const EventBind& b) {
     return note;
 }
 
+// LVGL 이벤트가 이 이벤트인가: 같은 코드에 조건까지(GESTURE_LEFT, CHECKED는 내보낸 코드의 ev_ 콜백과 같은 조건)
+bool eventMatches(int code, lv_event_t* e) {
+    const lv_event_code_t lc = lv_event_get_code(e);
+    switch (code) {
+    case EV_GESTURE_LEFT: case EV_GESTURE_RIGHT: case EV_GESTURE_UP: case EV_GESTURE_DOWN: {
+        if (lc != LV_EVENT_GESTURE) return false;
+        static const lv_dir_t dirs[4] = {LV_DIR_LEFT, LV_DIR_RIGHT, LV_DIR_TOP, LV_DIR_BOTTOM};
+        return lv_indev_get_gesture_dir(lv_indev_active()) == dirs[code - EV_GESTURE_LEFT];
+    }
+    case EV_CHECKED: case EV_UNCHECKED:
+        return lc == LV_EVENT_VALUE_CHANGED &&
+               lv_obj_has_state((lv_obj_t*)lv_event_get_current_target(e), LV_STATE_CHECKED) == (code == EV_CHECKED);
+    default: break;
+    }
+    static std::map<std::string, int> lvCode;   // "LV_EVENT_CLICKED" → 값
+    if (lvCode.empty()) {
+#define EVC(n) lvCode["LV_EVENT_" #n] = LV_EVENT_##n;
+        EVC(CLICKED) EVC(PRESSED) EVC(RELEASED) EVC(LONG_PRESSED) EVC(VALUE_CHANGED) EVC(FOCUSED) EVC(DEFOCUSED)
+        EVC(PRESSING) EVC(PRESS_LOST) EVC(SHORT_CLICKED) EVC(SINGLE_CLICKED) EVC(DOUBLE_CLICKED) EVC(TRIPLE_CLICKED) EVC(LONG_PRESSED_REPEAT)
+        EVC(SCROLL_BEGIN) EVC(SCROLL) EVC(SCROLL_END) EVC(GESTURE) EVC(KEY) EVC(ROTARY) EVC(LEAVE) EVC(HOVER_OVER) EVC(HOVER_LEAVE)
+        EVC(READY) EVC(CANCEL) EVC(INSERT) EVC(SIZE_CHANGED) EVC(STYLE_CHANGED) EVC(LAYOUT_CHANGED) EVC(CHILD_CHANGED) EVC(DELETE)
+        EVC(SCREEN_LOAD_START) EVC(SCREEN_LOADED) EVC(SCREEN_UNLOAD_START) EVC(SCREEN_UNLOADED)
+#undef EVC
+    }
+    auto it = lvCode.find(eventLv(code));
+    return it != lvCode.end() && it->second == (int)lc;
+}
+
+// 이벤트 로그에 남길 LVGL 이벤트(드문 것만. 그리기·크기 이벤트는 바인딩한 것만)
+int logCode(lv_event_code_t lc) {
+    switch (lc) {
+    case LV_EVENT_CLICKED: return EV_CLICKED;
+    case LV_EVENT_PRESSED: return EV_PRESSED;
+    case LV_EVENT_RELEASED: return EV_RELEASED;
+    case LV_EVENT_LONG_PRESSED: return EV_LONG_PRESSED;
+    case LV_EVENT_VALUE_CHANGED: return EV_VALUE_CHANGED;
+    case LV_EVENT_FOCUSED: return EV_FOCUSED;
+    case LV_EVENT_DEFOCUSED: return EV_DEFOCUSED;
+    default: return -1;
+    }
+}
+
 void simEventCb(lv_event_t* e) {
     if (!g_simOn) return;
     const lv_event_code_t lc = lv_event_get_code(e);
-    static const lv_event_code_t map[EV_COUNT] = {LV_EVENT_CLICKED, LV_EVENT_PRESSED, LV_EVENT_RELEASED, LV_EVENT_LONG_PRESSED,
-                                                  LV_EVENT_VALUE_CHANGED, LV_EVENT_FOCUSED, LV_EVENT_DEFOCUSED};
     lv_obj_t* o = (lv_obj_t*)lv_event_get_target(e);
     const bool inner = o != lv_event_get_current_target(e);   // 목록 항목·메시지 상자 버튼에서 올라온 것
-    const int id = (int)(intptr_t)lv_event_get_user_data(e);
-    const Widget* w = findWidget(g_simDoc.screens[g_simScr], id);
-    if (!w) return;
-    if (w->type == WType::Textarea) {
+    const intptr_t ud = (intptr_t)lv_event_get_user_data(e);
+    const struct { int sheet, id; } tag = {(int)(ud >> 20), (int)(ud & 0xFFFFF)};
+    if (tag.sheet < 0 || tag.sheet >= (int)g_simDoc.screens.size()) return;
+    const Screen& sc = g_simDoc.screens[tag.sheet];
+    const Widget* w = tag.id ? findWidget(sc, tag.id) : nullptr;
+    if (tag.id && !w) return;
+    if (w && w->type == WType::Textarea) {
         if (lc == LV_EVENT_FOCUSED) g_simTa = o;
         if ((lc == LV_EVENT_DEFOCUSED || lc == LV_EVENT_DELETE) && g_simTa == o) g_simTa = nullptr;
     }
-    int code = -1;
-    for (int i = 0; i < EV_COUNT; i++) if (map[i] == lc) code = i;
-    if (code < 0) return;
+    if (lc == LV_EVENT_DELETE && !tag.id) return;   // 시트가 지워질 때는 아래(로그, 이동)를 하지 않는다
+    const std::vector<EventBind>& evsRef = w ? w->events : sc.events;
+    bool any = false;
+    for (const EventBind& b : evsRef) any = any || eventMatches(b.code, e);
+    const int lcode = logCode(lc);
+    if (!any && lcode < 0) return;
     std::string go;
-    int goAnim = TR_NONE, goMs = 0;
+    int goAnim = TR_NONE, goMs = 0, goDelay = 0;
     bool bound = false;
-    const int from = g_simScr;
+    const int from = tag.sheet;
+    const std::string name = w ? w->name : sc.name;
     std::string actNote;
-    auto push = [&](const std::string& cb, const std::string& g) {
+    auto push = [&](int code, const std::string& cb, const std::string& g) {
         lvhost::SimEvent ev;
         ev.t = lvhost::simTime();
-        ev.screen = from; ev.widget = id; ev.code = code; ev.name = w->name; ev.cb = cb; ev.go = g;
-        ev.value = code == EV_VALUE_CHANGED ? valueText(*w, (lv_obj_t*)lv_event_get_current_target(e)) : inner && code == EV_CLICKED ? pressedText(o) : "";
+        ev.screen = from; ev.widget = tag.id; ev.code = code; ev.name = name; ev.cb = cb; ev.go = g == kGoBack ? "← 이전" : g;
+        ev.value = !w ? "" : code == EV_VALUE_CHANGED ? valueText(*w, (lv_obj_t*)lv_event_get_current_target(e)) : inner && code == EV_CLICKED ? pressedText(o) : "";
         ev.act = actNote;
-        const bool flow = w->type == WType::Slider || w->type == WType::Arc || w->type == WType::Roller || w->type == WType::Textarea || w->type == WType::Tileview;
-        if (flow && !g_simLog.empty()) {   // 끄는 동안 이어지는 값 변화는 한 줄로
+        const bool flow = w && (w->type == WType::Slider || w->type == WType::Arc || w->type == WType::Roller || w->type == WType::Textarea || w->type == WType::Tileview);
+        if (!g_simLog.empty() && (flow || code == EV_PRESSING || code == EV_SCROLL || code == EV_LONG_PRESSED_REPEAT)) {   // 이어지는 이벤트는 한 줄로
             lvhost::SimEvent& l = g_simLog.back();
-            if (code == EV_VALUE_CHANGED && l.widget == id && l.code == code && l.screen == from && l.cb == cb && l.go == g && ev.t - l.t < 1.0) {
+            if (l.widget == tag.id && l.code == code && l.screen == from && l.cb == cb && l.go == ev.go && ev.t - l.t < 1.0) {
                 l.t = ev.t; l.value = ev.value; l.act = ev.act; l.count++;
                 return;
             }
@@ -234,29 +348,37 @@ void simEventCb(lv_event_t* e) {
         g_simLog.push_back(ev);
         if (g_simLog.size() > 400) g_simLog.erase(g_simLog.begin(), g_simLog.begin() + 100);
     };
-    const std::vector<EventBind> evs = w->events;   // 동작이 시트를 바꾸어도 안전하게
+    const std::vector<EventBind> evs = evsRef;   // 동작이 시트를 바꾸어도 안전하게
     for (const EventBind& b : evs)
-        if (b.code == code) {
+        if (eventMatches(b.code, e)) {
             bound = true;
-            actNote = runAction(b);
-            push(b.cb, b.go);
-            if (!b.go.empty() && go.empty()) { go = b.go; goAnim = b.anim; goMs = b.animMs; }
+            actNote = runAction(b, from);
+            push(b.code, b.cb, b.go);
+            if (!b.go.empty() && go.empty() && from == g_simScr) { go = b.go; goAnim = b.anim; goMs = b.animMs; goDelay = b.animDelay; }
         }
-    const bool click = w->type == WType::Button || w->type == WType::ImageButton || ((w->type == WType::List || w->type == WType::Msgbox) && inner);
-    if (!bound && ((code == EV_CLICKED && click) || code == EV_VALUE_CHANGED)) push("", "");
+    const bool click = w && (w->type == WType::Button || w->type == WType::ImageButton || ((w->type == WType::List || w->type == WType::Msgbox) && inner));
+    if (!bound && w && ((lcode == EV_CLICKED && click) || lcode == EV_VALUE_CHANGED)) push(lcode, "", "");
     bool reloaded = false;
     if (g_simThemeNext >= 0) {   // 색 테마: 내보낸 코드처럼 지금 화면을 그 색으로 다시 만든다(변수 값은 그대로)
         g_simDoc = themedDoc(g_simRaw, g_simThemeNext);
         g_simThemeNext = -1;
-        if (go.empty()) { simLoad(g_simScr); reloaded = true; }
+        if (go.empty()) { simLoad(g_simScr, TR_NONE, 0, 0, false, true); reloaded = true; }
     }
     if (!go.empty() && !reloaded) {
-        const int t = screenByName(g_simDoc, go);
-        if (t >= 0 && t != g_simScr) simLoad(t, goAnim, goMs);
+        if (go == kGoBack) {   // 이전 시트: 화면 스택에서 꺼낸다
+            if (!g_simStack.empty()) {
+                const int t = g_simStack.back();
+                g_simStack.pop_back();
+                if (t >= 0 && t < (int)g_simDoc.screens.size()) simLoad(t, goAnim, goMs, goDelay);
+            }
+        } else {
+            const int t = screenByName(g_simDoc, go);
+            if (t >= 0 && t != g_simScr) simLoad(t, goAnim, goMs, goDelay, true);
+        }
     }
 }
 
-// 시간이 되어 저절로 다음 시트로
+// 시간이 되어 저절로 다음 시트로(화면 스택에는 쌓지 않는다)
 int g_simNext = -1;
 void simAfterGo() {
     const int t = g_simNext;
@@ -269,30 +391,59 @@ void simAfterGo() {
     simLoad(t, s.nextAnim, s.nextAnimMs);
 }
 
-// 내보낸 코드와 같은 방식: 새로 만들어 띄우고 지금 화면은 지운다
-void simLoad(int si, int anim, int ms) {
-    std::map<int, lv_obj_t*>& objs = g_simObjs;
+void liveDeleted(lv_event_t* e) {
+    const int si = (int)(intptr_t)lv_event_get_user_data(e);
+    auto it = g_live.find(si);
+    if (it != g_live.end() && it->second.scr == lv_event_get_target(e)) g_live.erase(it);
+}
+
+// 내보낸 코드와 같은 방식: 새로 만들어 띄우고(떠날 때 삭제하지 않는 시트는 남아 있으면 그대로) 지금 화면은 지운다(떠날 때 삭제하지 않으면 남긴다).
+// push: 이전 시트로 돌아올 수 있게 지금 시트를 쌓는다. fresh: 남아 있어도 새로 만든다(색 테마)
+void simLoad(int si, int anim, int ms, int delay, bool push, bool fresh) {
+    const int was = g_simScr;
+    const bool first = g_live.empty();
+    const bool keepOld = !first && was >= 0 && was < (int)g_simDoc.screens.size() && g_simDoc.screens[was].keep && !(fresh && was == si);
+    if (push && !first) {
+        g_simStack.push_back(was);
+        if (g_simStack.size() > 16) g_simStack.erase(g_simStack.begin());
+    }
     g_simTa = nullptr;
     g_simScr = si;
-    lv_obj_t* scr = makeScreen(g_simDoc, si, g_simPlan, objs);
     const Screen& s = g_simDoc.screens[si];
-    for (const Widget& w : s.widgets) lv_obj_add_event_cb(objs[w.id], simEventCb, LV_EVENT_ALL, (void*)(intptr_t)w.id);
-    // 움직임은 시운전에서만(도면은 움직임 없이 놓인 모습)
-    for (const Widget& w : s.widgets)
-        for (const Motion& m : w.motions)
-            if (motionApplies(m.kind, w.type)) higenis_motion(objs[w.id], m.kind, (uint32_t)m.delay, (uint32_t)m.dur, m.ease, m.dir, m.amount, m.repeat ? 1 : 0);
+    lv_obj_t* scr = nullptr;
+    auto it = g_live.find(si);
+    if (!fresh && s.keep && it != g_live.end() && it->second.scr && it->second.scr != g_scr) scr = it->second.scr;   // 남아 있는 시트
+    if (!scr) {
+        std::map<int, lv_obj_t*> objs;
+        scr = makeScreen(g_simDoc, si, g_simPlan, objs);
+        for (const Widget& w : s.widgets) lv_obj_add_event_cb(objs[w.id], simEventCb, LV_EVENT_ALL, simTag(si, w.id));
+        lv_obj_add_event_cb(scr, simEventCb, LV_EVENT_ALL, simTag(si, 0));
+        lv_obj_add_event_cb(scr, liveDeleted, LV_EVENT_DELETE, (void*)(intptr_t)si);
+        // 움직임은 시운전에서만(도면은 움직임 없이 놓인 모습)
+        for (const Widget& w : s.widgets)
+            for (const Motion& m : w.motions)
+                if (motionApplies(m.kind, w.type)) higenis_motion(objs[w.id], m.kind, (uint32_t)m.delay, (uint32_t)m.dur, m.ease, m.dir, m.amount, m.repeat ? 1 : 0);
+        if (!s.next.empty() && s.nextMs > 0) {
+            const int t = screenByName(g_simDoc, s.next);
+            if (t >= 0 && t != si) higenis_after(scr, (uint32_t)s.nextMs, simAfterGo);
+        }
+        Live& l = g_live[si];   // 같은 시트의 옛 화면(색 테마로 다시 만들기)은 지워지면서 이 자리를 비우지 않는다(scr로 가린다)
+        l.scr = scr;
+        l.objs = objs;
+    }
     g_simNext = -1;
     if (!s.next.empty() && s.nextMs > 0) {
         const int t = screenByName(g_simDoc, s.next);
-        if (t >= 0 && t != si) { g_simNext = t; higenis_after(scr, (uint32_t)s.nextMs, simAfterGo); }
+        if (t >= 0 && t != si) g_simNext = t;
     }
     g_objs.clear();
     g_scr = scr;
     static const lv_screen_load_anim_t kAnim[TR_COUNT] = {LV_SCREEN_LOAD_ANIM_NONE, LV_SCREEN_LOAD_ANIM_FADE_IN,
         LV_SCREEN_LOAD_ANIM_MOVE_LEFT, LV_SCREEN_LOAD_ANIM_MOVE_RIGHT, LV_SCREEN_LOAD_ANIM_MOVE_TOP, LV_SCREEN_LOAD_ANIM_MOVE_BOTTOM,
-        LV_SCREEN_LOAD_ANIM_OVER_LEFT, LV_SCREEN_LOAD_ANIM_OVER_RIGHT, LV_SCREEN_LOAD_ANIM_OVER_TOP, LV_SCREEN_LOAD_ANIM_OVER_BOTTOM};
+        LV_SCREEN_LOAD_ANIM_OVER_LEFT, LV_SCREEN_LOAD_ANIM_OVER_RIGHT, LV_SCREEN_LOAD_ANIM_OVER_TOP, LV_SCREEN_LOAD_ANIM_OVER_BOTTOM,
+        LV_SCREEN_LOAD_ANIM_FADE_OUT, LV_SCREEN_LOAD_ANIM_OUT_LEFT, LV_SCREEN_LOAD_ANIM_OUT_RIGHT, LV_SCREEN_LOAD_ANIM_OUT_TOP, LV_SCREEN_LOAD_ANIM_OUT_BOTTOM};
     const int a = std::clamp(anim, 0, TR_COUNT - 1);
-    lv_screen_load_anim(scr, kAnim[a], a == TR_NONE ? 0 : (uint32_t)std::max(ms, 0), 0, true);
+    lv_screen_load_anim(scr, kAnim[a], a == TR_NONE ? 0 : (uint32_t)std::max(ms, 0), (uint32_t)std::max(delay, 0), !keepOld);
 }
 }  // namespace
 
@@ -300,6 +451,8 @@ void simStart(const Document& d, int si, int theme) {
     g_simRaw = d;
     g_simDoc = themedDoc(d, theme);
     g_simLog.clear();
+    g_live.clear();
+    g_simStack.clear();
     prepare(g_simDoc);
     g_simPlan = fontgen::plan(g_simDoc);
     applyFonts(g_simPlan, g_simDoc);
@@ -330,6 +483,12 @@ void simStop() {
     lv_indev_read(g_indev);
     lv_indev_reset(g_indev, nullptr);
     lv_indev_enable(g_indev, false);
+    // 떠날 때 삭제하지 않아 남아 있는 시트를 치운다(지금 화면은 도면으로 돌아갈 때 지운다)
+    std::vector<lv_obj_t*> dead;
+    for (auto& [si, l] : g_live) if (l.scr && l.scr != g_scr) dead.push_back(l.scr);
+    for (lv_obj_t* o : dead) lv_obj_delete(o);
+    g_live.clear();
+    g_simStack.clear();
     // 펼친 목록처럼 화면 밖(top layer)에 만들어진 것을 치운다
     lv_obj_clean(lv_display_get_layer_top(g_disp));
 }
@@ -355,7 +514,9 @@ std::string varText(const std::string& name) {
 }
 
 static lv_obj_t* liveObj(int id) {
-    const auto& m = g_simOn ? g_simObjs : g_objs;
+    static const std::map<int, lv_obj_t*> none;
+    const std::map<int, lv_obj_t*>* so = g_simOn ? objsOf(g_simScr) : nullptr;
+    const auto& m = g_simOn ? (so ? *so : none) : g_objs;
     auto it = m.find(id);
     return it == m.end() ? nullptr : it->second;
 }
@@ -393,6 +554,11 @@ std::string objOptions(int id) {
     if (o && lv_obj_check_type(o, &lv_roller_class)) return lv_roller_get_options(o);
     return "-";
 }
+int objProp(int id, int prop) {
+    lv_obj_t* o = liveObj(id);
+    return o ? higenis_prop_get(o, prop) : -1;
+}
+int simStackDepth() { return (int)g_simStack.size(); }
 bool objHidden(int id) {
     lv_obj_t* o = liveObj(id);
     return o && lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN);

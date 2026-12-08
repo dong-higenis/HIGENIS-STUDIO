@@ -209,6 +209,10 @@ void limitRows(Widget& w, float W) {
 
 }  // namespace
 
+// 플래그·상태의 한글 이름(이벤트 동작의 플래그·상태 추가·제거에서도 쓴다)
+const char* flagLabel(int i) { return i >= 0 && i < (int)(sizeof kFlagLabel / sizeof kFlagLabel[0]) ? kFlagLabel[i] : kObjFlags[std::clamp(i, 0, kObjFlagCount - 1)].name; }
+const char* stateLabel(int i) { return i >= 0 && i < (int)(sizeof kStateLabel / sizeof kStateLabel[0]) ? kStateLabel[i] : kObjStates[std::clamp(i, 0, kObjStateCount - 1)].name; }
+
 void propsFlags(Widget& w, float W) {
     int n = bits(w.x2.flagsOn) + bits(w.x2.flagsOff) + bits(w.x2.states) + (w.x2.sbMode != 0) + (w.x2.scrDir != 0) + (w.x2.snapX != 0) + (w.x2.snapY != 0) +
             (w.x2.minW != 0) + (w.x2.maxW != 0) + (w.x2.minH != 0) + (w.x2.maxH != 0);

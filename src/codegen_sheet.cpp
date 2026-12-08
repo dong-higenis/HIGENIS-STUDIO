@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <tuple>
 
 namespace codegen {
@@ -25,22 +26,39 @@ bool bindNeedsWg(const Document& d, const Widget& w) {
     return (bv->kind == VK_FLOAT && (w.type == WType::Bar || w.type == WType::Arc)) || (w.type == WType::Textarea && bv->kind == VK_STRING);
 }
 
-// 변수 동작을 C로. 비면 LVGL의 lv_obj_add_subject_*_event 한 줄로 되는 것(정수·논리변수에 그냥 숫자)
-std::string varActBody(const Document& d, const EventBind& e) {
+// 식 안의 변수를 C로: lv_subject_get_int(&ui_v_이름)
+std::string cvarOf(const Document& d, const std::string& name) {
+    const Var* x = findVar(d, name);
+    return std::string(x && x->kind == VK_FLOAT ? "lv_subject_get_float(&" : "lv_subject_get_int(&") + varIdent(name) + ")";
+}
+
+// 숫자 값 칸(val 또는 식)을 C 식으로. 식을 읽을 수 없으면 비우고 err에 까닭
+std::string numExpr(const Document& d, const EventBind& e, std::string& err) {
+    if (e.expr.empty()) return std::to_string(e.val);
+    if (!expr::check(e.expr, varLookup(d), err)) return "";
+    return expr::toC(e.expr, varLookup(d), [&](const std::string& n) { return cvarOf(d, n); });
+}
+
+// 변수 동작을 C로. 비면 LVGL의 lv_obj_add_subject_*_event 한 줄로 되는 것(정수·논리변수에 그냥 숫자).
+// force: 그 한 줄을 쓸 수 없을 때(거르는 이벤트) 정수·논리변수도 본문으로
+std::string varActBody(const Document& d, const EventBind& e, bool force = false) {
     const Var* v = findVar(d, e.var);
     if (!v) return "";
     const std::string sv = "&" + varIdent(v->name);
     int n = 0;
     const bool plain = e.expr.empty() || expr::plainInt(e.expr, n);
-    if ((v->kind == VK_INT || v->kind == VK_BOOL) && (plain || e.act == ACT_VAR_TOGGLE)) return "";
-    auto cvar = [&](const std::string& name) {
-        const Var* x = findVar(d, name);
-        return std::string(x && x->kind == VK_FLOAT ? "lv_subject_get_float(&" : "lv_subject_get_int(&") + varIdent(name) + ")";
-    };
+    if ((v->kind == VK_INT || v->kind == VK_BOOL) && (plain || e.act == ACT_VAR_TOGGLE)) {
+        if (!force) return "";
+        if (e.act == ACT_VAR_TOGGLE) return "    lv_subject_set_int(" + sv + ", !lv_subject_get_int(" + sv + "));\n";
+        if (e.expr.empty()) n = e.val;
+        if (e.act == ACT_VAR_SET) return "    lv_subject_set_int(" + sv + ", " + std::to_string(n) + ");\n";
+        if (e.act == ACT_VAR_ADD) return "    lv_subject_set_int(" + sv + ", lv_subject_get_int(" + sv + ") + " + std::to_string(n) + ");\n";
+        return "";
+    }
     std::string err;
     const bool ok = e.expr.empty() || !varNumeric(v->kind) || expr::check(e.expr, varLookup(d), err);
     if (!ok) return "    /* 식을 읽을 수 없음: " + cmt(err) + " */\n";
-    const std::string x = e.expr.empty() ? std::to_string(e.val) : varNumeric(v->kind) ? expr::toC(e.expr, varLookup(d), cvar) : std::string();
+    const std::string x = e.expr.empty() ? std::to_string(e.val) : varNumeric(v->kind) ? numExpr(d, e, err) : std::string();
     char b[160];
     switch (v->kind) {
     case VK_FLOAT:
@@ -57,6 +75,23 @@ std::string varActBody(const Document& d, const EventBind& e) {
         if (e.act == ACT_VAR_ADD) return "    lv_subject_set_int(" + sv + ", lv_subject_get_int(" + sv + ") + (int32_t)(" + x + "));\n";
         return "";
     }
+}
+
+// 어느 이벤트든 "이전 시트"로 가는가: 그러면 모든 이동이 화면 스택에 지금 시트를 쌓는다
+bool usesBack(const Document& d) {
+    for (auto& s : d.screens) {
+        for (auto& e : s.events) if (e.go == kGoBack) return true;
+        for (auto& w : s.widgets)
+            for (auto& e : w.events) if (e.go == kGoBack) return true;
+    }
+    return false;
+}
+
+// 이 동작의 값 칸이 읽는 변수가 있는가(ui_vars.h가 필요)
+bool exprUsesVars(const Document& d, const EventBind& e) {
+    if (!actUsesExpr(e.act) || e.expr.empty()) return false;
+    for (const std::string& n : expr::names(e.expr)) if (findVar(d, n)) return true;
+    return false;
 }
 
 // 자리·크기 하나: px 또는 부모 콘텐츠 영역의 %
@@ -81,15 +116,25 @@ struct SheetWriter {
     bool usesFont = false;      // 한글 글꼴(ui_font)을 쓰는가
     int afterT = -1;            // 시간이 되면 저절로 넘어갈 시트
     bool after = false;
-    std::set<std::tuple<int, int, int>> goes;   // 이동 콜백: 시트, 효과, ms
+    std::set<std::tuple<int, int, int, int>> goes;   // 이동 콜백: 시트(-1 이전 시트), 효과, ms, 지연
+    bool back = false;          // 도면 어딘가에 "이전 시트"가 있다: 이동할 때마다 화면 스택에 쌓는다
     std::string c;              // 시트.c 내용
+
+    struct Owner { const std::vector<EventBind>* evs; std::string obj, name; };   // 이벤트를 가진 것: 위젯, 시트(scr)
+    std::vector<Owner> owners() const;
 
     SheetWriter(DocGen& g, size_t i);
     std::string var(int id) const;
     std::string parentRef(const Widget& w) const;
     std::string trRef(const Widget& w, const std::string& literal);
     void moreSettings(const Widget& w, const std::string& v);
-    std::string actFn(const Widget& w, int k) const { return "act_" + var(w.id) + "_" + std::to_string(k + 1); }
+    std::string actFn(const std::string& obj, int k) const { return "act_" + obj + "_" + std::to_string(k + 1); }
+    std::string evFn(const std::string& obj, int k) const { return "ev_" + obj + "_" + std::to_string(k + 1); }
+    std::string screenFn(int t) const { return idents[t] + (d.screens[t].keep ? "_screen" : "_create"); }
+    bool goOf(const EventBind& e, std::tuple<int, int, int, int>& g) const;
+    std::string goName(const std::tuple<int, int, int, int>& g) const;
+    std::string actBody(const EventBind& e, bool force) const;
+    void registerEvents(const std::vector<EventBind>& evs, const std::string& v, const std::string& obj);
     std::string header() const;
     void prologue();
     void callbacks();
@@ -150,7 +195,9 @@ std::string SheetWriter::header() const {
     h += "/**\n * " + sn + ".h — Higenis Studio에서 내보냄 " + stamp + "\n" + where + "\n */\n";
     h += "#ifndef UI_" + upper(sn) + "_H\n#define UI_" + upper(sn) + "_H\n\n#include \"lvgl.h\"\n\n";
     h += "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n";
-    h += "lv_obj_t * " + sn + "_create(void);\n\n";
+    h += "lv_obj_t * " + sn + "_create(void);\n";
+    if (s.keep) h += "lv_obj_t * " + sn + "_screen(void); /* 떠날 때 삭제하지 않는 시트: 남아 있으면 그대로, 없으면 만든다 */\n";
+    h += "\n";
     for (auto& w : s.widgets) h += "extern lv_obj_t * " + var(w.id) + ";\n";
     for (auto& w : s.widgets)
         if (w.type == WType::Scale && w.checked && w.x2.sclMode < 2) h += "extern lv_obj_t * " + var(w.id) + "_needle; /* lv_scale_set_line_needle_value(" + var(w.id) + ", " + var(w.id) + "_needle, 길이, 값) */\n";
@@ -159,6 +206,8 @@ std::string SheetWriter::header() const {
     for (auto& w : s.widgets)
         for (auto& e : w.events)
             if (validIdent(e.cb)) localCb.insert(e.cb);
+    for (auto& e : s.events)
+        if (validIdent(e.cb)) localCb.insert(e.cb);
     if (!localCb.empty()) {
         h += "\n/* 이벤트: 아래 콜백은 사용자 코드에서 구현 */\n";
         for (auto& cb : localCb) h += "void " + cb + "(lv_event_t * e);\n";
@@ -195,6 +244,16 @@ void SheetWriter::prologue() {
     for (auto& w : s.widgets)
         for (auto& m : w.motions) if (motionApplies(m.kind, w.type)) sheetFx = usesFx = true;
     if (after) sheetFx = usesFx = true;
+    back = usesBack(d);
+    for (const Owner& o : owners())
+        for (auto& e : *o.evs) {
+            std::tuple<int, int, int, int> g;
+            if (e.act == ACT_ANIM_PROP && actBody(e, false).size()) sheetFx = usesFx = true;   // higenis_prop_anim
+            if (goOf(e, g)) {
+                goes.insert(g);
+                if (back) sheetFx = usesFx = true;   // 화면 스택(higenis_screen_push·pop)
+            }
+        }
     bool sheetWg = false;   // 목록·창·메뉴·메시지 상자·스팬·달력은 higenis_widgets를 쓴다
     for (auto& w : s.widgets)
         if (w.type == WType::List || w.type == WType::Menu || w.type == WType::Win || w.type == WType::Msgbox || w.type == WType::Span || w.type == WType::Calendar ||
@@ -207,28 +266,49 @@ void SheetWriter::prologue() {
     for (auto& w : s.widgets) {
         for (const std::string* b : {&w.bind, &w.bindMin, &w.bindMax, &w.bindOpts, &w.bindColor}) if (!b->empty() && findVar(d, *b)) sheetVars = true;
         for (auto& b : w.sb) if (!b.var.empty() && findVar(d, b.var)) sheetVars = true;
-        for (auto& e : w.events) if (actOnVar(e.act) && findVar(d, e.var)) sheetVars = true;
     }
+    for (const Owner& o : owners())
+        for (auto& e : *o.evs) if ((actOnVar(e.act) && findVar(d, e.var)) || exprUsesVars(d, e)) sheetVars = true;
     if (sheetVars) c += "#include \"ui_vars.h\"\n";
     bool sheetStyles = false;
-    for (auto& w : s.widgets) {
+    for (auto& w : s.widgets)
         if (!w.styleName.empty() && findStyle(d, w.styleName)) sheetStyles = true;
-        for (auto& e : w.events) if (actUsesStyle(e.act)) sheetStyles = true;
-    }
+    for (const Owner& o : owners())
+        for (auto& e : *o.evs) if (actUsesStyle(e.act)) sheetStyles = true;
     if (sheetStyles) c += "#include \"ui_styles.h\"\n";
     if (usesFont) c += "#include \"ui_font.h\"\n";
     if (sheetFx) c += "#include \"higenis_fx.h\"\n";
     if (sheetWg) c += "#include \"higenis_widgets.h\"\n";
     c += "\n";
     std::set<int> targets;
-    for (auto& w : s.widgets)
-        for (auto& e : w.events) {
-            const int t = e.go.empty() ? -1 : screenByName(d, e.go);
-            if (t >= 0 && t != (int)si) { targets.insert(t); goes.insert({t, e.anim, e.anim == TR_NONE ? 0 : e.animMs}); }
-        }
+    for (auto& g : goes) if (std::get<0>(g) >= 0) targets.insert(std::get<0>(g));
+    if (after) targets.insert(afterT);
     for (int t : targets) c += "#include \"" + idents[t] + ".h\"\n";
-    if (after && !targets.count(afterT)) c += "#include \"" + idents[afterT] + ".h\"\n";
-    if (!targets.empty() || after) c += "\n";
+    if (!targets.empty()) c += "\n";
+    // LVGL 9.1에서는 화면 전환 효과의 이름이 LV_SCR_LOAD_ANIM_*
+    std::set<int> anims;
+    for (auto& g : goes) anims.insert(std::get<1>(g));
+    if (after) anims.insert(s.nextAnim);
+    if (!anims.empty()) {
+        c += "#if LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR < 2 /* 9.1의 이름 */\n";
+        for (int a : anims) {
+            const std::string n = transLv(a);
+            c += "#define " + n + " LV_SCR_LOAD_ANIM_" + n.substr(strlen("LV_SCREEN_LOAD_ANIM_")) + "\n";
+        }
+        c += "#endif\n\n";
+    }
+    // 새 LVGL에만 있는 이벤트
+    int need = 1;
+    std::string needEv;
+    for (const Owner& o : owners())
+        for (auto& e : *o.evs)
+            if (eventInfo(e.code).minor > need) { need = eventInfo(e.code).minor; needEv = eventInfo(e.code).name; }
+    if (need > 1)
+        c += "#if LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR < " + std::to_string(need) + "\n#error \"Higenis Studio: event " + needEv +
+             " needs LVGL 9." + std::to_string(need) + " or later\"\n#endif\n\n";
+    if (s.keep)
+        c += "/* 떠날 때 삭제하지 않는 시트: 처음 한 번 만들고 다시 올 때 그대로 띄운다 */\nstatic lv_obj_t * kept_scr;\n"
+             "static void kept_scr_deleted(lv_event_t * e)\n{\n    if (kept_scr == lv_event_get_target(e)) kept_scr = NULL;\n}\n\n";
     for (auto& w : s.widgets) c += "lv_obj_t * " + var(w.id) + ";\n";
     for (auto& w : s.widgets)
         if (w.type == WType::Scale && w.checked && w.x2.sclMode < 2) c += "lv_obj_t * " + var(w.id) + "_needle;\n";
@@ -256,15 +336,24 @@ void SheetWriter::callbacks() {
              "    } else if (code == LV_EVENT_DEFOCUSED || code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {\n"
              "        lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);\n"
              "    }\n}\n";
-    for (auto& [t, anim, ms] : goes) {
-        c += "\nstatic void " + goFn(idents[t], anim, ms) + "(lv_event_t * e)\n{\n    LV_UNUSED(e);\n    lv_screen_load_anim(" + idents[t] + "_create(), " +
-             transLv(anim) + ", " + std::to_string(ms) + ", 0, true); /* 새로 만들고 지금 화면은 지운다";
-        c += anim == TR_NONE ? " */\n}\n" : std::string(" · ") + transKo(anim) + " */\n}\n";
+    const std::string del = s.keep ? "false" : "true";   // 떠날 때 지금 화면을 지우는가(auto_del)
+    for (auto& g : goes) {
+        const auto [t, anim, ms, delay] = g;
+        const std::string args = std::string(transLv(anim)) + ", " + std::to_string(ms) + ", " + std::to_string(delay) + ", " + del + ");";
+        c += "\nstatic void " + goName(g) + "(lv_event_t * e)\n{\n    LV_UNUSED(e);\n";
+        std::string note = anim == TR_NONE ? std::string() : std::string(" · ") + transKo(anim);
+        if (t < 0) {
+            c += "    higenis_screen_fn_t prev = higenis_screen_pop(); /* 이전 시트" + note + " */\n    if (prev) lv_screen_load_anim(prev(), " + args + "\n}\n";
+            continue;
+        }
+        if (back) c += "    higenis_screen_push(" + screenFn((int)si) + "); /* 이전 시트로 돌아올 수 있게 */\n";
+        note = std::string(d.screens[t].keep ? "남아 있으면 그대로 띄우고" : "새로 만들고") + (s.keep ? " 지금 화면은 남겨 둔다" : " 지금 화면은 지운다") + note;
+        c += "    lv_screen_load_anim(" + screenFn(t) + "(), " + args + " /* " + note + " */\n}\n";
     }
     if (after) {
         const int ams = s.nextAnim == TR_NONE ? 0 : s.nextAnimMs;
-        c += "\nstatic void after_to_" + idents[afterT] + "(void)\n{\n    lv_screen_load_anim(" + idents[afterT] + "_create(), " + transLv(s.nextAnim) + ", " +
-             std::to_string(ams) + ", 0, true);\n}\n";
+        c += "\nstatic void after_to_" + idents[afterT] + "(void)\n{\n    lv_screen_load_anim(" + screenFn(afterT) + "(), " + transLv(s.nextAnim) + ", " +
+             std::to_string(ams) + ", 0, " + del + ");\n}\n";
     }
     actions();
     bool outside = false;
@@ -276,81 +365,183 @@ void SheetWriter::callbacks() {
              "    if (t == lv_event_get_current_target(e)) lv_obj_add_flag(t, LV_OBJ_FLAG_HIDDEN);\n}\n";
 }
 
-// 코드 없이 하는 동작: 위젯을 바꾸는 것은 작은 콜백으로
+std::vector<SheetWriter::Owner> SheetWriter::owners() const {
+    std::vector<Owner> o;
+    for (auto& w : s.widgets) o.push_back({&w.events, var(w.id), w.name});
+    o.push_back({&s.events, "scr", s.name});
+    return o;
+}
+
+// 이벤트의 이동: 시트(-1 이전 시트), 효과, ms, 지연. 갈 곳이 없으면 false
+bool SheetWriter::goOf(const EventBind& e, std::tuple<int, int, int, int>& g) const {
+    if (e.go.empty()) return false;
+    const int ms = e.anim == TR_NONE ? 0 : e.animMs;
+    int t = -1;
+    if (e.go != kGoBack) {
+        t = screenByName(d, e.go);
+        if (t < 0 || t == (int)si) return false;
+    }
+    g = {t, e.anim, ms, e.animDelay};
+    return true;
+}
+
+std::string SheetWriter::goName(const std::tuple<int, int, int, int>& g) const {
+    const auto [t, anim, ms, delay] = g;
+    std::string n = t < 0 ? std::string("go_back") : "go_to_" + idents[t];
+    if (anim != TR_NONE) n += std::string("_") + transKey(anim) + "_" + std::to_string(ms);
+    if (delay) n += "_d" + std::to_string(delay);
+    return n;
+}
+
+// 코드 없이 하는 동작의 C 본문. 비면 콜백이 없다(변수 동작은 lv_obj_add_subject_*_event 한 줄로 될 때도 비어 있다. force면 본문으로)
+std::string SheetWriter::actBody(const EventBind& e, bool force) const {
+    if (actOnVar(e.act)) return findVar(d, e.var) ? varActBody(d, e, force) : "";
+    if (e.act == ACT_NONE) return "";
+    if (e.act == ACT_THEME)   // 색 테마: 지금 화면을 그 색으로 다시 만든다
+        return themesOn(d) && e.val >= 0 && e.val < (int)d.themes.size() ? "    ui_set_color_theme((ui_theme_t)" + std::to_string(e.val) + ");\n" : "";
+    const Widget* tw = findWidget(s, e.target);
+    if (!tw) return "";
+    const std::string t = var(tw->id), n = std::to_string(e.val);
+    std::string body;
+    bool changed = false;
+    // 대상이나 그 안 위젯에 움직임이 있으면 보일 때마다 처음부터(higenis_show)
+    bool moves = false;
+    for (auto& o : s.widgets) {
+        bool applies = false;
+        for (auto& m : o.motions) if (motionApplies(m.kind, o.type)) applies = true;
+        for (const Widget* p = applies ? &o : nullptr; p && !moves; p = p->parent ? findWidget(s, p->parent) : nullptr)
+            if (p->id == tw->id) moves = true;
+    }
+    std::string err, x;   // 속성 동작의 값(C 식)
+    if (e.act == ACT_SET_PROP || e.act == ACT_ANIM_PROP) {
+        x = numExpr(d, e, err);
+        if (x.empty()) return "    /* 식을 읽을 수 없음: " + cmt(err) + " */\n";
+        int k = 0;
+        if (!expr::plainInt(x, k)) x = "(int32_t)(" + x + ")";
+        if (!apFits(e.prop, tw->type)) return "";
+    }
+    static const char* propMacro[AP_COUNT] = {"HIGENIS_PROP_X", "HIGENIS_PROP_Y", "HIGENIS_PROP_WIDTH", "HIGENIS_PROP_HEIGHT", "HIGENIS_PROP_OPA", "HIGENIS_PROP_ROTATION", "HIGENIS_PROP_SCALE"};
+    switch (e.act) {
+    case ACT_SHOW:
+        body = moves ? "    higenis_show(" + t + "); /* 보이게 하고 움직임을 처음부터 */\n" : "    lv_obj_remove_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n";
+        if (tw->type == WType::Modal) body += "    lv_obj_move_foreground(" + t + "); /* 모달은 맨 위에 */\n";
+        break;
+    case ACT_HIDE: body = "    lv_obj_add_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n"; break;
+    case ACT_STYLE_ADD: if (findStyle(d, e.var)) body = "    ui_style_add_" + e.var + "(" + t + ");\n"; break;
+    case ACT_STYLE_REMOVE: if (findStyle(d, e.var)) body = "    ui_style_remove_" + e.var + "(" + t + ");\n"; break;
+    case ACT_TOGGLE_SHOW:   // LVGL 9.1부터 있는 함수만
+        body = "    if (lv_obj_has_flag(" + t + ", LV_OBJ_FLAG_HIDDEN)) " + (moves ? "higenis_show(" + t + ");" : "lv_obj_remove_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);") +
+               "\n    else lv_obj_add_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n";
+        break;
+    case ACT_CHECK: body = "    lv_obj_add_state(" + t + ", LV_STATE_CHECKED);\n"; changed = true; break;
+    case ACT_UNCHECK: body = "    lv_obj_remove_state(" + t + ", LV_STATE_CHECKED);\n"; changed = true; break;
+    case ACT_TOGGLE_CHECK:
+        body = "    if (lv_obj_has_state(" + t + ", LV_STATE_CHECKED)) lv_obj_remove_state(" + t + ", LV_STATE_CHECKED);\n    else lv_obj_add_state(" + t + ", LV_STATE_CHECKED);\n";
+        changed = true;
+        break;
+    case ACT_FLAG_ADD: case ACT_FLAG_REMOVE:
+        if (e.prop >= 0 && e.prop < kObjFlagCount)
+            body = std::string("    lv_obj_") + (e.act == ACT_FLAG_ADD ? "add" : "remove") + "_flag(" + t + ", LV_OBJ_FLAG_" + kObjFlags[e.prop].name + ");\n";
+        break;
+    case ACT_STATE_ADD: case ACT_STATE_REMOVE:
+        if (e.prop >= 0 && e.prop < kObjStateCount)
+            body = std::string("    lv_obj_") + (e.act == ACT_STATE_ADD ? "add" : "remove") + "_state(" + t + ", LV_STATE_" + kObjStates[e.prop].name + ");\n";
+        break;
+    case ACT_SET_TEXT: {
+        const std::string txt = unescNl(e.expr);
+        if (tw->type == WType::Label) body = "    lv_label_set_text(" + t + ", " + cstr(txt) + ");\n";
+        else if (tw->type == WType::Textarea) body = "    lv_textarea_set_text(" + t + ", " + cstr(txt) + ");\n";
+        else if (tw->type == WType::Qrcode) body = "    lv_qrcode_update(" + t + ", " + cstr(txt) + ", " + std::to_string(txt.size()) + ");\n";
+        break;
+    }
+    case ACT_SET_PROP:
+        switch (e.prop) {
+        case AP_X: body = "    lv_obj_set_x(" + t + ", " + x + ");\n"; break;
+        case AP_Y: body = "    lv_obj_set_y(" + t + ", " + x + ");\n"; break;
+        case AP_WIDTH: body = "    lv_obj_set_width(" + t + ", " + x + ");\n"; break;
+        case AP_HEIGHT: body = "    lv_obj_set_height(" + t + ", " + x + ");\n"; break;
+        case AP_OPA: body = "    lv_obj_set_style_opa(" + t + ", (lv_opa_t)LV_CLAMP(0, " + x + ", 255), 0);\n"; break;
+        case AP_ROTATION: body = "    lv_image_set_rotation(" + t + ", " + x + ");\n"; break;
+        case AP_SCALE: body = "    lv_image_set_scale(" + t + ", (uint32_t)LV_MAX(" + x + ", 1));\n"; break;
+        default: break;
+        }
+        break;
+    case ACT_ANIM_PROP:
+        if (e.prop >= 0 && e.prop < AP_COUNT)
+            body = "    higenis_prop_anim(" + t + ", " + propMacro[e.prop] + ", " + x + ", " + std::to_string(e.dur) + ", " + motionEaseMacro(e.ease) + ");\n";
+        break;
+    case ACT_KB_TEXTAREA: {
+        const Widget* ta = findWidget(s, e.target2);
+        if (tw->type == WType::Keyboard && ta && ta->type == WType::Textarea) body = "    lv_keyboard_set_textarea(" + t + ", " + var(ta->id) + ");\n";
+        break;
+    }
+    case ACT_SET_VALUE: case ACT_ADD_VALUE: {
+        const bool add = e.act == ACT_ADD_VALUE;
+        switch (tw->type) {
+        case WType::Slider: body = "    lv_slider_set_value(" + t + ", " + (add ? "lv_slider_get_value(" + t + ") + " + n : n) + ", LV_ANIM_ON);\n"; changed = true; break;
+        case WType::Bar: body = "    lv_bar_set_value(" + t + ", " + (add ? "lv_bar_get_value(" + t + ") + " + n : n) + ", LV_ANIM_ON);\n"; break;
+        case WType::Spinbox: body = "    lv_spinbox_set_value(" + t + ", " + (add ? "lv_spinbox_get_value(" + t + ") + " + n : n) + ");\n"; changed = true; break;
+        case WType::Arc: body = "    lv_arc_set_value(" + t + ", " + (add ? "lv_arc_get_value(" + t + ") + " + n : n) + ");\n"; changed = true; break;
+        case WType::Roller: case WType::Dropdown: {
+            const std::string w2 = tw->type == WType::Roller ? "roller" : "dropdown";
+            body = "    int32_t n = (int32_t)lv_" + w2 + "_get_option_count(" + t + ");\n";
+            body += "    int32_t v = " + (add ? "(int32_t)lv_" + w2 + "_get_selected(" + t + ") + " + n : n) + ";\n";
+            body += "    v = LV_CLAMP(0, v, n - 1);\n";
+            body += tw->type == WType::Roller ? "    lv_roller_set_selected(" + t + ", (uint32_t)v, LV_ANIM_ON);\n" : "    lv_dropdown_set_selected(" + t + ", (uint32_t)v);\n";
+            changed = true;
+            break;
+        }
+        case WType::Tabview:   // 탭 번호(0부터)
+            body = "    int32_t n = (int32_t)lv_tabview_get_tab_count(" + t + ");\n";
+            body += "    int32_t v = " + (add ? "(int32_t)lv_tabview_get_tab_active(" + t + ") + " + n : n) + ";\n";
+            body += "    lv_tabview_set_active(" + t + ", (uint32_t)LV_CLAMP(0, v, n - 1), LV_ANIM_ON);\n";
+            break;
+        case WType::Tileview: {   // 타일 번호(0부터, 부품표 순서)
+            body = "    int32_t n = (int32_t)lv_obj_get_child_count(" + t + ");\n";
+            body += "    int32_t v = " + (add ? "lv_obj_get_index(lv_tileview_get_tile_active(" + t + ")) + " + n : n) + ";\n";
+            body += "    lv_obj_t * tile = lv_obj_get_child(" + t + ", LV_CLAMP(0, v, n - 1));\n";
+            body += "    if (tile) lv_tileview_set_tile(" + t + ", tile, LV_ANIM_ON);\n";
+            break;
+        }
+        default: break;
+        }
+        break;
+    }
+    default: break;
+    }
+    if (body.empty()) return "";
+    if (changed) body += "    lv_obj_send_event(" + t + ", LV_EVENT_VALUE_CHANGED, NULL); /* 묶인 변수와 이벤트도 따라오게 */\n";
+    return body;
+}
+
+// 코드 없이 하는 동작은 작은 콜백으로. 걸러야 하는 이벤트(GESTURE_LEFT, CHECKED …)는 조건을 본 뒤 차례로 부르는 콜백을 하나 더
 void SheetWriter::actions() {
-    for (auto& w : s.widgets)
-        for (int k = 0; k < (int)w.events.size(); k++) {
-            const EventBind& e = w.events[k];
-            if (actOnVar(e.act)) {   // 식이나 실수·문자열·색 변수: 작은 콜백으로
-                const std::string body = varActBody(d, e);
-                if (!body.empty())
-                    c += "\nstatic void " + actFn(w, k) + "(lv_event_t * e)\n{\n    LV_UNUSED(e); /* " + cmt(w.name) + " " + eventKo(e.code) + " → " + actKo(e.act) + " " + cmt(e.var) +
-                         (e.expr.empty() ? std::string() : " = " + cmt(e.expr)) + " */\n" + body + "}\n";
-                continue;
-            }
-            if (e.act == ACT_NONE) continue;
-            if (e.act == ACT_THEME) {   // 색 테마: 지금 화면을 그 색으로 다시 만든다
-                if (!themesOn(d) || e.val < 0 || e.val >= (int)d.themes.size()) continue;
-                c += "\nstatic void " + actFn(w, k) + "(lv_event_t * e)\n{\n    LV_UNUSED(e); /* " + cmt(w.name) + " " + eventKo(e.code) + " → " + actKo(e.act) + " " + cmt(d.themes[e.val]) +
-                     " */\n    ui_set_color_theme((ui_theme_t)" + std::to_string(e.val) + ");\n}\n";
-                continue;
-            }
-            const Widget* tw = findWidget(s, e.target);
-            if (!tw) continue;
-            const std::string t = var(tw->id), n = std::to_string(e.val);
-            std::string body;
-            bool changed = false;
-            // 대상이나 그 안 위젯에 움직임이 있으면 보일 때마다 처음부터(higenis_show)
-            bool moves = false;
-            for (auto& o : s.widgets) {
-                bool applies = false;
-                for (auto& m : o.motions) if (motionApplies(m.kind, o.type)) applies = true;
-                for (const Widget* p = applies ? &o : nullptr; p && !moves; p = p->parent ? findWidget(s, p->parent) : nullptr)
-                    if (p->id == tw->id) moves = true;
-            }
-            switch (e.act) {
-            case ACT_SHOW:
-                body = moves ? "    higenis_show(" + t + "); /* 보이게 하고 움직임을 처음부터 */\n" : "    lv_obj_remove_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n";
-                if (tw->type == WType::Modal) body += "    lv_obj_move_foreground(" + t + "); /* 모달은 맨 위에 */\n";
-                break;
-            case ACT_HIDE: body = "    lv_obj_add_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n"; break;
-            case ACT_STYLE_ADD: if (findStyle(d, e.var)) body = "    ui_style_add_" + e.var + "(" + t + ");\n"; break;
-            case ACT_STYLE_REMOVE: if (findStyle(d, e.var)) body = "    ui_style_remove_" + e.var + "(" + t + ");\n"; break;
-            case ACT_TOGGLE_SHOW:   // LVGL 9.1부터 있는 함수만
-                body = "    if (lv_obj_has_flag(" + t + ", LV_OBJ_FLAG_HIDDEN)) " + (moves ? "higenis_show(" + t + ");" : "lv_obj_remove_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);") +
-                       "\n    else lv_obj_add_flag(" + t + ", LV_OBJ_FLAG_HIDDEN);\n";
-                break;
-            case ACT_CHECK: body = "    lv_obj_add_state(" + t + ", LV_STATE_CHECKED);\n"; changed = true; break;
-            case ACT_UNCHECK: body = "    lv_obj_remove_state(" + t + ", LV_STATE_CHECKED);\n"; changed = true; break;
-            case ACT_TOGGLE_CHECK:
-                body = "    if (lv_obj_has_state(" + t + ", LV_STATE_CHECKED)) lv_obj_remove_state(" + t + ", LV_STATE_CHECKED);\n    else lv_obj_add_state(" + t + ", LV_STATE_CHECKED);\n";
-                changed = true;
-                break;
-            case ACT_SET_VALUE: case ACT_ADD_VALUE: {
-                const bool add = e.act == ACT_ADD_VALUE;
-                switch (tw->type) {
-                case WType::Slider: body = "    lv_slider_set_value(" + t + ", " + (add ? "lv_slider_get_value(" + t + ") + " + n : n) + ", LV_ANIM_ON);\n"; changed = true; break;
-                case WType::Bar: body = "    lv_bar_set_value(" + t + ", " + (add ? "lv_bar_get_value(" + t + ") + " + n : n) + ", LV_ANIM_ON);\n"; break;
-                case WType::Spinbox: body = "    lv_spinbox_set_value(" + t + ", " + (add ? "lv_spinbox_get_value(" + t + ") + " + n : n) + ");"; changed = true; break;
-                case WType::Arc: body = "    lv_arc_set_value(" + t + ", " + (add ? "lv_arc_get_value(" + t + ") + " + n : n) + ");\n"; changed = true; break;
-                case WType::Roller: case WType::Dropdown: {
-                    const std::string w2 = tw->type == WType::Roller ? "roller" : "dropdown";
-                    body = "    int32_t n = (int32_t)lv_" + w2 + "_get_option_count(" + t + ");\n";
-                    body += "    int32_t v = " + (add ? "(int32_t)lv_" + w2 + "_get_selected(" + t + ") + " + n : n) + ";\n";
-                    body += "    v = LV_CLAMP(0, v, n - 1);\n";
-                    body += tw->type == WType::Roller ? "    lv_roller_set_selected(" + t + ", (uint32_t)v, LV_ANIM_ON);\n" : "    lv_dropdown_set_selected(" + t + ", (uint32_t)v);\n";
-                    changed = true;
-                    break;
+    for (const Owner& o : owners())
+        for (int k = 0; k < (int)o.evs->size(); k++) {
+            const EventBind& e = (*o.evs)[k];
+            const EventInfo& ei = eventInfo(e.code);
+            const bool filtered = ei.filter != nullptr;
+            const std::string body = actBody(e, filtered);
+            if (!body.empty()) {
+                std::string what = actKo(e.act);
+                if (actOnVar(e.act)) what += " " + cmt(e.var) + (e.expr.empty() ? std::string() : " = " + cmt(e.expr));
+                else if (e.act == ACT_THEME) what += " " + cmt(d.themes[e.val]);
+                else if (const Widget* tw = findWidget(s, e.target)) {
+                    what += " " + cmt(tw->name);
+                    if (e.act == ACT_SET_PROP || e.act == ACT_ANIM_PROP) what += std::string(" ") + apKo(e.prop) + (e.expr.empty() ? std::string() : " = " + cmt(e.expr));
                 }
-                default: break;
-                }
-                break;
+                c += "\nstatic void " + actFn(o.obj, k) + "(lv_event_t * e)\n{\n    LV_UNUSED(e); /* " + cmt(o.name) + " " + ei.name + " → " + what + " */\n" + body + "}\n";
             }
-            default: break;
-            }
-            if (body.empty()) continue;
-            if (changed) body += "    lv_obj_send_event(" + t + ", LV_EVENT_VALUE_CHANGED, NULL); /* 묶인 변수와 이벤트도 따라오게 */\n";
-            c += "\nstatic void " + actFn(w, k) + "(lv_event_t * e)\n{\n    LV_UNUSED(e); /* " + cmt(w.name) + " " + eventKo(e.code) + " → " + actKo(e.act) + " " + cmt(tw->name) + " */\n" + body + "}\n";
+            if (!filtered) continue;
+            std::vector<std::string> calls;
+            if (validIdent(e.cb)) calls.push_back(e.cb);
+            if (!body.empty()) calls.push_back(actFn(o.obj, k));
+            std::tuple<int, int, int, int> g;
+            if (goOf(e, g)) calls.push_back(goName(g));
+            if (calls.empty()) continue;
+            c += "\nstatic void " + evFn(o.obj, k) + "(lv_event_t * e)\n{\n    if (!(" + ei.filter + ")) return; /* " + cmt(o.name) + " " + ei.name + " */\n";
+            for (auto& f : calls) c += "    " + f + "(e);\n";
+            c += "}\n";
         }
 }
 
@@ -362,6 +553,7 @@ void SheetWriter::create() {
     if (langs) c += "    ui_lang_screen(" + sn + "_create); /* 언어를 바꾸면 이 화면을 다시 만든다 */\n";
     if (themesOn(d)) c += "    ui_theme_screen(" + sn + "_create); /* 색 테마를 바꾸면 이 화면을 다시 만든다 */\n";
     c += "    lv_obj_t * scr = lv_obj_create(NULL);\n";
+    if (s.keep) c += "    kept_scr = scr; /* 떠날 때 삭제하지 않는다 */\n    lv_obj_add_event_cb(scr, kept_scr_deleted, LV_EVENT_DELETE, NULL);\n";
     if (plan.base[si]) c += "    lv_obj_set_style_text_font(scr, &ui_font_14, 0);\n";
     if (s.bgSet) c += "    lv_obj_set_style_bg_color(scr, lv_color_hex(" + col(s.bg) + "), 0);\n";
 
@@ -371,11 +563,17 @@ void SheetWriter::create() {
     }
     bindings();
     links();
+    if (!s.events.empty()) {   // 시트(화면 객체)의 이벤트
+        c += "\n";
+        registerEvents(s.events, "scr", "scr");
+    }
     if (after) {
         snprintf(b, sizeof b, "\n    higenis_after(scr, %d, after_to_%s); /* %.1f초 뒤 다음 시트로 */\n", s.nextMs, idents[afterT].c_str(), s.nextMs / 1000.0);
         c += b;
     }
     c += "\n    return scr;\n}\n";
+    if (s.keep)
+        c += "\nlv_obj_t * " + sn + "_screen(void)\n{\n    return kept_scr ? kept_scr : " + sn + "_create();\n}\n";
 }
 
 // 위젯 하나: 만들기, 형식마다 다른 설정, 크기와 자리, 스타일, 이벤트와 움직임
@@ -878,29 +1076,36 @@ void SheetWriter::styles(const Widget& w, const std::string& v) {
     }
 }
 
-// 이벤트 콜백과 움직임
-void SheetWriter::events(const Widget& w, const std::string& v) {
-    char b[512];
-    for (int k = 0; k < (int)w.events.size(); k++) {
-        const EventBind& e = w.events[k];
-        if (validIdent(e.cb)) {
-            c += "    lv_obj_add_event_cb(" + v + ", " + e.cb + ", " + eventLv(e.code) + ", NULL);\n";
+// 이벤트를 등록한다: 사용자 콜백, 동작, 이동 차례. 걸러야 하는 이벤트는 ev_ 콜백 하나로
+void SheetWriter::registerEvents(const std::vector<EventBind>& evs, const std::string& v, const std::string& obj) {
+    for (int k = 0; k < (int)evs.size(); k++) {
+        const EventBind& e = evs[k];
+        const EventInfo& ei = eventInfo(e.code);
+        std::tuple<int, int, int, int> g;
+        const bool go = goOf(e, g);
+        if (ei.filter) {
+            if (validIdent(e.cb) || go || !actBody(e, true).empty())
+                c += "    lv_obj_add_event_cb(" + v + ", " + evFn(obj, k) + ", " + ei.lv + ", NULL); /* " + ei.name + " */\n";
+            continue;
         }
-        if (actOnVar(e.act) && findVar(d, e.var)) {
+        if (validIdent(e.cb)) c += "    lv_obj_add_event_cb(" + v + ", " + e.cb + ", " + ei.lv + ", NULL);\n";
+        if (!actBody(e, false).empty()) c += "    lv_obj_add_event_cb(" + v + ", " + actFn(obj, k) + ", " + ei.lv + ", NULL);\n";
+        else if (actOnVar(e.act) && findVar(d, e.var)) {   // 정수·논리변수에 그냥 숫자: LVGL 한 줄
             const std::string sv = "&" + varIdent(e.var);
             int n = e.val;
             if (!e.expr.empty()) expr::plainInt(e.expr, n);
-            if (!varActBody(d, e).empty()) c += "    lv_obj_add_event_cb(" + v + ", " + actFn(w, k) + ", " + eventLv(e.code) + ", NULL);\n";
-            else if (e.act == ACT_VAR_SET) c += "    lv_obj_add_subject_set_int_event(" + v + ", " + sv + ", " + eventLv(e.code) + ", " + std::to_string(n) + ");\n";
-            else if (e.act == ACT_VAR_ADD) c += "    lv_obj_add_subject_increment_event(" + v + ", " + sv + ", " + eventLv(e.code) + ", " + std::to_string(n) + ");\n";
-            else if (e.act == ACT_VAR_TOGGLE) c += "    lv_obj_add_subject_toggle_event(" + v + ", " + sv + ", " + eventLv(e.code) + ");\n";
-        } else if (e.act == ACT_THEME ? themesOn(d) && e.val >= 0 && e.val < (int)d.themes.size() : e.act != ACT_NONE && findWidget(s, e.target)) {
-            c += "    lv_obj_add_event_cb(" + v + ", " + actFn(w, k) + ", " + eventLv(e.code) + ", NULL);\n";
+            if (e.act == ACT_VAR_SET) c += "    lv_obj_add_subject_set_int_event(" + v + ", " + sv + ", " + ei.lv + ", " + std::to_string(n) + ");\n";
+            else if (e.act == ACT_VAR_ADD) c += "    lv_obj_add_subject_increment_event(" + v + ", " + sv + ", " + ei.lv + ", " + std::to_string(n) + ");\n";
+            else if (e.act == ACT_VAR_TOGGLE) c += "    lv_obj_add_subject_toggle_event(" + v + ", " + sv + ", " + ei.lv + ");\n";
         }
-        const int t = e.go.empty() ? -1 : screenByName(d, e.go);
-        if (t >= 0 && t != (int)si)
-            c += "    lv_obj_add_event_cb(" + v + ", " + goFn(idents[t], e.anim, e.anim == TR_NONE ? 0 : e.animMs) + ", " + eventLv(e.code) + ", NULL);\n";
+        if (go) c += "    lv_obj_add_event_cb(" + v + ", " + goName(g) + ", " + ei.lv + ", NULL);\n";
     }
+}
+
+// 이벤트 콜백과 움직임
+void SheetWriter::events(const Widget& w, const std::string& v) {
+    char b[512];
+    registerEvents(w.events, v, v);
     for (auto& m : w.motions) {
         if (!motionApplies(m.kind, w.type)) continue;
         const MotionInfo& mi = motionInfo(m.kind);

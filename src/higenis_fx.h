@@ -41,6 +41,19 @@ void higenis_motion_stop(lv_obj_t * obj);
 /* 화면 scr가 뜬 뒤 ms가 지나면 go()를 부른다(다음 화면으로 넘어가기). 그 전에 화면이 지워지면 부르지 않는다 */
 void higenis_after(lv_obj_t * scr, uint32_t ms, void (*go)(void));
 
+/* 속성: 이벤트 동작(속성 설정·속성 애니메이션)이 바꾸는 값.
+ * X·Y는 정렬 기준에서의 거리(lv_obj_set_x), 불투명도는 0~255, 회전은 0.1° 단위, 스케일은 256 = 100%(회전·스케일은 이미지만) */
+enum { HIGENIS_PROP_X, HIGENIS_PROP_Y, HIGENIS_PROP_WIDTH, HIGENIS_PROP_HEIGHT, HIGENIS_PROP_OPA, HIGENIS_PROP_ROTATION, HIGENIS_PROP_SCALE };
+int32_t higenis_prop_get(lv_obj_t * obj, int prop);
+void higenis_prop_set(lv_obj_t * obj, int prop, int32_t v);
+/* 지금 값에서 to까지 time ms 동안 바꾼다. 같은 속성의 애니메이션이 돌고 있으면 그 자리에서 새로 시작한다 */
+void higenis_prop_anim(lv_obj_t * obj, int prop, int32_t to, uint32_t time, int ease);
+
+/* 화면 스택: "이전 시트"로 돌아갈 수 있게, 다른 시트로 갈 때 지금 시트를 만드는 함수를 쌓는다(최대 16) */
+typedef lv_obj_t * (*higenis_screen_fn_t)(void);
+void higenis_screen_push(higenis_screen_fn_t from);
+higenis_screen_fn_t higenis_screen_pop(void);   /* 비었으면 NULL */
+
 #ifdef __cplusplus
 }
 #endif

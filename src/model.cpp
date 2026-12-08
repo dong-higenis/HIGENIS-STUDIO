@@ -560,7 +560,10 @@ int duplicateWidget(Document& d, Screen& s, int id) {
     for (auto& w : copy) {
         w.id = remap[w.id];
         if (remap.count(w.parent)) w.parent = remap[w.parent];
-        for (auto& e : w.events) if (remap.count(e.target)) e.target = remap[e.target];   // 함께 복제된 위젯을 가리키게
+        for (auto& e : w.events) {
+            if (remap.count(e.target)) e.target = remap[e.target];
+            if (remap.count(e.target2)) e.target2 = remap[e.target2];
+        }   // 함께 복제된 위젯을 가리키게
         w.name = uniqueName(s, w.name);
         s.widgets.push_back(w);  // 이름 충돌 검사를 위해 임시로 뒤에 추가
     }

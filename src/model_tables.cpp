@@ -428,24 +428,92 @@ const SymbolInfo* symbolOf(uint32_t cp) {
     return nullptr;
 }
 
-static const char* kEvLv[] = {"LV_EVENT_CLICKED", "LV_EVENT_PRESSED", "LV_EVENT_RELEASED",
-                              "LV_EVENT_LONG_PRESSED", "LV_EVENT_VALUE_CHANGED", "LV_EVENT_FOCUSED",
-                              "LV_EVENT_DEFOCUSED"};
+// 이벤트 표. 순서는 EventCode와 같다
+static const EventInfo kEvents[EV_COUNT] = {
+    {"CLICKED", "clicked", "LV_EVENT_CLICKED", nullptr, "눌렀다가 뗐을 때 (스크롤하지 않은 경우)", EG_PRESS, 1},
+    {"PRESSED", "pressed", "LV_EVENT_PRESSED", nullptr, "누르기 시작했을 때", EG_PRESS, 1},
+    {"RELEASED", "released", "LV_EVENT_RELEASED", nullptr, "뗐을 때 (스크롤해도 옴)", EG_PRESS, 1},
+    {"LONG_PRESSED", "long_pressed", "LV_EVENT_LONG_PRESSED", nullptr, "길게 눌렀을 때 한 번", EG_PRESS, 1},
+    {"VALUE_CHANGED", "value_changed", "LV_EVENT_VALUE_CHANGED", nullptr, "값이 바뀌었을 때 (슬라이더, 스위치 등)", EG_WIDGET, 1},
+    {"FOCUSED", "focused", "LV_EVENT_FOCUSED", nullptr, "포커스를 받았을 때", EG_INPUT, 1},
+    {"DEFOCUSED", "defocused", "LV_EVENT_DEFOCUSED", nullptr, "포커스를 잃었을 때", EG_INPUT, 1},
+    {"PRESSING", "pressing", "LV_EVENT_PRESSING", nullptr, "누르고 있는 동안 계속", EG_PRESS, 1},
+    {"PRESS_LOST", "press_lost", "LV_EVENT_PRESS_LOST", nullptr, "누른 채 위젯 밖으로 벗어났을 때", EG_PRESS, 1},
+    {"SHORT_CLICKED", "short_clicked", "LV_EVENT_SHORT_CLICKED", nullptr, "짧게 눌렀다 뗐을 때 (길게 누르면 오지 않음)", EG_PRESS, 1},
+    {"SINGLE_CLICKED", "single_clicked", "LV_EVENT_SINGLE_CLICKED", nullptr, "연속 클릭의 첫 번째", EG_PRESS, 3},
+    {"DOUBLE_CLICKED", "double_clicked", "LV_EVENT_DOUBLE_CLICKED", nullptr, "더블클릭", EG_PRESS, 3},
+    {"TRIPLE_CLICKED", "triple_clicked", "LV_EVENT_TRIPLE_CLICKED", nullptr, "트리플 클릭", EG_PRESS, 3},
+    {"LONG_PRESSED_REPEAT", "long_pressed_repeat", "LV_EVENT_LONG_PRESSED_REPEAT", nullptr, "길게 누르고 있는 동안 일정 간격으로 반복", EG_PRESS, 1},
+    {"SCROLL_BEGIN", "scroll_begin", "LV_EVENT_SCROLL_BEGIN", nullptr, "스크롤이 시작될 때", EG_SCROLL, 1},
+    {"SCROLL", "scroll", "LV_EVENT_SCROLL", nullptr, "스크롤하는 동안", EG_SCROLL, 1},
+    {"SCROLL_END", "scroll_end", "LV_EVENT_SCROLL_END", nullptr, "스크롤이 끝났을 때", EG_SCROLL, 1},
+    {"GESTURE", "gesture", "LV_EVENT_GESTURE", nullptr, "스와이프 제스처 (방향 무관)", EG_GESTURE, 1},
+    {"GESTURE_LEFT", "gesture_left", "LV_EVENT_GESTURE", "lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_LEFT", "왼쪽으로 스와이프", EG_GESTURE, 1},
+    {"GESTURE_RIGHT", "gesture_right", "LV_EVENT_GESTURE", "lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_RIGHT", "오른쪽으로 스와이프", EG_GESTURE, 1},
+    {"GESTURE_UP", "gesture_up", "LV_EVENT_GESTURE", "lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_TOP", "위로 스와이프", EG_GESTURE, 1},
+    {"GESTURE_DOWN", "gesture_down", "LV_EVENT_GESTURE", "lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_BOTTOM", "아래로 스와이프", EG_GESTURE, 1},
+    {"KEY", "key", "LV_EVENT_KEY", nullptr, "키 입력을 받았을 때 (키패드·엔코더)", EG_INPUT, 1},
+    {"ROTARY", "rotary", "LV_EVENT_ROTARY", nullptr, "엔코더나 휠을 돌렸을 때", EG_INPUT, 1},
+    {"LEAVE", "leave", "LV_EVENT_LEAVE", nullptr, "포커스는 잃었지만 아직 선택된 상태일 때", EG_INPUT, 1},
+    {"HOVER_OVER", "hover_over", "LV_EVENT_HOVER_OVER", nullptr, "포인터가 위로 올라왔을 때", EG_INPUT, 2},
+    {"HOVER_LEAVE", "hover_leave", "LV_EVENT_HOVER_LEAVE", nullptr, "포인터가 벗어났을 때", EG_INPUT, 2},
+    {"READY", "ready", "LV_EVENT_READY", nullptr, "입력이 끝났을 때 (키보드 확인, 텍스트 영역 Enter)", EG_WIDGET, 1},
+    {"CANCEL", "cancel", "LV_EVENT_CANCEL", nullptr, "입력을 취소했을 때 (키보드 닫기)", EG_WIDGET, 1},
+    {"INSERT", "insert", "LV_EVENT_INSERT", nullptr, "텍스트 영역에 텍스트가 입력되기 직전", EG_WIDGET, 1},
+    {"CHECKED", "checked", "LV_EVENT_VALUE_CHANGED", "lv_obj_has_state(lv_event_get_current_target(e), LV_STATE_CHECKED)", "체크되었을 때", EG_WIDGET, 1},
+    {"UNCHECKED", "unchecked", "LV_EVENT_VALUE_CHANGED", "!lv_obj_has_state(lv_event_get_current_target(e), LV_STATE_CHECKED)", "체크가 해제되었을 때", EG_WIDGET, 1},
+    {"SIZE_CHANGED", "size_changed", "LV_EVENT_SIZE_CHANGED", nullptr, "위치나 크기가 바뀌었을 때", EG_OBJECT, 1},
+    {"STYLE_CHANGED", "style_changed", "LV_EVENT_STYLE_CHANGED", nullptr, "스타일이 바뀌었을 때", EG_OBJECT, 1},
+    {"LAYOUT_CHANGED", "layout_changed", "LV_EVENT_LAYOUT_CHANGED", nullptr, "레이아웃이 자식의 위치를 다시 정했을 때", EG_OBJECT, 1},
+    {"CHILD_CHANGED", "child_changed", "LV_EVENT_CHILD_CHANGED", nullptr, "자식이 추가·삭제되거나 위치·크기가 바뀌었을 때", EG_OBJECT, 1},
+    {"DELETE", "delete", "LV_EVENT_DELETE", nullptr, "삭제될 때", EG_OBJECT, 1},
+    {"SCREEN_LOAD_START", "screen_load_start", "LV_EVENT_SCREEN_LOAD_START", nullptr, "이 시트로 전환이 시작될 때", EG_SCREEN, 1},
+    {"SCREEN_LOADED", "screen_loaded", "LV_EVENT_SCREEN_LOADED", nullptr, "이 시트로 전환이 끝났을 때", EG_SCREEN, 1},
+    {"SCREEN_UNLOAD_START", "screen_unload_start", "LV_EVENT_SCREEN_UNLOAD_START", nullptr, "다른 시트로 전환이 시작될 때", EG_SCREEN, 1},
+    {"SCREEN_UNLOADED", "screen_unloaded", "LV_EVENT_SCREEN_UNLOADED", nullptr, "다른 시트로 전환이 끝났을 때", EG_SCREEN, 1},
+};
+const int kEventOrder[EV_COUNT] = {
+    EV_CLICKED, EV_SHORT_CLICKED, EV_SINGLE_CLICKED, EV_DOUBLE_CLICKED, EV_TRIPLE_CLICKED, EV_PRESSED, EV_PRESSING, EV_RELEASED, EV_PRESS_LOST,
+    EV_LONG_PRESSED, EV_LONG_PRESSED_REPEAT,
+    EV_SCROLL_BEGIN, EV_SCROLL, EV_SCROLL_END,
+    EV_GESTURE, EV_GESTURE_LEFT, EV_GESTURE_RIGHT, EV_GESTURE_UP, EV_GESTURE_DOWN,
+    EV_FOCUSED, EV_DEFOCUSED, EV_LEAVE, EV_KEY, EV_ROTARY, EV_HOVER_OVER, EV_HOVER_LEAVE,
+    EV_VALUE_CHANGED, EV_CHECKED, EV_UNCHECKED, EV_READY, EV_CANCEL, EV_INSERT,
+    EV_SIZE_CHANGED, EV_STYLE_CHANGED, EV_LAYOUT_CHANGED, EV_CHILD_CHANGED, EV_DELETE,
+    EV_SCREEN_LOAD_START, EV_SCREEN_LOADED, EV_SCREEN_UNLOAD_START, EV_SCREEN_UNLOADED,
+};
+const EventInfo& eventInfo(int e) { return kEvents[std::clamp(e, 0, EV_COUNT - 1)]; }
+bool eventForWidget(int e) { return eventInfo(e).group != EG_SCREEN; }
+bool eventForSheet(int e) {
+    const int g = eventInfo(e).group;
+    return g == EG_SCREEN || g == EG_GESTURE || g == EG_PRESS || g == EG_SCROLL;
+}
+const char* eventLv(int e) { return eventInfo(e).lv; }
 
-static const char* kEvKey[] = {"clicked", "pressed", "released", "long_pressed", "value_changed",
-                               "focused", "defocused"};
 
-static const char* kEvKo[] = {"CLICKED", "PRESSED", "RELEASED", "LONG_PRESSED", "VALUE_CHANGED", "FOCUSED", "DEFOCUSED"};   // LVGL 이벤트 이름 그대로
+static const char* kTrKo[TR_COUNT] = {"없음", "페이드 인", "슬라이드 ←", "슬라이드 →", "슬라이드 ↑", "슬라이드 ↓", "오버레이 ←", "오버레이 →", "오버레이 ↑", "오버레이 ↓",
+                                     "페이드 아웃", "슬라이드 아웃 ←", "슬라이드 아웃 →", "슬라이드 아웃 ↑", "슬라이드 아웃 ↓"};
 
-const char* eventLv(int e) { return kEvLv[e]; }
-
-static const char* kTrKo[TR_COUNT] = {"없음", "페이드 인", "슬라이드 ←", "슬라이드 →", "슬라이드 ↑", "슬라이드 ↓", "오버레이 ←", "오버레이 →", "오버레이 ↑", "오버레이 ↓"};
-
-static const char* kTrKey[TR_COUNT] = {"none", "fade", "move_left", "move_right", "move_top", "move_bottom", "over_left", "over_right", "over_top", "over_bottom"};
+static const char* kTrKey[TR_COUNT] = {"none", "fade", "move_left", "move_right", "move_top", "move_bottom", "over_left", "over_right", "over_top", "over_bottom",
+                                      "fade_out", "out_left", "out_right", "out_top", "out_bottom"};
 
 static const char* kTrLv[TR_COUNT] = {"LV_SCREEN_LOAD_ANIM_NONE", "LV_SCREEN_LOAD_ANIM_FADE_IN", "LV_SCREEN_LOAD_ANIM_MOVE_LEFT", "LV_SCREEN_LOAD_ANIM_MOVE_RIGHT",
                                       "LV_SCREEN_LOAD_ANIM_MOVE_TOP", "LV_SCREEN_LOAD_ANIM_MOVE_BOTTOM", "LV_SCREEN_LOAD_ANIM_OVER_LEFT", "LV_SCREEN_LOAD_ANIM_OVER_RIGHT",
-                                      "LV_SCREEN_LOAD_ANIM_OVER_TOP", "LV_SCREEN_LOAD_ANIM_OVER_BOTTOM"};
+                                      "LV_SCREEN_LOAD_ANIM_OVER_TOP", "LV_SCREEN_LOAD_ANIM_OVER_BOTTOM", "LV_SCREEN_LOAD_ANIM_FADE_OUT", "LV_SCREEN_LOAD_ANIM_OUT_LEFT",
+                                      "LV_SCREEN_LOAD_ANIM_OUT_RIGHT", "LV_SCREEN_LOAD_ANIM_OUT_TOP", "LV_SCREEN_LOAD_ANIM_OUT_BOTTOM"};
+
+static const char* kTrWhat[TR_COUNT] = {"바로 바뀜", "새 시트가 서서히 나타남",
+                                        "두 시트가 함께 ←로 이동", "두 시트가 함께 →로 이동", "두 시트가 함께 ↑로 이동", "두 시트가 함께 ↓로 이동",
+                                        "새 시트가 ←로 들어와 덮음", "새 시트가 →로 들어와 덮음", "새 시트가 ↑로 들어와 덮음", "새 시트가 ↓로 들어와 덮음",
+                                        "지금 시트가 서서히 사라짐",
+                                        "지금 시트가 ←로 나가며 새 시트가 드러남", "지금 시트가 →로 나가며 새 시트가 드러남",
+                                        "지금 시트가 ↑로 나가며 새 시트가 드러남", "지금 시트가 ↓로 나가며 새 시트가 드러남"};
+
+const int kTransOrder[TR_COUNT] = {TR_NONE, TR_FADE, TR_FADE_OUT, TR_MOVE_LEFT, TR_MOVE_RIGHT, TR_MOVE_TOP, TR_MOVE_BOTTOM,
+                                   TR_OVER_LEFT, TR_OVER_RIGHT, TR_OVER_TOP, TR_OVER_BOTTOM, TR_OUT_LEFT, TR_OUT_RIGHT, TR_OUT_TOP, TR_OUT_BOTTOM};
+const char* const kGoBack = "<back>";
+
+const char* transWhat(int t) { return kTrWhat[std::clamp(t, 0, TR_COUNT - 1)]; }
 
 const char* transKo(int t) { return kTrKo[std::clamp(t, 0, TR_COUNT - 1)]; }
 
@@ -454,10 +522,50 @@ const char* transKey(int t) { return kTrKey[std::clamp(t, 0, TR_COUNT - 1)]; }
 const char* transLv(int t) { return kTrLv[std::clamp(t, 0, TR_COUNT - 1)]; }
 
 static const char* kActKo[ACT_COUNT] = {"없음", "표시", "숨기기", "표시/숨기기 토글", "체크", "체크 해제", "체크 토글", "값 설정", "값 증감",
-                                        "변수 설정", "변수 증감", "변수 토글 (0↔1)", "스타일 추가", "스타일 제거", "색 테마 변경"};
+                                        "변수 설정", "변수 증감", "변수 토글 (0↔1)", "스타일 추가", "스타일 제거", "색 테마 변경",
+                                        "플래그 추가", "플래그 제거", "상태 추가", "상태 제거", "텍스트 설정", "속성 설정", "속성 애니메이션", "키보드 연결"};
 
 static const char* kActKey[ACT_COUNT] = {"none", "show", "hide", "toggle_show", "check", "uncheck", "toggle_check", "set_value", "add_value",
-                                         "var_set", "var_add", "var_toggle", "style_add", "style_remove", "theme"};
+                                         "var_set", "var_add", "var_toggle", "style_add", "style_remove", "theme",
+                                         "flag_add", "flag_remove", "state_add", "state_remove", "set_text", "set_prop", "anim_prop", "kb_textarea"};
+
+static const char* kActWhat[ACT_COUNT] = {"", "숨긴 위젯을 표시", "HIDDEN 플래그 추가", "숨겨져 있으면 표시, 아니면 숨기기",
+                                          "CHECKED 상태 추가", "CHECKED 상태 제거", "CHECKED 상태를 반대로",
+                                          "슬라이더·아크·바·롤러·드롭다운·스핀박스의 값, 탭 뷰의 탭, 타일 뷰의 타일", "지금 값에 더함",
+                                          "변수에 값이나 식의 결과를 넣음", "변수에 더함", "0과 1을 오감",
+                                          "공유 스타일 추가", "공유 스타일 제거", "화면을 다른 색 테마로 다시 만듦",
+                                          "CLICKABLE 등 LVGL 플래그 켜기", "LVGL 플래그 끄기", "DISABLED 등 LVGL 상태 켜기", "LVGL 상태 끄기",
+                                          "라벨·텍스트 영역·QR 코드의 텍스트", "X·Y·너비·높이·불투명도, 이미지의 회전·스케일",
+                                          "지금 값에서 목표 값까지 애니메이션", "키보드가 입력할 텍스트 영역 지정"};
+
+const int kActOrder[] = {ACT_NONE, -1,
+                         ACT_SHOW, ACT_HIDE, ACT_TOGGLE_SHOW, ACT_CHECK, ACT_UNCHECK, ACT_TOGGLE_CHECK,
+                         ACT_FLAG_ADD, ACT_FLAG_REMOVE, ACT_STATE_ADD, ACT_STATE_REMOVE, -1,
+                         ACT_SET_VALUE, ACT_ADD_VALUE, ACT_SET_TEXT, ACT_SET_PROP, ACT_ANIM_PROP, ACT_KB_TEXTAREA, -1,
+                         ACT_STYLE_ADD, ACT_STYLE_REMOVE, ACT_THEME, -1,
+                         ACT_VAR_SET, ACT_VAR_ADD, ACT_VAR_TOGGLE};
+const int kActOrderCount = (int)(sizeof kActOrder / sizeof kActOrder[0]);
+
+const char* actWhat(int a) { return kActWhat[std::clamp(a, 0, ACT_COUNT - 1)]; }
+
+static const char* kApKo[AP_COUNT] = {"X", "Y", "너비", "높이", "불투명도", "회전", "스케일"};
+static const char* kApKey[AP_COUNT] = {"x", "y", "width", "height", "opa", "rotation", "scale"};
+static const char* kApWhat[AP_COUNT] = {"px, 정렬 기준에서의 거리", "px, 정렬 기준에서의 거리", "px", "px", "0~255 (255 = 불투명)", "0.1° 단위 (900 = 90°), 이미지만", "256 = 100%, 이미지만"};
+const char* apKo(int p) { return kApKo[std::clamp(p, 0, AP_COUNT - 1)]; }
+const char* apKey(int p) { return kApKey[std::clamp(p, 0, AP_COUNT - 1)]; }
+const char* apWhat(int p) { return kApWhat[std::clamp(p, 0, AP_COUNT - 1)]; }
+bool apFits(int p, WType t) { return p < AP_ROTATION || t == WType::Image || t == WType::AnimImg; }
+bool actFitsType(int act, WType t) {
+    switch (act) {
+    case ACT_CHECK: case ACT_UNCHECK: case ACT_TOGGLE_CHECK: return t == WType::Switch || t == WType::Checkbox;
+    case ACT_SET_VALUE: case ACT_ADD_VALUE:
+        return t == WType::Slider || t == WType::Bar || t == WType::Arc || t == WType::Roller || t == WType::Dropdown || t == WType::Spinbox ||
+               t == WType::Tabview || t == WType::Tileview;
+    case ACT_SET_TEXT: return t == WType::Label || t == WType::Textarea || t == WType::Qrcode;
+    case ACT_KB_TEXTAREA: return t == WType::Keyboard;
+    default: return true;
+    }
+}
 
 const char* actKo(int a) { return kActKo[std::clamp(a, 0, ACT_COUNT - 1)]; }
 
@@ -505,13 +613,15 @@ const char* bindColorLv(int p) {
     return t[std::clamp(p, 0, 2)];
 }
 
-bool actUsesVal(int a) { return a == ACT_SET_VALUE || a == ACT_ADD_VALUE || a == ACT_VAR_SET || a == ACT_VAR_ADD; }
+bool actUsesVal(int a) { return a == ACT_SET_VALUE || a == ACT_ADD_VALUE || a == ACT_VAR_SET || a == ACT_VAR_ADD || a == ACT_SET_PROP || a == ACT_ANIM_PROP; }
 
 bool actUsesStyle(int a) { return a == ACT_STYLE_ADD || a == ACT_STYLE_REMOVE; }
 
-const char* eventKey(int e) { return kEvKey[e]; }
+bool actUsesExpr(int a) { return actOnVar(a) || a == ACT_SET_PROP || a == ACT_ANIM_PROP; }
 
-const char* eventKo(int e) { return kEvKo[e]; }
+const char* eventKey(int e) { return eventInfo(e).key; }
+
+const char* eventKo(int e) { return eventInfo(e).name; }
 
 static const char* kAlignLv[] = {"LV_ALIGN_TOP_LEFT", "LV_ALIGN_TOP_MID", "LV_ALIGN_TOP_RIGHT",
                                  "LV_ALIGN_LEFT_MID", "LV_ALIGN_CENTER", "LV_ALIGN_RIGHT_MID",

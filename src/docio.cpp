@@ -67,6 +67,26 @@ static void readStyleLine(const std::vector<std::string>& F, StyleSet& out) {
     out.setKey(StyleSet::key(st, p, part), v, F.size() > 5 ? unesc(F[5]) : std::string());
 }
 
+// 이벤트 한 줄: tag 종류 콜백 [이동 효과 ms 동작 대상 변수 값 [식 [지연 속성 시간 이징 대상2]]]
+static std::string eventLine(const char* tag, const EventBind& e) {
+    char b[160];
+    std::string o = std::string(tag) + "\t" + eventKey(e.code) + "\t" + esc(e.cb);
+    const EventBind dflt;
+    const bool tail = e.animDelay || e.prop || e.dur != dflt.dur || e.ease != dflt.ease || e.target2;
+    const bool more = e.anim != TR_NONE || e.animMs != 300 || e.act != ACT_NONE || tail;
+    if (!e.go.empty() || more) o += "\t" + esc(e.go);
+    if (more) {
+        snprintf(b, sizeof b, "\t%s\t%d\t%s\t%d\t", transKey(e.anim), e.animMs, actKey(e.act), e.target);
+        o += b + esc(e.var) + "\t" + std::to_string(e.val);
+        if (!e.expr.empty() || tail) o += "\t" + esc(e.expr);
+        if (tail) {
+            snprintf(b, sizeof b, "\t%d\t%d\t%d\t%d\t%d", e.animDelay, e.prop, e.dur, e.ease, e.target2);
+            o += b;
+        }
+    }
+    return o + "\n";
+}
+
 static std::vector<std::string> splitTabs(const std::string& line) {
     std::vector<std::string> f;
     size_t st = 0;
@@ -157,6 +177,8 @@ std::string serializeDocument(const Document& d, bool withData) {
             if (!s.next.empty()) o += "\t" + esc(s.next) + "\t" + std::to_string(s.nextMs);   // 저절로 넘어가기
             if (!s.next.empty() && (s.nextAnim != TR_NONE || s.nextAnimMs != 300)) o += std::string("\t") + transKey(s.nextAnim) + "\t" + std::to_string(s.nextAnimMs);
             o += "\n";
+            if (s.keep) o += "keep\t1\n";
+            for (auto& e : s.events) o += eventLine("se", e);
         }
         for (auto& w : s.widgets) {
             o += "w\t" + std::to_string(w.id) + "\t" + std::to_string(w.parent) + "\t" + typeInfo(w.type).key + "\t" +
@@ -178,17 +200,7 @@ std::string serializeDocument(const Document& d, bool withData) {
                     }
             }
             if (w.locked) o += "lock\t1\n";
-            for (auto& e : w.events) {
-                o += std::string("e\t") + eventKey(e.code) + "\t" + esc(e.cb);
-                const bool more = e.anim != TR_NONE || e.animMs != 300 || e.act != ACT_NONE;
-                if (!e.go.empty() || more) o += "\t" + esc(e.go);
-                if (more) {
-                    snprintf(b, sizeof b, "\t%s\t%d\t%s\t%d\t", transKey(e.anim), e.animMs, actKey(e.act), e.target);
-                    o += b + esc(e.var) + "\t" + std::to_string(e.val);
-                    if (!e.expr.empty()) o += "\t" + esc(e.expr);
-                }
-                o += "\n";
-            }
+            for (auto& e : w.events) o += eventLine("e", e);
             if (!w.bind.empty()) o += "bind\t" + esc(w.bind) + "\n";
             if (!w.bindMin.empty()) o += "bindmin\t" + esc(w.bindMin) + "\n";
             if (!w.bindMax.empty()) o += "bindmax\t" + esc(w.bindMax) + "\n";
@@ -316,7 +328,7 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
                 if (F[1] == kExtraFields[i].key) kExtraFields[i].get(cw->x2) = std::clamp(I(2), kExtraFields[i].minv, kExtraFields[i].maxv);
         } else if (k == "lock" && cw) {
             cw->locked = I(1) != 0;
-        } else if (k == "e" && cw && F.size() >= 3) {
+        } else if (((k == "e" && cw) || (k == "se" && cs && !cw)) && F.size() >= 3) {   // 위젯의 이벤트, 시트의 이벤트
             int c = -1;
             for (int i = 0; i < EV_COUNT; i++) if (F[1] == eventKey(i)) c = i;
             if (c >= 0) {
@@ -326,8 +338,15 @@ bool loadDocument(Document& out, const std::wstring& path, std::string& err) {
                 if (F.size() > 5) e.animMs = std::clamp(I(5), 0, 10000);
                 for (int a = 0; a < ACT_COUNT; a++) if (F.size() > 6 && F[6] == actKey(a)) e.act = a;
                 e.target = I(7); e.var = S(8); e.val = I(9); e.expr = S(10);
-                cw->events.push_back(e);
+                if (F.size() > 11) e.animDelay = std::clamp(I(11), 0, 60000);
+                if (F.size() > 12) e.prop = std::max(0, I(12));
+                if (F.size() > 13) e.dur = std::clamp(I(13), 0, 60000);
+                if (F.size() > 14) e.ease = std::clamp(I(14), 0, ME_COUNT - 1);
+                if (F.size() > 15) e.target2 = I(15);
+                (k == "e" ? cw->events : cs->events).push_back(e);
             }
+        } else if (k == "keep" && cs && !cw) {
+            cs->keep = I(1) != 0;
         } else if (k == "bind" && cw) {
             cw->bind = S(1);
         } else if (k == "bindmin" && cw) {

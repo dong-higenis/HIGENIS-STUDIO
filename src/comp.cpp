@@ -41,7 +41,8 @@ void renameCompRefs(Document& d, const std::string& from, const std::string& to)
 namespace {
 bool sameSV(const StyleVal& a, const StyleVal& b) { return a.set == b.set && (!a.set || a.v == b.v); }
 bool sameEv(const EventBind& a, const EventBind& b) {
-    return a.code == b.code && a.cb == b.cb && a.go == b.go && a.anim == b.anim && a.animMs == b.animMs && a.act == b.act && a.target == b.target && a.var == b.var && a.val == b.val && a.expr == b.expr;
+    return a.code == b.code && a.cb == b.cb && a.go == b.go && a.anim == b.anim && a.animMs == b.animMs && a.act == b.act && a.target == b.target && a.var == b.var && a.val == b.val && a.expr == b.expr &&
+           a.animDelay == b.animDelay && a.prop == b.prop && a.dur == b.dur && a.ease == b.ease && a.target2 == b.target2;
 }
 bool sameEvents(const std::vector<EventBind>& a, const std::vector<EventBind>& b) {
     if (a.size() != b.size()) return false;
@@ -50,11 +51,12 @@ bool sameEvents(const std::vector<EventBind>& a, const std::vector<EventBind>& b
 }
 // 동작 대상 번호를 바꿔 쓴다(문서 번호 ↔ 정의 번호)
 std::vector<EventBind> mapTargets(std::vector<EventBind> ev, const std::map<int, int>& m) {
-    for (auto& e : ev) {
-        if (!e.target) continue;
-        auto it = m.find(e.target);
-        e.target = it == m.end() ? 0 : it->second;
-    }
+    for (auto& e : ev)
+        for (int* t : {&e.target, &e.target2}) {
+            if (!*t) continue;
+            auto it = m.find(*t);
+            *t = it == m.end() ? 0 : it->second;
+        }
     return ev;
 }
 

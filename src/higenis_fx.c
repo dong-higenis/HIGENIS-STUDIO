@@ -455,3 +455,97 @@ void higenis_after(lv_obj_t * scr, uint32_t ms, void (*go)(void))
     a->timer = lv_timer_create(after_fire, ms ? ms : 1, a);
     lv_obj_add_event_cb(scr, after_scr_deleted, LV_EVENT_DELETE, a);
 }
+
+/* ───────── 속성 설정·속성 애니메이션 ───────── */
+static void prop_x(void * o, int32_t v) { lv_obj_set_x((lv_obj_t *)o, v); }
+static void prop_y(void * o, int32_t v) { lv_obj_set_y((lv_obj_t *)o, v); }
+static void prop_w(void * o, int32_t v) { lv_obj_set_width((lv_obj_t *)o, v); }
+static void prop_h(void * o, int32_t v) { lv_obj_set_height((lv_obj_t *)o, v); }
+static void prop_opa(void * o, int32_t v) { lv_obj_set_style_opa((lv_obj_t *)o, (lv_opa_t)LV_CLAMP(0, v, 255), 0); }
+static void prop_rot(void * o, int32_t v) { lv_image_set_rotation((lv_obj_t *)o, v); }
+static void prop_scale(void * o, int32_t v) { lv_image_set_scale((lv_obj_t *)o, (uint32_t)LV_MAX(v, 1)); }
+
+static lv_anim_exec_xcb_t prop_exec(int prop)
+{
+    switch (prop) {
+    case HIGENIS_PROP_X: return prop_x;
+    case HIGENIS_PROP_Y: return prop_y;
+    case HIGENIS_PROP_WIDTH: return prop_w;
+    case HIGENIS_PROP_HEIGHT: return prop_h;
+    case HIGENIS_PROP_OPA: return prop_opa;
+    case HIGENIS_PROP_ROTATION: return prop_rot;
+    case HIGENIS_PROP_SCALE: return prop_scale;
+    default: return NULL;
+    }
+}
+
+static bool prop_is_image(lv_obj_t * obj)
+{
+    return lv_obj_has_class(obj, &lv_image_class);   /* 애니메이션 이미지도 */
+}
+
+int32_t higenis_prop_get(lv_obj_t * obj, int prop)
+{
+    if (obj == NULL) return 0;
+    switch (prop) {
+    case HIGENIS_PROP_X: return lv_obj_get_x_aligned(obj);
+    case HIGENIS_PROP_Y: return lv_obj_get_y_aligned(obj);
+    case HIGENIS_PROP_WIDTH: return lv_obj_get_width(obj);
+    case HIGENIS_PROP_HEIGHT: return lv_obj_get_height(obj);
+    case HIGENIS_PROP_OPA: return lv_obj_get_style_opa(obj, LV_PART_MAIN);
+    case HIGENIS_PROP_ROTATION: return prop_is_image(obj) ? lv_image_get_rotation(obj) : 0;
+    case HIGENIS_PROP_SCALE: return prop_is_image(obj) ? (int32_t)lv_image_get_scale(obj) : 256;
+    default: return 0;
+    }
+}
+
+void higenis_prop_set(lv_obj_t * obj, int prop, int32_t v)
+{
+    lv_anim_exec_xcb_t f = prop_exec(prop);
+    if (obj == NULL || f == NULL) return;
+    if ((prop == HIGENIS_PROP_ROTATION || prop == HIGENIS_PROP_SCALE) && !prop_is_image(obj)) return;
+    f(obj, v);
+}
+
+void higenis_prop_anim(lv_obj_t * obj, int prop, int32_t to, uint32_t time, int ease)
+{
+    lv_anim_exec_xcb_t f = prop_exec(prop);
+    if (obj == NULL || f == NULL) return;
+    if ((prop == HIGENIS_PROP_ROTATION || prop == HIGENIS_PROP_SCALE) && !prop_is_image(obj)) return;
+    const int32_t from = higenis_prop_get(obj, prop);
+    lv_anim_delete(obj, f);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, obj);
+    lv_anim_set_exec_cb(&a, f);
+    lv_anim_set_values(&a, from, to);
+    lv_anim_set_duration(&a, time ? time : 1);
+    switch (ease) {
+    case HIGENIS_EASE_OUT: lv_anim_set_path_cb(&a, lv_anim_path_ease_out); break;
+    case HIGENIS_EASE_IN_OUT: lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out); break;
+    case HIGENIS_EASE_OVERSHOOT: lv_anim_set_path_cb(&a, lv_anim_path_overshoot); break;
+    case HIGENIS_EASE_BOUNCE: lv_anim_set_path_cb(&a, lv_anim_path_bounce); break;
+    default: lv_anim_set_path_cb(&a, lv_anim_path_linear); break;
+    }
+    lv_anim_start(&a);
+}
+
+/* ───────── 화면 스택 ───────── */
+#define HIGENIS_SCREEN_STACK 16
+static higenis_screen_fn_t screen_stack[HIGENIS_SCREEN_STACK];
+static int screen_depth = 0;
+
+void higenis_screen_push(higenis_screen_fn_t from)
+{
+    if (from == NULL) return;
+    if (screen_depth == HIGENIS_SCREEN_STACK) {   /* 가득 차면 가장 오래된 것을 버린다 */
+        for (int i = 1; i < HIGENIS_SCREEN_STACK; i++) screen_stack[i - 1] = screen_stack[i];
+        screen_depth--;
+    }
+    screen_stack[screen_depth++] = from;
+}
+
+higenis_screen_fn_t higenis_screen_pop(void)
+{
+    return screen_depth > 0 ? screen_stack[--screen_depth] : NULL;
+}

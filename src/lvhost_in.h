@@ -36,6 +36,8 @@ extern std::map<std::string, lv_subject_t> g_subj;   // 변수마다 subject 하
 extern std::map<std::string, int> g_kind;            // 변수 종류(VK_*)
 extern std::map<int, int> g_baseFlags;               // 위젯 id → 덧씌우기 전 플래그(kObjFlags 비트)
 int flagBits(lv_obj_t* o);                           // kObjFlags 비트
+extern const lv_obj_flag_t kLvFlags[];             // kObjFlags 순서의 LVGL 값
+extern const lv_state_t kLvStates[];                 // kObjStates 순서의 LVGL 값
 lv_part_t lvPart(int part);
 int readStyle(lv_obj_t* o, int prop, int part);      // 객체에 실제로 적용된 값(lvhost.cpp)
 lv_style_prop_t lvStyleProp(int p);                  // SP_FIRST_LV부터: 대응하는 LVGL 속성

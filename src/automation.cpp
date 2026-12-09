@@ -133,6 +133,10 @@ std::string queryState(std::string key) {
     }
     else if (key == "images") got = std::to_string(g.doc.images.size());
     else if (key == "gen") got = std::to_string(g.gen.size());
+    else if (key == "flash" || key == "sdmove") {   // flash: 아두이노 펌웨어가 앱 칸에 들어가는가(fit|over) · sdmove: 넘칠 때 SD로 옮기자고 할 이미지 수
+        const FlashPlan fp = flashPlan(g.doc, generateArduino(g.doc, ""));
+        got = key == "flash" ? (fp.scheme.empty() ? "over" : "fit") : std::to_string(sdMove(g.doc, fp).images);
+    }
     else if (key == "hasissue") {   // hasissue:글자 1 — 검사 결과(오류·권고)에 그 글자가 있는가
         got = "0";
         for (auto& i : g.issues) if (i.msg.find(name) != std::string::npos) got = "1";
@@ -693,6 +697,12 @@ bool runCommand(const std::string& c, const std::string& a) {
         }},
         {"smooth", [](Arg c, Arg a) {   // 매끈하게 그린 픽셀(BGRA)
             if (FILE* f = _wfopen(utf8ToWide(a).c_str(), L"wb")) { if (lvhost::smoothOn()) fwrite(lvhost::smoothPixels(), 4, (size_t)lvhost::smoothWidth() * lvhost::smoothHeight(), f); fclose(f); }
+        }},
+        {"sdmove", [](Arg c, Arg a) {   // sdmove: 플래시가 넘칠 때 큰 이미지의 저장 위치를 SD 카드로(내보내기 창의 링크와 같다)
+            const SdMove m = sdMove(g.doc, flashPlan(g.doc, generateArduino(g.doc, "")));
+            if (!m.images) return;
+            applySdMove(g.doc, m);
+            commit("이미지 " + std::to_string(m.images) + "개 저장 위치 SD 카드");
         }},
         {"setgo", [](Arg c, Arg a) {   // setgo 부품 시트
             size_t q = a.find(' ');

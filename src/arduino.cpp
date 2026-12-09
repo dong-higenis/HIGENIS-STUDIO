@@ -119,12 +119,212 @@ FlashPlan flashPlan(const Document& d, const std::vector<GenFile>& files) {
     for (int i = 0; i < n && p.scheme.empty(); i++)
         if (need <= list[i].max) { p.scheme = list[i].name; p.appMax = list[i].max; }
     if (p.scheme.empty())
-        p.note = p.p4 ? "3MB 칸에도 넘칩니다. 큰 그림의 보관을 SD 카드로 바꾸거나, Partition Scheme을 Custom으로 하고 스케치 폴더에 partitions.csv를 두세요."
-                      : "4MB 플래시에 들어가지 않습니다. 큰 그림의 보관을 SD 카드로 바꾸거나 플래시가 큰 보드를 쓰세요.";
+        p.note = p.p4 ? "3MB 칸에도 넘칩니다. 큰 이미지의 저장 위치를 SD 카드로 바꾸거나, Partition Scheme을 Custom으로 하고 스케치 폴더에 partitions.csv를 두세요."
+                      : "4MB 플래시에 들어가지 않습니다. 큰 이미지의 저장 위치를 SD 카드로 바꾸거나 플래시가 큰 보드를 쓰세요.";
     else if (p.p4)
         p.note = "보드 플래시가 16MB라 앱 칸을 3MB로 잡아 둡니다(기본 4MB 설정은 1.2MB뿐입니다).";
     return p;
 }
+// 넘칠 때의 처방: 플래시에 든 이미지를 큰 것부터 SD 카드로 보낸다고 치고, 들어갈 때까지 고른다
+SdMove sdMove(const Document& d, const FlashPlan& fp) {
+    SdMove m;
+    if (!fp.scheme.empty()) return m;
+    struct Group { std::shared_ptr<const image::Variant> v; std::vector<std::pair<int, int>> ws; };
+    std::vector<Group> gs;   // 같은 데이터를 쓰는 위젯끼리(내보낸 파일 하나)
+    for (size_t si = 0; si < d.screens.size(); si++)
+        for (const Widget& w : d.screens[si].widgets) {
+            if (w.type != WType::Image || image::onSd(w)) continue;
+            const auto* a = image::find(d, w.text);
+            if (!a) continue;
+            int iw, ih;
+            image::size(d, w, iw, ih);
+            const auto v = image::variant(*a, iw, ih, image::fit(w), d.depth, w.x2.img);
+            if (!v) continue;
+            auto it = std::find_if(gs.begin(), gs.end(), [&](const Group& g) { return g.v == v; });
+            if (it == gs.end()) { gs.push_back({v, {}}); it = gs.end() - 1; }
+            it->ws.push_back({(int)si, w.id});
+        }
+    std::stable_sort(gs.begin(), gs.end(), [](const Group& a, const Group& b) { return a.v->data.size() > b.v->data.size(); });
+    const int maxApp = 3145728;   // 가장 큰 앱 칸(두 보드 모두 3MB)
+    auto fits = [&](int total) { return total + total / 12 + 16384 <= maxApp; };
+    int total = fp.total + (d.board.sd || usesSd(d) ? 0 : kSd);   // 카드를 처음 쓰면 그 코드가 얹힌다
+    for (const Group& g : gs) {
+        if (fits(total)) break;
+        total -= (int)g.v->data.size();
+        m.bytes += (int)g.v->data.size();
+        m.images++;
+        m.widgets.insert(m.widgets.end(), g.ws.begin(), g.ws.end());
+    }
+    m.fits = fits(total);
+    return m;
+}
+void applySdMove(Document& d, const SdMove& m) {
+    for (auto& [si, id] : m.widgets)
+        if (si >= 0 && si < (int)d.screens.size())
+            if (Widget* w = findWidget(d.screens[si], id)) w->value = 1;
+}
+
+// ESP32-P4의 화면 전환(higenis_port.cpp에 들어간다). JC1060P470 실기에서 잰 값: LVGL의 전환은 0.3초 동안 6프레임(프레임마다 두 화면을 다시 그린다),
+// 이 방법은 준비 0.18초 뒤 12프레임. 두 화면을 한 장씩 그려 두고 PPA로 화면 버퍼에 옮긴다
+static const char* const kFastTransition = R"HGTR(
+/* ───── 화면 전환 애니메이션 ─────
+ * LVGL이 전환하는 동안 두 화면을 프레임마다 다시 그리면 이 크기(1024x600)에서는 한 프레임에 0.1초쯤 걸려 뚝뚝 끊긴다.
+ * 그래서 두 화면을 한 장씩만 그려 두고, 움직이는 동안에는 그 두 장을 PPA(픽셀 처리 가속기)로 화면 버퍼에 바로 옮긴다.
+ * 페이드나 돌려 놓은 화면처럼 이 방법이 안 되는 경우에는 LVGL의 전환을 그대로 쓴다. */
+#include <driver/ppa.h>
+#if LV_USE_SNAPSHOT
+static ppa_client_handle_t tr_ppa = NULL;
+static uint8_t * tr_old = NULL;   /* 지금 화면 한 장 (PSRAM, RGB565) */
+static uint8_t * tr_new = NULL;   /* 새 화면 한 장 */
+#define TR_BYTES ((((size_t)LCD_W * LCD_H * 2) + 63) & ~(size_t)63)
+
+static bool tr_blit(const uint8_t * src, int sx, int sy, uint8_t * dst, int dx, int dy, int w, int h)
+{
+    if (w <= 0 || h <= 0) return true;
+    ppa_srm_oper_config_t o = {};
+    o.in.buffer = src;
+    o.in.pic_w = LCD_W;
+    o.in.pic_h = LCD_H;
+    o.in.block_w = (uint32_t)w;
+    o.in.block_h = (uint32_t)h;
+    o.in.block_offset_x = (uint32_t)sx;
+    o.in.block_offset_y = (uint32_t)sy;
+    o.in.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
+    o.out.buffer = dst;
+    o.out.buffer_size = TR_BYTES;
+    o.out.pic_w = LCD_W;
+    o.out.pic_h = LCD_H;
+    o.out.block_offset_x = (uint32_t)dx;
+    o.out.block_offset_y = (uint32_t)dy;
+    o.out.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
+    o.rotation_angle = PPA_SRM_ROTATION_ANGLE_0;
+    o.scale_x = 1.0f;
+    o.scale_y = 1.0f;
+    o.mode = PPA_TRANS_MODE_BLOCKING;
+    return ppa_do_scale_rotate_mirror(tr_ppa, &o) == ESP_OK;
+}
+
+/* 전환의 한 장면. d: 지금까지 움직인 거리(px). fb: 화면 버퍼 */
+static void tr_frame(lv_screen_load_anim_t anim, int d, uint8_t * fb)
+{
+    const int W = LCD_W, H = LCD_H;
+    switch (anim) {
+    case LV_SCREEN_LOAD_ANIM_MOVE_LEFT:   tr_blit(tr_old, d, 0, fb, 0, 0, W - d, H); tr_blit(tr_new, 0, 0, fb, W - d, 0, d, H); break;
+    case LV_SCREEN_LOAD_ANIM_MOVE_RIGHT:  tr_blit(tr_old, 0, 0, fb, d, 0, W - d, H); tr_blit(tr_new, W - d, 0, fb, 0, 0, d, H); break;
+    case LV_SCREEN_LOAD_ANIM_MOVE_TOP:    tr_blit(tr_old, 0, d, fb, 0, 0, W, H - d); tr_blit(tr_new, 0, 0, fb, 0, H - d, W, d); break;
+    case LV_SCREEN_LOAD_ANIM_MOVE_BOTTOM: tr_blit(tr_old, 0, 0, fb, 0, d, W, H - d); tr_blit(tr_new, 0, H - d, fb, 0, 0, W, d); break;
+    case LV_SCREEN_LOAD_ANIM_OVER_LEFT:   tr_blit(tr_new, 0, 0, fb, W - d, 0, d, H); break;
+    case LV_SCREEN_LOAD_ANIM_OVER_RIGHT:  tr_blit(tr_new, W - d, 0, fb, 0, 0, d, H); break;
+    case LV_SCREEN_LOAD_ANIM_OVER_TOP:    tr_blit(tr_new, 0, 0, fb, 0, H - d, W, d); break;
+    case LV_SCREEN_LOAD_ANIM_OVER_BOTTOM: tr_blit(tr_new, 0, H - d, fb, 0, 0, W, d); break;
+    case LV_SCREEN_LOAD_ANIM_OUT_LEFT:    tr_blit(tr_old, d, 0, fb, 0, 0, W - d, H); tr_blit(tr_new, W - d, 0, fb, W - d, 0, d, H); break;
+    case LV_SCREEN_LOAD_ANIM_OUT_RIGHT:   tr_blit(tr_old, 0, 0, fb, d, 0, W - d, H); tr_blit(tr_new, 0, 0, fb, 0, 0, d, H); break;
+    case LV_SCREEN_LOAD_ANIM_OUT_TOP:     tr_blit(tr_old, 0, d, fb, 0, 0, W, H - d); tr_blit(tr_new, 0, H - d, fb, 0, H - d, W, d); break;
+    case LV_SCREEN_LOAD_ANIM_OUT_BOTTOM:  tr_blit(tr_old, 0, 0, fb, 0, d, W, H - d); tr_blit(tr_new, 0, 0, fb, 0, 0, W, d); break;
+    default: break;
+    }
+}
+
+static bool tr_ready(lv_screen_load_anim_t anim, uint8_t ** fb)
+{
+    if (!panel || lv_display_get_rotation(lv_display_get_default()) != LV_DISPLAY_ROTATION_0) return false;
+    if (anim < LV_SCREEN_LOAD_ANIM_OVER_LEFT || anim > LV_SCREEN_LOAD_ANIM_OUT_BOTTOM || anim == LV_SCREEN_LOAD_ANIM_FADE_IN || anim == LV_SCREEN_LOAD_ANIM_FADE_OUT) return false;
+    void * p = NULL;
+    if (esp_lcd_dpi_panel_get_frame_buffer(panel, 1, &p) != ESP_OK || !p) return false;
+    *fb = (uint8_t *)p;
+    if (!tr_ppa) {
+        ppa_client_config_t c = {};
+        c.oper_type = PPA_OPERATION_SRM;
+        c.max_pending_trans_num = 1;
+        if (ppa_register_client(&c, &tr_ppa) != ESP_OK) { tr_ppa = NULL; return false; }
+    }
+    if (!tr_old) tr_old = (uint8_t *)heap_caps_aligned_alloc(64, TR_BYTES, MALLOC_CAP_SPIRAM);
+    if (!tr_new) tr_new = (uint8_t *)heap_caps_aligned_alloc(64, TR_BYTES, MALLOC_CAP_SPIRAM);
+    return tr_old && tr_new;
+}
+#endif
+
+
+extern "C" void higenis_screen_load_anim(lv_obj_t * scr, lv_screen_load_anim_t anim, uint32_t ms, uint32_t wait_ms, bool auto_del)
+{
+#if LV_USE_SNAPSHOT
+    lv_display_t * disp = lv_display_get_default();
+    lv_obj_t * old = lv_screen_active();
+    uint8_t * fb = NULL;
+    if (ms > 0 && wait_ms == 0 && old && old != scr && tr_ready(anim, &fb)) {
+        lv_refr_now(disp);   /* 지금 화면을 끝까지 그린다 */
+        delay(20);           /* 마지막 조각이 화면 버퍼로 넘어갈 때까지 */
+        lv_draw_buf_t shot;
+        lv_obj_update_layout(scr);
+        if (tr_blit(fb, 0, 0, tr_old, 0, 0, LCD_W, LCD_H) &&
+            lv_draw_buf_init(&shot, LCD_W, LCD_H, LV_COLOR_FORMAT_RGB565, LCD_W * 2, tr_new, TR_BYTES) == LV_RESULT_OK &&
+            lv_snapshot_take_to_draw_buf(scr, LV_COLOR_FORMAT_RGB565, &shot) == LV_RESULT_OK) {
+            const bool horizontal = anim == LV_SCREEN_LOAD_ANIM_MOVE_LEFT || anim == LV_SCREEN_LOAD_ANIM_MOVE_RIGHT || anim == LV_SCREEN_LOAD_ANIM_OVER_LEFT ||
+                                    anim == LV_SCREEN_LOAD_ANIM_OVER_RIGHT || anim == LV_SCREEN_LOAD_ANIM_OUT_LEFT || anim == LV_SCREEN_LOAD_ANIM_OUT_RIGHT;
+            const int span = horizontal ? LCD_W : LCD_H;
+            const uint32_t t0 = millis();
+            for (;;) {
+                uint32_t el = millis() - t0;
+                if (el > ms) el = ms;
+                const int32_t v = lv_cubic_bezier(lv_map((int32_t)el, 0, (int32_t)ms, 0, LV_BEZIER_VAL_MAX), 0, 0, LV_BEZIER_VAL_FLOAT(0.58), LV_BEZIER_VAL_MAX);   /* LVGL의 ease-out과 같은 곡선 */
+                tr_frame(anim, (int)((int64_t)span * v / 1024), fb);
+                if (el >= ms) break;
+                delay(1);
+            }
+            tr_blit(tr_new, 0, 0, fb, 0, 0, LCD_W, LCD_H);
+            lv_screen_load(scr);
+            if (auto_del) lv_obj_delete_async(old);
+            return;
+        }
+    }
+#endif
+    lv_screen_load_anim(scr, anim, ms, wait_ms, auto_del);
+}
+)HGTR";
+
+// 화면 코드의 lv_screen_load_anim()을 higenis_screen_load_anim()으로 바꾼다(안 되는 경우에는 그 안에서 LVGL 것을 부른다)
+static void useFastTransitions(std::vector<GenFile>& files) {
+    for (GenFile& f : files) {
+        if (f.binary || f.name.size() < 2 || f.name.compare(f.name.size() - 2, 2, ".c") != 0 || f.name.find("runtime/") != std::string::npos) continue;
+        const std::string from = "lv_screen_load_anim(", to = "higenis_screen_load_anim(";
+        bool any = false;
+        for (size_t q = 0; (q = f.text.find(from, q)) != std::string::npos; q += to.size()) {
+            if (q >= 8 && f.text.compare(q - 8, 8, "higenis_") == 0) continue;
+            f.text.replace(q, from.size(), to);
+            any = true;
+        }
+        if (!any) continue;
+        size_t inc = f.text.rfind("#include ");
+        inc = inc == std::string::npos ? 0 : f.text.find('\n', inc);
+        if (inc == std::string::npos) inc = 0; else if (inc) inc++;
+        f.text.insert(inc, "\n/* higenis_port.cpp: 화면 전환을 끊기지 않게(두 화면을 한 장씩 그려 두고 옮긴다) */\n"
+                           "void higenis_screen_load_anim(lv_obj_t * scr, lv_screen_load_anim_t anim, uint32_t ms, uint32_t wait_ms, bool auto_del);\n");
+    }
+}
+
+// SD 카드의 이미지: 화면 코드의 "S:/…" 경로를 higenis_sd_image()로 감싼다. 포트 코드가 PSRAM에 한 번 읽어 두고,
+// 못 읽으면 경로를 그대로 돌려줘 LVGL이 카드에서 읽는다. (카드에서 직접 읽으면 다시 그릴 때마다 읽어 화면이 끊긴다)
+static void wrapSdImages(std::vector<GenFile>& files) {
+    for (GenFile& f : files) {
+        if (f.binary || f.name.size() < 2 || f.name.compare(f.name.size() - 2, 2, ".c") != 0) continue;
+        const std::string key = ", \"S:";
+        bool any = false;
+        for (size_t p = 0; (p = f.text.find(key, p)) != std::string::npos;) {
+            const size_t q0 = p + 2, q1 = f.text.find('"', q0 + 1);
+            if (q1 == std::string::npos) break;
+            f.text.insert(q1 + 1, ")");
+            f.text.insert(q0, "higenis_sd_image(");
+            p = q1 + 18;
+            any = true;
+        }
+        if (!any) continue;
+        size_t inc = f.text.rfind("#include ");
+        inc = inc == std::string::npos ? 0 : f.text.find('\n', inc);
+        if (inc == std::string::npos) inc = 0; else if (inc) inc++;
+        f.text.insert(inc, "\n/* higenis_port.cpp: SD 카드의 이미지를 PSRAM에 한 번 읽어 둔다(없으면 카드에서 그때그때 읽는다) */\nconst void * higenis_sd_image(const char * path);\n");
+    }
+}
+
 static std::string kb(int bytes) {
     char b[32];
     if (bytes >= 1024 * 1024) snprintf(b, sizeof b, "%.2f MB", bytes / 1048576.0);
@@ -173,6 +373,8 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
     const std::string name = sketchName(d);
     std::vector<GenFile> files = generateCode(d, rev);
     const std::vector<std::string> ramImages = b.driver == 4 ? moveImagesToRam(files) : std::vector<std::string>();
+    if (sd) wrapSdImages(files);
+    if (b.driver == 4) useFastTransitions(files);
 
     // ui.h 머리말에서 필요한 글꼴을 읽는다
     std::set<int> fonts;
@@ -417,14 +619,36 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
              "static void sd_begin(void)\n{\n";
         if (mmc) {
             c += "    /* SDMMC 4비트. ESP32-P4는 카드 전원을 내부 LDO 4번에서 받는다 */\n    SD_MMC.setPins(" + N(b.sdclk) + ", " + N(b.sdcmd) + ", " + N(b.sdd0) + ", " + N(b.sdd1) + ", " + N(b.sdd2) + ", " + N(b.sdd3) + ");\n"
-                 "#if defined(CONFIG_IDF_TARGET_ESP32P4)\n    SD_MMC.setPowerChannel(4);\n#endif\n    sd_ready = SD_MMC.begin(\"/sdcard\", false);\n";
+                 "#if defined(CONFIG_IDF_TARGET_ESP32P4)\n    SD_MMC.setPowerChannel(4);\n#endif\n"
+                 "    /* 전원을 넣은 직후에는 카드가 대답하지 않을 때가 있어 몇 번 다시 해 본다 */\n"
+                 "    for (int t = 0; t < 4 && !sd_ready; t++) {\n        if (t) delay(150);\n        sd_ready = SD_MMC.begin(\"/sdcard\", false);\n    }\n";
         } else {
             c += "#if defined(ESP32)\n";
             if (b.sdsck >= 0) c += "    SPI.begin(" + N(b.sdsck) + ", " + N(b.sdmiso) + ", " + N(b.sdmosi) + ", " + N(b.sdcs) + ");\n";
             c += "    sd_ready = SD.begin(" + N(b.sdcs) + ", SPI, " + N(b.sdmhz) + "000000);\n#else\n    sd_ready = SD.begin(" + N(b.sdcs) + ");\n#endif\n";
         }
         c += "    if (!sd_ready) Serial.println(\"Higenis: SD 카드를 찾을 수 없습니다\");\n\n"
-             "    static lv_fs_drv_t drv;\n    lv_fs_drv_init(&drv);\n    drv.letter = 'S';\n    drv.open_cb = fs_open;\n    drv.close_cb = fs_close;\n    drv.read_cb = fs_read;\n    drv.seek_cb = fs_seek;\n    drv.tell_cb = fs_tell;\n    lv_fs_drv_register(&drv);\n}\n";
+             "    static lv_fs_drv_t drv;\n    lv_fs_drv_init(&drv);\n    drv.letter = 'S';\n    drv.open_cb = fs_open;\n    drv.close_cb = fs_close;\n    drv.read_cb = fs_read;\n    drv.seek_cb = fs_seek;\n    drv.tell_cb = fs_tell;\n    lv_fs_drv_register(&drv);\n}\n"
+             "\n/* SD 카드의 이미지(.bin)를 PSRAM에 한 번 읽어 둔다. 카드에서 직접 그리면 다시 그릴 때마다 읽어서 화면이 끊긴다.\n"
+             " * PSRAM이 없거나 파일을 못 읽으면 경로를 그대로 돌려준다(LVGL이 카드에서 읽는다) */\n"
+             "#define SD_IMAGE_MAX 24\nstatic struct { const char * path; lv_image_dsc_t dsc; } sd_image[SD_IMAGE_MAX];\nstatic int sd_image_n = 0;\n"
+             "extern \"C\" const void * higenis_sd_image(const char * path)\n{\n#if defined(ESP32)\n"
+             "    for (int i = 0; i < sd_image_n; i++) if (strcmp(sd_image[i].path, path) == 0) return &sd_image[i].dsc;\n"
+             "    if (!sd_ready || sd_image_n >= SD_IMAGE_MAX || path[0] != 'S' || path[1] != ':') return path;\n"
+             "    if (!SDFS.exists(path + 2)) {\n        Serial.printf(\"Higenis: SD 카드에 %s 가 없습니다 (내보낸 sd 폴더 안의 것을 카드 맨 위에 복사하세요)\\n\", path + 2);\n        return path;\n    }\n"
+             "    uint8_t * p = NULL;\n"
+             "    for (int t = 0; t < 3; t++) {   /* 읽다가 끊기면(카드가 늦게 대답) 처음부터 다시 */\n"
+             "        if (t) delay(100);\n        File f = SDFS.open(path + 2);\n        if (!f) continue;\n"
+             "        lv_image_header_t h;\n        const size_t all = f.size();\n"
+             "        if (all <= sizeof h || f.read((uint8_t *)&h, sizeof h) != (int)sizeof h) continue;\n"
+             "        const size_t n = all - sizeof h;\n"
+             "        if (h.magic != LV_IMAGE_HEADER_MAGIC || n < (size_t)h.stride * h.h) break;   /* LVGL .bin이 아니거나 잘린 파일 */\n"
+             "        if (!p) p = (uint8_t *)heap_caps_aligned_alloc(64, n, MALLOC_CAP_SPIRAM);\n        if (!p) return path;   /* PSRAM이 없거나 모자람 */\n"
+             "        if (f.read(p, n) != (int)n) continue;\n"
+             "        sd_image[sd_image_n].path = path;\n        sd_image[sd_image_n].dsc.header = h;\n        sd_image[sd_image_n].dsc.data = p;\n        sd_image[sd_image_n].dsc.data_size = (uint32_t)n;\n"
+             "        return &sd_image[sd_image_n++].dsc;\n    }\n"
+             "    if (p) heap_caps_free(p);\n    Serial.printf(\"Higenis: SD 카드의 %s 를 읽지 못했습니다 (파일이 잘렸으면 다시 복사하세요)\\n\", path + 2);\n"
+             "    return NULL;   /* 깨진 파일을 LVGL이 다시 읽지 않게 이미지 없음으로 */\n#else\n    return path;\n#endif\n}\n";
     }
 
     // 터치 확인: 누른 곳과 그 아래 위젯. 텍스트 영역이 포커스를 받았는지도 알려 준다(키보드는 그때 나타난다)
@@ -471,14 +695,15 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
     c += "}\n\nvoid higenis_loop(void)\n{\n    uint32_t wait = lv_timer_handler();\n";
     if (dsi) c += "    static bool lit = false;\n    if (!lit) {   /* 첫 화면을 그린 뒤에 백라이트를 켠다 */\n        lit = true;\n        higenis_backlight(255);\n    }\n";
     c += "    if (wait > 5) wait = 5;\n    delay(wait);\n}\n";
+    if (dsi) c += kFastTransition;
 
     // ── LVGL 설정 ──
     std::string opt = "-DLV_CONF_SKIP\n-DLV_COLOR_DEPTH=16\n-DLV_USE_STDLIB_MALLOC=1\n-DLV_USE_STDLIB_STRING=1\n-DLV_USE_STDLIB_SPRINTF=1\n-DLV_DEF_REFR_PERIOD=" + N(b.period) + "\n";
     std::string conf = "/*" + gen + "\n * ESP32는 build_opt.h가 같은 일을 하므로 이 파일이 필요 없습니다.\n * 다른 보드(RP2040, STM32 …)는 이 파일을 Arduino/libraries 폴더(lvgl 폴더 옆)에 복사하세요.\n */\n#ifndef LV_CONF_H\n#define LV_CONF_H\n\n"
                        "#define LV_COLOR_DEPTH 16\n#define LV_USE_STDLIB_MALLOC LV_STDLIB_CLIB\n#define LV_USE_STDLIB_STRING LV_STDLIB_CLIB\n#define LV_USE_STDLIB_SPRINTF LV_STDLIB_CLIB\n#define LV_DEF_REFR_PERIOD " + N(b.period) + "\n\n";
     if (dsi) {   // ESP32-P4: 두 코어가 나눠 그린다 (Espressif 예제와 같은 설정)
-        opt += "-DLV_USE_OS=LV_OS_FREERTOS\n-DLV_DRAW_SW_DRAW_UNIT_CNT=2\n";
-        conf += "#define LV_USE_OS LV_OS_FREERTOS\n#define LV_DRAW_SW_DRAW_UNIT_CNT 2\n\n";
+        opt += "-DLV_USE_OS=LV_OS_FREERTOS\n-DLV_DRAW_SW_DRAW_UNIT_CNT=2\n-DLV_USE_SNAPSHOT=1\n";   // 스냅숏: 화면 전환에서 새 화면을 한 장 그려 둔다
+        conf += "#define LV_USE_OS LV_OS_FREERTOS\n#define LV_DRAW_SW_DRAW_UNIT_CNT 2\n#define LV_USE_SNAPSHOT 1\n\n";
     }
     {
         bool qr = false;
@@ -524,7 +749,8 @@ std::vector<GenFile> generateArduino(const Document& in, const std::string& rev)
         "3. ESP32: 스케치 폴더의 build_opt.h가 LVGL 설정을 대신합니다. 다른 보드: lv_conf.h를 libraries 폴더에 복사하세요.\r\n"
         "   설정이 바뀌면 처음부터 다시 컴파일해야 합니다(IDE를 껐다 켜면 됩니다).\r\n" +
         size +
-        (sd ? "5. sd 폴더 안의 것을 SD 카드(FAT32) 맨 위에 그대로 복사하세요.\r\n" : std::string()) +
+        (sd ? "5. sd 폴더 안의 것을 SD 카드(FAT32) 맨 위에 그대로 복사하세요. 파일이 없으면 그 이미지는 보이지 않고 시리얼 모니터에 알립니다.\r\n"
+              "   ESP32는 카드의 이미지를 처음 쓸 때 PSRAM에 읽어 둡니다(카드에서 직접 그리면 화면이 끊깁니다).\r\n" : std::string()) +
         "\r\n화면 코드는 src 폴더에 용도별로 나뉘어 있습니다: screens(시트), images(그림), fonts(글꼴), lang(번역), vars(변수), theme(색), runtime(함께 쓰는 도우미).\r\n"
         "다시 내보내도 " + name + ".ino는 덮어쓰지 않습니다. 나머지 파일은 새로 씁니다.\r\n"
         "시트나 그림이 바뀌어 더는 쓰지 않는 Higenis Studio 파일(.c .h .cpp)은 휴지통으로 옮깁니다. 직접 만든 파일은 건드리지 않습니다.\r\n";

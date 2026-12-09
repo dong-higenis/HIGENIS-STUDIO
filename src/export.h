@@ -16,6 +16,14 @@ struct FlashPlan {
     std::string note;                 // 덧붙일 말
 };
 FlashPlan flashPlan(const Document& d, const std::vector<GenFile>& files);
+// 플래시가 넘칠 때: 큰 이미지부터 저장 위치를 SD 카드로 바꾸면 얼마나 줄어드는가
+struct SdMove {
+    std::vector<std::pair<int, int>> widgets;   // 바꿀 이미지 위젯(시트 번호, id)
+    int images = 0, bytes = 0;                  // 이미지 수(같은 이미지를 쓰는 위젯은 하나로 센다), 줄어드는 바이트
+    bool fits = false;                          // 그러면 앱 칸에 들어가는가
+};
+SdMove sdMove(const Document& d, const FlashPlan& fp);
+void applySdMove(Document& d, const SdMove& m);   // 그 위젯들의 저장 위치를 SD 카드로
 bool usesSd(const Document& d);
 const char* boardDriverKo(int d);
 const char* boardTouchKo(int t);

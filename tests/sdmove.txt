@@ -1,0 +1,43 @@
+layout classic
+# 플래시가 넘칠 때 큰 이미지를 SD 카드로 옮기는 처방(내보내기 창의 링크와 같은 일)
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 6
+expect flash fit
+expect sdmove 0
+stock 0 0
+addsheet s2
+stock 1 0
+addsheet s3
+stock 2 0
+addsheet s4
+stock 3 0
+addsheet s5
+stock 4 0
+addsheet s6
+stock 5 0
+addsheet s7
+stock 0 1
+addsheet s8
+stock 1 1
+addsheet s9
+stock 2 1
+addsheet s10
+stock 3 1
+addsheet s11
+stock 4 1
+addsheet s12
+stock 5 1
+wait 4
+expect screens 12
+expect flash over
+sdmove
+wait 4
+expect flash fit
+expect sdmove 0
+undo
+wait 4
+expect flash over

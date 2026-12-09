@@ -236,7 +236,8 @@ static bool drawBoard() {
         static const void* of = nullptr;
         static size_t ofN = 0;
         static FlashPlan fp;
-        if (of != (const void*)g.gen.data() || ofN != g.gen.size()) { fp = flashPlan(g.doc, g.gen); of = g.gen.data(); ofN = g.gen.size(); }
+        static SdMove mv;
+        if (of != (const void*)g.gen.data() || ofN != g.gen.size()) { fp = flashPlan(g.doc, g.gen); mv = sdMove(g.doc, fp); of = g.gen.data(); ofN = g.gen.size(); }
         char hb[96];
         snprintf(hb, sizeof hb, "약 %.2f MB", fp.total / 1048576.0);
         gap(10);
@@ -263,6 +264,18 @@ static bool drawBoard() {
                 noteText((std::string(fp.p4 ? "" : "ESP32라면 ") + "도구 > Partition Scheme > " + fp.scheme + hb).c_str());
             }
             if (!fp.note.empty()) noteText(fp.note.c_str());
+            if (mv.images) {   // 넘칠 때: 큰 이미지부터 SD 카드로 보내는 일을 여기서 한 번에
+                snprintf(hb, sizeof hb, "큰 이미지 %d개를 SD 카드로 옮기기 · %.1f MB", mv.images, mv.bytes / 1048576.0);
+                const bool enough = mv.fits;
+                if (textLink(hb, col::red)) {
+                    applySdMove(g.doc, mv);
+                    commit("이미지 " + std::to_string(mv.images) + "개 저장 위치 SD 카드");
+                    mv = SdMove();
+                    changed = true;
+                }
+                tooltip(enough ? "플래시에 든 이미지를 큰 것부터 SD 카드에 두면 들어갑니다. 이미지마다 설정의 저장 위치에서 바꿀 수도 있습니다"
+                                : "이것만으로는 모자랍니다. 이미지마다 설정의 저장 위치에서 바꿀 수도 있습니다");
+            }
         }
     }
     ImGui::PopStyleVar();

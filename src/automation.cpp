@@ -123,6 +123,7 @@ std::string queryState(std::string key) {
     else if (key == "ime") got = win32::imeContext() ? "1" : "0";
     else if (key == "fonts") { got.clear(); for (auto& [sz, cps] : fontgen::plan(g.doc).sizes) got += (got.empty() ? "" : ",") + std::to_string(sz) + ":" + std::to_string(cps.size()); }
     else if (key == "sim") got = g.sim ? "1" : "0";
+    else if (key == "simtimer") got = lvhost::simNextTimerMs() < 0 ? "none" : "waiting";   // 시뮬레이터: 기다리는 타이머가 있는가(창이 쉬다가 깨어날 때)
     else if (key == "simsheet") got = g.sim ? g.doc.screens[lvhost::simScreen()].name : "-";
     else if (key == "simlog") got = std::to_string(lvhost::simLog().size());
     else if (key == "simtext") got = lvhost::simWantsText() ? "1" : "0";

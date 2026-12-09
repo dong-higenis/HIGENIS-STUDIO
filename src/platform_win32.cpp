@@ -174,6 +174,11 @@ void renderFrame() {
     }
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();
+    if (IsIconic(g_hwnd)) {   // 최소화한 창은 크기가 0이다: 마지막 크기(백버퍼)로 배치한다
+        DXGI_SWAP_CHAIN_DESC sd{};
+        if (SUCCEEDED(g_swap->GetDesc(&sd)) && sd.BufferDesc.Width && sd.BufferDesc.Height)
+            ImGui::GetIO().DisplaySize = ImVec2((float)sd.BufferDesc.Width, (float)sd.BufferDesc.Height);
+    }
     automation::beforeFrame();
     ImGui::NewFrame();
     uiFrame();
@@ -268,7 +273,7 @@ void show(bool visible) {
 }
 
 void run() {
-    // 할 일이 없으면 잔다: 입력이 끝난 뒤 0.4초, 애니메이션 중에만 다시 그린다
+    // 할 일이 없으면 잔다: 입력이 끝난 뒤 0.4초, 애니메이션 중, 시뮬레이터의 타이머가 돌 때에만 다시 그린다
     ULONGLONG last = GetTickCount64();
     while (!g_quit) {
         MSG m;
@@ -285,12 +290,16 @@ void run() {
             if (!busy) {
                 bool anim = lvhost::animating() || lvhost::simMoving(), caret = ImGui::GetIO().WantTextInput;
                 DWORD wait = anim ? (g.sim ? 16 : 33) : caret ? 250 : INFINITE;
+                const int timer = lvhost::simNextTimerMs();   // 시뮬레이터: 로직 플로우의 타이머·지연이 돌 때 깨어난다
+                if (timer >= 0) wait = std::min(wait, (DWORD)std::max(timer, 1));
                 DWORD r = MsgWaitForMultipleObjectsEx(0, nullptr, wait, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-                if (r == WAIT_TIMEOUT && !anim && !caret) continue;
                 if (r != WAIT_TIMEOUT) continue;   // 메시지부터 처리
             }
-            if (IsIconic(g_hwnd)) { WaitMessage(); continue; }
-            if (g_occluded && g_swap->Present(0, DXGI_PRESENT_TEST) == DXGI_STATUS_OCCLUDED) { Sleep(30); continue; }
+            // 창을 최소화했거나 다른 창에 가려져 있으면 그리지 않는다. 다만 에이전트 파이프의 명령이 기다리면 그 프레임은 돈다
+            // (그러지 않으면 창을 내려 둔 동안 파이프가 답하지 않는다)
+            const bool agent = automation::busy();
+            if (IsIconic(g_hwnd) && !agent) { WaitMessage(); continue; }
+            if (!agent && g_occluded && g_swap->Present(0, DXGI_PRESENT_TEST) == DXGI_STATUS_OCCLUDED) { Sleep(30); continue; }
         }
         renderFrame();
     }

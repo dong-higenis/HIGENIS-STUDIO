@@ -1,0 +1,41 @@
+layout classic
+# 시뮬레이터가 쉬는 창을 깨울 때를 아는가: 기다리는 타이머가 없으면 none, 로직 플로우의 타이머가 있으면 waiting.
+# (창은 할 일이 없으면 다시 그리지 않는다. 이걸 놓치면 1초짜리 타이머가 마우스를 움직일 때만 돈다)
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 6
+add button btn - 10 10 120 40
+addvar sec 0 0 59
+wait 3
+expect simtimer none
+
+# 로직이 없는 시트: 화면이 그려진 뒤에는 기다릴 것이 없다
+keydown f5
+keyup f5
+wait 40
+expect sim 1
+expect simtimer none
+keydown esc
+keyup esc
+wait 6
+expect sim 0
+
+# 1초마다 도는 타이머 → sec + 1
+addnode timer 0 0
+nodeset 1 ms 1000
+addnode action 280 0
+nodeset 2 act var_add sec 1
+linknode 1 0 2
+wait 4
+keydown f5
+keyup f5
+wait 40
+expect sim 1
+expect simtimer waiting
+keydown esc
+keyup esc
+wait 6
+expect simtimer none

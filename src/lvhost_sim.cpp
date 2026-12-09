@@ -3,6 +3,7 @@
 #include "higenis_fx.h"
 #include "expr.h"
 #include "higenis_logic.h"
+#include "src/misc/lv_timer_private.h"
 
 #include <list>
 
@@ -762,6 +763,25 @@ bool simWantsText() { return g_simOn && g_simTa; }
 void simSpeed(float k) { tickCb(); g_speed = k; }
 double simTime() { return (tickCb() - g_simT0) / 1000.0; }
 bool simMoving() { return g_simOn && (g_simDown || lv_anim_count_running() > 0 || lv_indev_get_scroll_obj(g_indev)); }
+// 때를 기다리는 LVGL 타이머(로직 플로우의 타이머·지연, 지연된 동작, 화면 갱신)가 다음에 돌 때까지 몇 ms인가. 없으면 -1.
+// 창은 할 일이 없으면 쉬는데, 이걸 보지 않으면 마우스를 움직일 때만 타이머가 돈다.
+// 입력 타이머는 늘 돌고 애니메이션은 simMoving이 보므로 뺀다
+int simNextTimerMs() {
+    if (!g_simOn) return -1;
+    const lv_timer_t* anim = lv_anim_get_timer();
+    const uint32_t now = lv_tick_get();
+    int best = -1;
+    for (lv_timer_t* t = lv_timer_get_next(nullptr); t; t = lv_timer_get_next(t)) {
+        if (t == anim || t->paused) continue;
+        bool input = false;
+        for (lv_indev_t* i = lv_indev_get_next(nullptr); i && !input; i = lv_indev_get_next(i)) input = lv_indev_get_read_timer(i) == t;
+        if (input) continue;
+        const uint32_t gone = now - t->last_run;
+        const int left = gone >= t->period ? 0 : (int)(t->period - gone);
+        if (best < 0 || left < best) best = left;
+    }
+    return best;
+}
 std::vector<SimEvent>& simLog() { return g_simLog; }
 
 }  // namespace lvhost

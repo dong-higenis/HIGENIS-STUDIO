@@ -62,5 +62,6 @@ bool simWantsText();                 // 글자를 받을 텍스트 영역이 있
 void simSpeed(float k);
 double simTime();
 bool simMoving();                    // 애니메이션이나 스크롤이 남았는가
+int simNextTimerMs();                // 다음 타이머(로직 플로우의 타이머·지연 등)가 돌 때까지 ms. 없으면 -1
 std::vector<SimEvent>& simLog();
 }

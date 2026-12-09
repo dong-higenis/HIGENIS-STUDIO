@@ -280,8 +280,9 @@ void  stamp(ImDrawList* dl, ImVec2 center, float r, const char* top, const char*
 
 // 화면의 작은 선 아이콘(16px 안팎). 섹션 머리와 속성 패널의 바로가기 줄이 쓴다. 앞의 여섯은 위젯 속성의 섹션 순서
 enum UiIcon { UI_SIZE, UI_SETTINGS, UI_STYLE, UI_EVENT, UI_MOTION, UI_ADVANCED,
-              UI_WIDGETS, UI_TREE, UI_SHEET, UI_DOC, UI_VAR, UI_COLOR, UI_LANG, UI_COMP, UI_FONT, UI_VIEW, UI_HAND, UI_LOG, UI_ALIGN, UI_ICON_COUNT };
-void  uiIcon(ImDrawList* dl, int kind, ImVec2 c, ImU32 col);
+              UI_WIDGETS, UI_TREE, UI_SHEET, UI_DOC, UI_VAR, UI_COLOR, UI_LANG, UI_COMP, UI_FONT, UI_VIEW, UI_HAND, UI_LOG, UI_ALIGN,
+              UI_FLOW, UI_TIMER, UI_BRANCH, UI_SWITCH, UI_DELAY, UI_LOOP, UI_COUNTER, UI_ACTION, UI_GOTO, UI_CALL, UI_NOTE, UI_PLAY, UI_STOP, UI_ICON_COUNT };
+void  uiIcon(ImDrawList* dl, int kind, ImVec2 c, ImU32 col, float scale = 1.f);
 int   sectionIconFor(const char* title);   // 섹션 제목에 맞는 아이콘(없으면 -1)
 bool  sectionHeader(const char* num, const char* title, const char* aside = nullptr, bool fold = true, const char* tip = nullptr, bool startFolded = false);   // 펼쳐져 있으면 true. tip: 머리에 올리면 보이는 한 줄
 void  sectionUnfold(const char* num, const char* title);   // 접힌 섹션을 편다(같은 창 안에서 부른다)
@@ -319,6 +320,9 @@ void drawSheetBar(ImVec2 pos, ImVec2 size);   // 도면 바로 위: 시트 탭�
 void drawLeft(ImVec2 pos, ImVec2 size);
 void drawRight(ImVec2 pos, ImVec2 size);
 void drawStatus(ImVec2 pos, ImVec2 size);
+void modeSwitch(float& rx, ImVec2 p, ImVec2 sz);                 // 위쪽 막대: 도면 | 로직 전환
+bool runButton(float& rx, ImVec2 p, ImVec2 sz, bool running);    // 위쪽 막대: 시뮬레이터 시작 / 정지
+void drawLogicZoom(float& rx, float cy);                         // 시트 탭 줄: 로직 캔버스의 배율(클릭하면 전체 보기)
 void drawModals();
 
 // ── 시운전 (ui_sim.cpp) ──

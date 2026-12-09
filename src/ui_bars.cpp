@@ -57,6 +57,56 @@ void drawScaleBox(float& rx, float cy) {
     }
 }
 
+// 도면 | 로직: 한 테두리 안의 두 칸. 지금 보는 쪽이 흑연으로 채워진다
+void modeSwitch(float& rx, ImVec2 p, ImVec2 sz) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float h = sz.y - px(16), segW = px(78), w = segW * 2;
+    const ImVec2 a = ImFloor(ImVec2(rx - w, p.y + px(8)));
+    static const char* labels[2] = {"도면", "로직"};
+    for (int k = 0; k < 2; k++) {
+        const bool on = (k == 1) == g.logic;
+        const ImVec2 sa(a.x + k * segW, a.y), sb(sa.x + segW, sa.y + h);
+        ImGui::SetCursorScreenPos(sa);
+        ImGui::PushID(k);
+        if (ImGui::InvisibleButton("##mode", sb - sa) && !on) logicToggle();
+        const bool hv = ImGui::IsItemHovered();
+        ImGui::PopID();
+        if (on) dl->AddRectFilled(sa, sb, col::ink);
+        else if (hv) { dl->AddRectFilled(sa, sb, col::hover); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
+        const ImU32 c = on ? col::paper : hv ? col::ink : col::ink2;
+        const float tw = textW(F.med, 15, labels[k]), cw = px(22) + tw;
+        const float x0 = sa.x + (segW - cw) * 0.5f;
+        uiIcon(dl, k ? UI_FLOW : UI_SHEET, ImVec2(x0 + px(8), sa.y + h * 0.5f), c);
+        textAt(dl, F.med, 15, ImVec2(x0 + px(22), sa.y + (h - textH(F.med, 15)) * 0.5f), c, labels[k]);
+        tooltip(k ? (g.sim ? "로직 플로우 보기: 실행한 노드가 빨갛게 표시됩니다" : "로직 플로우: 노드와 연결선으로 동작 만들기")
+                  : (g.sim ? "장치 화면 보기" : "도면: 위젯을 배치하고 스타일을 정하기"), "F6");
+    }
+    dl->AddRect(a, a + ImVec2(w, h), col::ink2);
+    rx = a.x - px(10);
+}
+
+// 시뮬레이터 시작 / 정지: 이 막대의 주 단추
+bool runButton(float& rx, ImVec2 p, ImVec2 sz, bool running) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const char* label = running ? "정지" : "시뮬레이터";
+    const char* hint = running ? "Esc" : "F5";
+    const float h = sz.y - px(16), tw = textW(F.med, 15, label), hw = textW(F.mono, 11, hint);
+    const float w = px(16) + px(20) + tw + px(8) + hw + px(16);
+    const ImVec2 a = ImFloor(ImVec2(rx - w, p.y + px(8))), b = a + ImVec2(w, h);
+    ImGui::SetCursorScreenPos(a);
+    const bool hit = ImGui::InvisibleButton(running ? "##stop" : "##run", b - a);
+    const bool hv = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
+    if (hv) { dl->AddRectFilled(a, b, act ? col::press : col::redWash); ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); }
+    dl->AddRect(a, b, col::red, 0, px(1.4f));
+    uiIcon(dl, running ? UI_STOP : UI_PLAY, ImVec2(a.x + px(16) + px(7), a.y + h * 0.5f), col::red);
+    const float ty = a.y + (h - textH(F.med, 15)) * 0.5f;
+    textAt(dl, F.med, 15, ImVec2(a.x + px(36), ty), col::red, label);
+    textAt(dl, F.mono, 11, ImVec2(a.x + px(36) + tw + px(8), ty + px(3)), col::ink3, hint);
+    tooltip(running ? "시뮬레이터 종료" : "장치처럼 동작시켜 보기");
+    rx = a.x - px(10);
+    return hit;
+}
+
 void drawTopBar(ImVec2 p, ImVec2 sz) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p, p + sz, col::paper);
@@ -197,20 +247,11 @@ void drawTopBar(ImVec2 p, ImVec2 sz) {
     if (g.dirty) dl->AddCircleFilled(ImVec2(x + pw + px(7), cy - px(4)), px(3), col::red);
     x += pw + px(30);
 
-    // 오른쪽: 되돌리기 / 다시 / 내보내기
+    // 오른쪽: 실행 단추, 도면 | 로직 전환, 되돌리기 / 다시. 내보내기는 파일 메뉴와 Ctrl+E로
     float rx = p.x + sz.x - px(18);
-    ImGui::SetCursorScreenPos(ImVec2(rx - px(132), p.y + px(8)));
-    if (lineButton("내보내기", ImVec2(px(132), sz.y - px(16)), 1, "Ctrl E")) openExportDialog();
-    tooltip("LVGL C 코드로 내보내기");
-    rx -= px(132) + px(8);
-    ImGui::SetCursorScreenPos(ImVec2(rx - px(136), p.y + px(8)));
-    if (lineButton("시뮬레이터", ImVec2(px(136), sz.y - px(16)), 0, "F5")) simToggle();
-    tooltip("장치처럼 동작시켜 보기");
-    rx -= px(136) + px(8);
-    ImGui::SetCursorScreenPos(ImVec2(rx - px(96), p.y + px(8)));
-    if (lineButton("로직", ImVec2(px(96), sz.y - px(16)), g.logic ? 1 : 0, "F6")) logicToggle();
-    tooltip(g.logic ? "도면으로 돌아가기" : "로직 플로우: 노드와 연결선으로 동작 만들기");
-    rx -= px(96) + px(14);
+    if (runButton(rx, p, sz, false)) simToggle();
+    modeSwitch(rx, p, sz);
+    rx -= px(4);
     for (int k = 0; k < 2; k++) {
         bool isRedo = k == 0;
         float s = sz.y - px(16);
@@ -413,7 +454,8 @@ void drawSheetBar(ImVec2 p, ImVec2 sz) {
         }
     }
     float rx = p.x + sz.x - px(14);
-    drawScaleBox(rx, cy);
+    if (g.logic) drawLogicZoom(rx, cy);   // 로직 플로우에서는 노드 캔버스의 배율
+    else drawScaleBox(rx, cy);
     hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::hair2);
 }
 
@@ -502,7 +544,7 @@ void drawStatus(ImVec2 p, ImVec2 sz) {
     }
     // 가운데: 지금 할 수 있는 일
     const char* hint;
-    if (g.logic) hint = g.logicSel ? "드래그해서 이동 · Ctrl+D 복제 · Del 삭제 · 출력 포트를 드래그해서 연결" : "왼쪽 목록이나 오른쪽 클릭으로 노드 추가 · 빈 곳 드래그 화면 이동 · 휠 확대/축소 · 0 처음 배율";
+    if (g.logic) hint = g.sim ? "실행한 노드와 연결선이 빨갛게 표시됩니다" : g.logicSel ? "드래그해서 이동 · Ctrl+D 복제 · Del 삭제 · 오른쪽 점을 드래그해서 연결" : "노드 목록에서 클릭하거나 드래그해서 추가 · 연결선을 빈 곳에 놓으면 새 노드 · 0 전체 보기";
     else if (g.drag == Drag::Move) hint = "Shift 축 고정 · Ctrl 스냅 끄기";
     else if (g.drag == Drag::Resize) hint = "Shift 비율 유지 · Ctrl 스냅 끄기";
     else if (g.drag == Drag::Create || g.armed >= 0) hint = "드래그해서 크기 지정 · 클릭하면 기본 크기 · Shift 도구 유지 · Esc 취소";

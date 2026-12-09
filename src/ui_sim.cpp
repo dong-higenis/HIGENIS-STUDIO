@@ -148,13 +148,8 @@ void drawSimTop(ImVec2 p, ImVec2 sz) {
     textAt(dl, F.med, 16, ImVec2(x, cy - px(10)), col::ink2, g.doc.project.c_str());
 
     float rx = p.x + sz.x - px(18);
-    ImGui::SetCursorScreenPos(ImVec2(rx - px(150), p.y + px(8)));
-    if (lineButton("편집으로 돌아가기", ImVec2(px(150), sz.y - px(16)), 0, nullptr)) exitSim();
-    tooltip("시뮬레이터 종료", "Esc");
-    rx -= px(150) + px(8);
-    ImGui::SetCursorScreenPos(ImVec2(rx - px(96), p.y + px(8)));
-    if (lineButton("로직", ImVec2(px(96), sz.y - px(16)), g.logic ? 1 : 0, "F6")) logicToggle();
-    tooltip(g.logic ? "장치 화면 보기" : "로직 플로우 보기: 실행한 노드가 빨갛게 표시됩니다");
+    if (runButton(rx, p, sz, true)) exitSim();
+    modeSwitch(rx, p, sz);
     hline(dl, p.x, p.x + sz.x, p.y + sz.y - 1, col::hair2);
 }
 

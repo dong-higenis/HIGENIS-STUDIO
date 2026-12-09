@@ -177,8 +177,8 @@ void stamp(ImDrawList* dl, ImVec2 cen, float r, const char* top, const char* bot
 
 // ───────────────────────── 작은 아이콘 ─────────────────────────
 // 가는 선으로 그린 16px 안팎의 아이콘. 좌표는 가운데를 0,0으로 한 ±8
-void uiIcon(ImDrawList* dl, int kind, ImVec2 c, ImU32 cc) {
-    const float u = g.S, th = ImMax(1.f, px(1.2f)), PI = 3.14159265f;
+void uiIcon(ImDrawList* dl, int kind, ImVec2 c, ImU32 cc, float scale) {
+    const float u = g.S * scale, th = ImMax(1.f, px(1.2f) * scale), PI = 3.14159265f;
     c = ImFloor(c) + ImVec2(0.5f, 0.5f);
     auto P = [&](float x, float y) { return c + ImVec2(x * u, y * u); };
     auto ln = [&](float x0, float y0, float x1, float y1) { dl->AddLine(P(x0, y0), P(x1, y1), cc, th); };
@@ -245,8 +245,8 @@ void uiIcon(ImDrawList* dl, int kind, ImVec2 c, ImU32 cc) {
         ln(0, 2, 0, 7);
         break;
     case UI_VAR: {     // 변수: {x}
-        const float w = textW(F.mono, 11, "{x}");
-        textAt(dl, F.mono, 11, ImVec2(c.x - w * 0.5f, c.y - px(7.5f)), cc, "{x}");
+        const float w = textW(F.mono, 11 * scale, "{x}");
+        textAt(dl, F.mono, 11 * scale, ImVec2(c.x - w * 0.5f, c.y - 7.5f * u), cc, "{x}");
         break;
     }
     case UI_COLOR: {   // 색: 물방울
@@ -295,6 +295,75 @@ void uiIcon(ImDrawList* dl, int kind, ImVec2 c, ImU32 cc) {
         box(-4, -5, 6, -1);
         box(-4, 2, 2, 6);
         break;
+    case UI_FLOW:      // 로직: 이어진 두 노드
+        box(-8, -7, -2, -2, 1);
+        box(2, 2, 8, 7, 1);
+        ln(-2, -4.5f, 0, -4.5f);
+        ln(0, -4.5f, 0, 4.5f);
+        ln(0, 4.5f, 2, 4.5f);
+        break;
+    case UI_TIMER:     // 타이머: 시계
+        dl->AddCircle(c, 7 * u, cc, 28, th);
+        ln(0, -4, 0, 0);
+        ln(0, 0, 3, 2);
+        break;
+    case UI_BRANCH: {  // 조건: 마름모
+        const ImVec2 pts[4] = {P(0, -7.5f), P(7.5f, 0), P(0, 7.5f), P(-7.5f, 0)};
+        dl->AddPolyline(pts, 4, cc, th, ImDrawFlags_Closed);
+        break;
+    }
+    case UI_SWITCH:    // 스위치: 세 갈래
+        ln(-8, 0, -3, 0);
+        ln(-3, 0, 1, -6);
+        ln(1, -6, 8, -6);
+        ln(-3, 0, 8, 0);
+        ln(-3, 0, 1, 6);
+        ln(1, 6, 8, 6);
+        break;
+    case UI_DELAY: {   // 지연: 모래시계
+        const ImVec2 pts[6] = {P(-5, -7), P(5, -7), P(0, 0), P(5, 7), P(-5, 7), P(0, 0)};
+        dl->AddPolyline(pts, 6, cc, th, ImDrawFlags_Closed);
+        break;
+    }
+    case UI_LOOP:      // 반복: 도는 화살표
+        dl->PathArcTo(c, 6 * u, 0.9f, 5.7f, 20);
+        dl->PathStroke(cc, th);
+        dl->AddTriangleFilled(P(6.5f, -6.5f), P(6.8f, -0.8f), P(1.8f, -3.2f), cc);
+        break;
+    case UI_COUNTER:   // 카운터: #
+        ln(-2.5f, -7, -4.5f, 7);
+        ln(4.5f, -7, 2.5f, 7);
+        ln(-7, -3, 7, -3);
+        ln(-7, 3, 7, 3);
+        break;
+    case UI_ACTION:    // 동작: 원 안의 재생
+        dl->AddCircle(c, 7 * u, cc, 28, th);
+        dl->AddTriangleFilled(P(-2.2f, -3.6f), P(-2.2f, 3.6f), P(3.8f, 0), cc);
+        break;
+    case UI_GOTO:      // 시트 이동: 시트로 들어가는 화살표
+        box(1, -6.5f, 8, 6.5f, 1);
+        ln(-8, 0, 4, 0);
+        ln(1, -3, 4, 0);
+        ln(1, 3, 4, 0);
+        break;
+    case UI_CALL: {    // 함수 호출: f()
+        const float w = textW(F.mono, 11 * scale, "f()");
+        textAt(dl, F.mono, 11 * scale, ImVec2(c.x - w * 0.5f, c.y - 7.5f * u), cc, "f()");
+        break;
+    }
+    case UI_NOTE: {    // 주석: 귀가 접힌 쪽지
+        const ImVec2 pts[5] = {P(-5.5f, -7), P(2, -7), P(6, -3), P(6, 7), P(-5.5f, 7)};
+        dl->AddPolyline(pts, 5, cc, th, ImDrawFlags_Closed);
+        ln(2, -7, 2, -3);
+        ln(2, -3, 6, -3);
+        break;
+    }
+    case UI_PLAY:
+        dl->AddTriangleFilled(P(-4, -6), P(-4, 6), P(6, 0), cc);
+        break;
+    case UI_STOP:
+        dl->AddRectFilled(P(-5, -5), P(5, 5), cc);
+        break;
     default: break;
     }
 }
@@ -304,7 +373,7 @@ int sectionIconFor(const char* title) {
         {"위젯", UI_WIDGETS}, {"부품표", UI_TREE}, {"위치·크기", UI_SIZE}, {"설정", UI_SETTINGS}, {"스타일", UI_STYLE}, {"이벤트", UI_EVENT},
         {"애니메이션", UI_MOTION}, {"고급", UI_ADVANCED}, {"시트", UI_SHEET}, {"도면", UI_DOC}, {"변수", UI_VAR}, {"공유 스타일", UI_STYLE},
         {"색", UI_COLOR}, {"언어", UI_LANG}, {"컴포넌트", UI_COMP}, {"글꼴", UI_FONT}, {"보기", UI_VIEW}, {"조작", UI_HAND},
-        {"이벤트 로그", UI_LOG}, {"정렬", UI_ALIGN}, {"선택한 위젯", UI_LOG}};
+        {"이벤트 로그", UI_LOG}, {"정렬", UI_ALIGN}, {"선택한 위젯", UI_LOG}, {"노드", UI_FLOW}};
     for (auto& e : k) if (!strcmp(e.t, title)) return e.icon;
     return -1;
 }

@@ -1,0 +1,114 @@
+layout classic
+# 로직 플로우 화면: 노드 목록에서 클릭·드래그로 추가, 연결선을 빈 곳에 놓아 추가, 연결선 삭제, 자동 정렬
+wait 5
+keydown ctrl
+keydown n
+keyup n
+keyup ctrl
+wait 6
+add button btn_ok - 10 10 120 40
+addvar count 0 -100 100
+wait 3
+logic 1
+wait 4
+expect logic 1
+
+# 목록에서 클릭: 첫 노드는 캔버스 가운데, 다음부터는 선택한 노드의 빈 출력에 연결된다
+move 60 165
+wait 2
+down 0
+up 0
+wait 4
+expect nodes 1
+expect links 0
+move 60 258
+wait 2
+down 0
+up 0
+wait 4
+expect nodes 2
+expect links 1
+move 60 443
+wait 2
+down 0
+up 0
+wait 4
+expect nodes 3
+expect links 2
+
+# 목록에서 캔버스로 드래그: 놓은 자리에 생기고 연결하지 않는다
+move 130 505
+wait 2
+down 0
+move 300 560
+wait 2
+move 700 700
+wait 3
+up 0
+wait 4
+expect nodes 4
+expect links 2
+# 캔버스 밖(목록 위)에 놓으면 생기지 않는다
+move 130 505
+wait 2
+down 0
+move 150 560
+wait 2
+move 120 700
+wait 3
+up 0
+wait 4
+expect nodes 4
+
+# 출력 포트를 빈 곳에 놓으면 노드 메뉴가 열리고, 선택한 노드가 연결되어 생긴다
+move 808 705
+wait 3
+down 0
+move 850 730
+wait 2
+move 950 780
+wait 3
+up 0
+wait 6
+move 975 800
+wait 3
+down 0
+up 0
+wait 5
+expect nodes 5
+expect links 3
+
+# 연결선을 클릭하고 Del, 실행 취소
+move 930 480
+wait 2
+down 0
+up 0
+wait 3
+keydown del
+keyup del
+wait 3
+expect links 2
+undo
+wait 3
+expect links 3
+
+# 빈 곳 오른쪽 클릭 메뉴의 자동 정렬(노드와 연결선은 그대로), 0은 전체 보기
+move 500 250
+down 1
+up 1
+wait 5
+move 560 656
+wait 3
+down 0
+up 0
+wait 6
+expect nodes 5
+expect links 3
+keydown 0
+keyup 0
+wait 4
+
+# 도면으로 돌아간다
+logic 0
+wait 3
+expect logic 0
